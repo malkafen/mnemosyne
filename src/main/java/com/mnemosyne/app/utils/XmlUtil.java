@@ -228,6 +228,18 @@ public class XmlUtil {
     }
   }
 
+  /** The {@code <host><uuid>} of a hypervisor's capabilities, or null when it reports none. */
+  public static String hostUuid(String capabilitiesXml) {
+    try {
+      Document doc = parse(capabilitiesXml);
+      NodeList hosts = doc.getElementsByTagName("host");
+      if (hosts.getLength() == 0) return null;
+      return clean(childText((Element) hosts.item(0), "uuid"));
+    } catch (ParserConfigurationException | SAXException | IOException e) {
+      throw new XmlParseException("Failed to parse capabilities XML", e);
+    }
+  }
+
   public static List<String> diskPaths(String domainXml) {
     try {
       Document doc = parse(domainXml);

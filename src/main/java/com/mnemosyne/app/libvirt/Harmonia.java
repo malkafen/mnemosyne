@@ -13,6 +13,7 @@ import com.mnemosyne.app.model.Preflight;
 import com.mnemosyne.app.model.Server;
 import com.mnemosyne.app.output.Report;
 import com.mnemosyne.app.utils.TargetDev;
+import com.mnemosyne.app.utils.XmlUtil;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -110,6 +111,41 @@ public class Harmonia implements AutoCloseable {
     log.debug("Closing connection for Harmonia...");
     connect.close();
     log.debug("Harmonia connection closed, go to bed");
+  }
+
+  /**
+   * What tells this hypervisor from another: its host name and the host UUID from its capabilities,
+   * together. Neither is enough alone — plenty of boards ship the same placeholder SMBIOS UUID, and
+   * two hosts can share a default host name — but the pair is what one machine answers whichever
+   * address it was reached by.
+   */
+  public String hostIdentity() throws LibvirtException {
+    return connect.getHostName() + "/" + XmlUtil.hostUuid(connect.getCapabilities());
+  }
+
+  /**
+   * Refuses two groups that reached the same hypervisor, keyed by group in inventory order.
+   *
+   * <p>The inventory check compares {@code host:port} as written, so {@code 192.0.2.10} and {@code
+   * hv01.lan} pass it while naming one machine. Deletion is scoped to the host, so each group would
+   * delete the other's VMs as absent from the inventory. Only the connected hosts can say whether
+   * they are the same one.
+   */
+  public static void refuseSharedHypervisors(Map<String, String> identityByGroup) {
+    Map<String, String> seen = new LinkedHashMap<>();
+    identityByGroup.forEach(
+        (group, identity) -> {
+          String other = seen.putIfAbsent(identity, group);
+          if (other != null)
+            throw new IllegalArgumentException(
+                "Groups '"
+                    + other
+                    + "' and '"
+                    + group
+                    + "' reach the same hypervisor ("
+                    + identity
+                    + "); each would delete the other's VMs. Merge them into one group.");
+        });
   }
 
   public Plan plan(Map<String, Server> servers, boolean deleteDisable) throws LibvirtException {
@@ -696,7 +732,7 @@ public class Harmonia implements AutoCloseable {
       // Whatever went wrong, this VM is not coming up in this run, and a seed left registered
       // for it would hold waitForCloudInit for the full timeout and then report a VM that does
       // not exist. Unregistering a name that was never registered costs nothing.
-      CloudInitServer.unregister(s.getName());
+      if (s.getInit() != null) CloudInitServer.unregister(s.getInit().token());
       report.skip(s.getId(), "create failed: " + cause(e));
       report.sub(rollback(s.getName(), created));
     }
@@ -798,7 +834,7 @@ public class Harmonia implements AutoCloseable {
 
   private void settleOne(Server s, Report report) {
     // Read before the shutdown, because the answer is about the boot that is ending here.
-    boolean initialized = CloudInitServer.initialized(s.getName());
+    boolean initialized = CloudInitServer.initialized(s.getInit().token());
     try {
       domainOps.shutdownDomain(s.getName());
       // The VM is stopped either way - it must not stay up against the inventory - but the

@@ -34,7 +34,7 @@ public class CloudInitServerTest {
 
   @AfterEach
   void unregister() {
-    CloudInitServer.unregister(NAME);
+    CloudInitServer.clear();
   }
 
   private static Seed seed() {
@@ -106,7 +106,7 @@ public class CloudInitServerTest {
     handle(request("POST", "/cloud-init/" + NAME + "/" + TOKEN + "/phone-home"));
     // Assert
     assertThat(confirmed).hasValue(1);
-    assertThat(CloudInitServer.initialized(NAME)).isTrue();
+    assertThat(CloudInitServer.initialized(TOKEN)).isTrue();
     assertThat(CloudInitServer.unfinished()).doesNotContain(NAME);
   }
 
@@ -123,7 +123,7 @@ public class CloudInitServerTest {
     handle(exchange);
     // Assert
     verify(exchange).sendResponseHeaders(eq(500), anyLong());
-    assertThat(CloudInitServer.initialized(NAME)).isFalse();
+    assertThat(CloudInitServer.initialized(TOKEN)).isFalse();
   }
 
   @Test
@@ -135,6 +135,27 @@ public class CloudInitServerTest {
     handle(request("POST", "/cloud-init/" + NAME + "/" + "0".repeat(32) + "/phone-home"));
     // Assert
     assertThat(confirmed).hasValue(0);
-    assertThat(CloudInitServer.initialized(NAME)).isFalse();
+    assertThat(CloudInitServer.initialized(TOKEN)).isFalse();
+  }
+
+  @Test
+  void twoServersOfOneName_onDifferentHosts_eachGetTheirOwnSeed() throws Exception {
+    // Arrange: two groups may each hold a server of the same name.
+    String other = "fedcba9876543210fedcba9876543210";
+    AtomicInteger confirmedOther = new AtomicInteger();
+    CloudInitServer.register(seed(), () -> {});
+    CloudInitServer.register(
+        new Seed(NAME, other, "meta2", "user2", "net2"), confirmedOther::incrementAndGet);
+    HttpExchange first = request("GET", "/cloud-init/" + NAME + "/" + TOKEN + "/user-data");
+    // Act
+    handle(first);
+    handle(request("POST", "/cloud-init/" + NAME + "/" + other + "/phone-home"));
+    // Assert
+    verify(first).sendResponseHeaders(eq(200), anyLong());
+    assertThat(body.toString(StandardCharsets.UTF_8)).startsWith("user");
+    assertThat(confirmedOther).hasValue(1);
+    assertThat(CloudInitServer.initialized(other)).isTrue();
+    assertThat(CloudInitServer.initialized(TOKEN)).isFalse();
+    assertThat(CloudInitServer.unfinished()).containsExactly(NAME);
   }
 }

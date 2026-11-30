@@ -115,6 +115,9 @@ class Mnemosyne {
                 config.isSkipHostKeyCheck());
         irides.add(new Iris(m, h));
       }
+      Map<String, String> identities = new LinkedHashMap<>();
+      for (Iris i : irides) identities.put(i.mnemon().getGroup(), i.harmonia().hostIdentity());
+      Harmonia.refuseSharedHypervisors(identities);
 
       Report.heading("Plan");
       Map<String, Preflight> blocked = new LinkedHashMap<>();
