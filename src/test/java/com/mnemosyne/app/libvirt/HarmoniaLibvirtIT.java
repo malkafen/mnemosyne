@@ -95,8 +95,7 @@ public class HarmoniaLibvirtIT {
   @AfterEach
   void closeHost() throws LibvirtException {
     System.setOut(stdout);
-    for (String name : List.of("web-01", "web-02", "db-01", "legacy"))
-      CloudInitServer.unregister(name);
+    CloudInitServer.clear();
     if (connect != null) connect.close();
   }
 
@@ -401,5 +400,23 @@ public class HarmoniaLibvirtIT {
     assertThat(volumeExists(IMAGES + BASE_IMAGE)).isTrue();
     assertThat(connect.listAllDomains(0)).isEmpty();
     assertThat(CloudInitServer.unfinished()).doesNotContain("db-01");
+  }
+
+  @Test
+  void twoGroupsOnOneHypervisor_areRefused_whateverAddressReachedIt() throws Exception {
+    // Arrange: a second connection to the same node, as a group naming the host by another address.
+    Path node = Path.of(HarmoniaLibvirtIT.class.getResource("/libvirt/test-node.xml").toURI());
+    Connect second = new Connect("test://" + node.toAbsolutePath());
+    try {
+      Map<String, String> identities = new LinkedHashMap<>();
+      identities.put("by-ip", new Harmonia("by-ip", connect).hostIdentity());
+      identities.put("by-name", new Harmonia("by-name", second).hostIdentity());
+      // Act + Assert
+      assertThatThrownBy(() -> Harmonia.refuseSharedHypervisors(identities))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("'by-ip' and 'by-name' reach the same hypervisor");
+    } finally {
+      second.close();
+    }
   }
 }

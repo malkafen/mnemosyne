@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--http-port` / `MNEM_HTTP_PORT`: the seed server's port, until now fixed at 8080.
 - `compose.yml` and `.env.example` for running with Docker Compose; `.env` is git-ignored.
 
+### Fixed
+- Two groups holding a server of the same name — `web-01` on two hypervisors — overwrote each
+  other's cloud-init seed: the seed server kept one seed per name, so the first guest was refused
+  its seed with `404`, never phoned home, and the run waited out the full five minutes and exited
+  `1`. Seeds are now kept per VM, by the token in their URL.
+- Two groups reaching one hypervisor by different addresses (`192.0.2.10` and `hv01.lan`) passed the
+  same-`host:port` check, which compares the inventory as written, and each would delete the other's
+  VMs as absent from the inventory. After connecting, the hypervisors are now told apart by their
+  host name and host UUID together, and a run where two groups reached the same one stops before
+  the plan.
+
 ### Security
 - Inventory fields could run a local command: `user` and `host` went into the libvirt URI
   unchecked, so a value such as `virtops@h:22/system?command=/path/x&x=` made libvirt start

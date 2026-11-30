@@ -66,7 +66,7 @@ public class HarmoniaInitTest {
   @AfterEach
   void restoreStdout() {
     System.setOut(stdout);
-    CloudInitServer.unregister("qa-a");
+    CloudInitServer.clear();
   }
 
   private static Templates fixtures() {
@@ -159,19 +159,19 @@ public class HarmoniaInitTest {
                 + "' created='"
                 + pending.created()
                 + "' finished='");
-    assertThat(CloudInitServer.initialized("qa-a")).isTrue();
+    assertThat(CloudInitServer.initialized(pending.token())).isTrue();
   }
 
   @Test
   void aPhoneHomeWithAnotherToken_leavesTheDomainPending() throws Exception {
     // Arrange
-    create();
+    InitMarker pending = XmlUtil.getShortState(create()).init();
     // Act
     int status = phoneHome("f".repeat(32));
     // Assert
     assertThat(status).isEqualTo(404);
     verify(domain, never()).setMetadata(anyInt(), anyString(), anyString(), anyString(), anyInt());
-    assertThat(CloudInitServer.initialized("qa-a")).isFalse();
+    assertThat(CloudInitServer.initialized(pending.token())).isFalse();
   }
 
   @Test
@@ -183,7 +183,7 @@ public class HarmoniaInitTest {
     int status = phoneHome(pending.token());
     // Assert
     assertThat(status).isEqualTo(500);
-    assertThat(CloudInitServer.initialized("qa-a")).isFalse();
+    assertThat(CloudInitServer.initialized(pending.token())).isFalse();
   }
 
   @Test

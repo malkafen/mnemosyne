@@ -41,27 +41,45 @@ public class CloudInitServer {
 
   private record Registration(Seed seed, PhoneHome phoneHome) {}
 
+  /**
+   * Keyed by the seed's token, not by the VM's name: a name is unique on one hypervisor only, and
+   * two groups may well each hold a {@code web-01}. Keyed by name, the second registration replaced
+   * the first, whose guest was then refused its seed and the run waited out the full timeout.
+   */
   private static final Map<String, Registration> seeds = new ConcurrentHashMap<>();
+
+  /** Tokens of the seeds a guest fetched. */
   private static final Set<String> fetched = ConcurrentHashMap.newKeySet();
+
+  /** Tokens of the seeds whose guest phoned home. */
   private static final Set<String> done = ConcurrentHashMap.newKeySet();
 
   private static final Logger log = LoggerFactory.getLogger(CloudInitServer.class);
 
   public static void register(Seed seed, PhoneHome phoneHome) {
-    seeds.put(seed.name(), new Registration(seed, phoneHome));
-    fetched.remove(seed.name());
-    done.remove(seed.name());
+    seeds.put(seed.token(), new Registration(seed, phoneHome));
+    fetched.remove(seed.token());
+    done.remove(seed.token());
     log.debug("Registered cloud-init configs for '{}'", seed.name());
     log.trace("user-data for '{}':\n{}", seed.name(), seed.userData());
     log.trace("network-config for '{}':\n{}", seed.name(), seed.networkConfig());
     log.trace("meta-data for '{}':\n{}", seed.name(), seed.metaData());
   }
 
-  public static void unregister(String name) {
-    seeds.remove(name);
-    fetched.remove(name);
-    done.remove(name);
-    log.debug("Unregistered cloud-init configs for '{}'", name);
+  /** Forgets the seed registered under this token; an unknown or null token is a no-op. */
+  public static void unregister(String token) {
+    if (token == null) return;
+    Registration r = seeds.remove(token);
+    fetched.remove(token);
+    done.remove(token);
+    if (r != null) log.debug("Unregistered cloud-init configs for '{}'", r.seed().name());
+  }
+
+  /** Forgets every seed. For tests, which share this static state. */
+  public static void clear() {
+    seeds.clear();
+    fetched.clear();
+    done.clear();
   }
 
   private static ExecutorService httpWorkers;
@@ -81,13 +99,20 @@ public class CloudInitServer {
    * phoned home was booted and nothing more, and calling it initialized in the report is wrong in
    * exactly the case the operator has to notice.
    */
-  public static boolean initialized(String name) {
-    return done.contains(name);
+  public static boolean initialized(String token) {
+    return token != null && done.contains(token);
   }
 
-  /** The seeds still unaccounted for once the wait is over; empty when every guest reported. */
+  /**
+   * Names of the servers still unaccounted for once the wait is over; empty when every guest
+   * reported.
+   */
   public static List<String> unfinished() {
-    return seeds.keySet().stream().filter(n -> !done.contains(n)).sorted().toList();
+    return seeds.entrySet().stream()
+        .filter(e -> !done.contains(e.getKey()))
+        .map(e -> e.getValue().seed().name())
+        .sorted()
+        .toList();
   }
 
   public static Future<Boolean> waitForCloudInit() {
@@ -115,13 +140,14 @@ public class CloudInitServer {
         WAIT_TIMEOUT_MS / 60_000,
         done.size(),
         seeds.size());
-    for (String name : seeds.keySet()) {
-      if (done.contains(name)) continue;
-      log.warn(
-          "  '{}' — {}",
-          name,
-          fetched.contains(name) ? "seed fetched, no phone_home" : "seed was never fetched");
-    }
+    seeds.forEach(
+        (token, r) -> {
+          if (done.contains(token)) return;
+          log.warn(
+              "  '{}' — {}",
+              r.seed().name(),
+              fetched.contains(token) ? "seed fetched, no phone_home" : "seed was never fetched");
+        });
   }
 
   public static void start(int port) throws IOException {
@@ -168,22 +194,18 @@ public class CloudInitServer {
       String token = parts[3];
       String filename = parts[4];
 
-      Registration registration = seeds.get(serverName);
+      Registration registration = find(serverName, token);
+      // A wrong token is answered exactly like an unknown name, so a guess learns nothing about
+      // which names exist.
       if (registration == null) {
-        log.info("Seed not found for '{}'", serverName);
-        sendResponse(exchange, 404, "VM Config not found");
-        return;
-      }
-      // Answered exactly like an unknown name, so a guess learns nothing about which names exist.
-      if (!tokenMatches(registration.seed().token(), token)) {
-        log.warn("Request for '{}' with a wrong token, refused", serverName);
+        log.warn("No seed for '{}' with the token given, refused", serverName);
         sendResponse(exchange, 404, "VM Config not found");
         return;
       }
       Seed seed = registration.seed();
 
       if ("phone-home".equals(filename)) {
-        handlePhoneHome(exchange, serverName, registration.phoneHome());
+        handlePhoneHome(exchange, serverName, token, registration.phoneHome());
         return;
       }
 
@@ -202,8 +224,20 @@ public class CloudInitServer {
         log.error("Unknown filename '{}' requested for server '{}'", filename, serverName);
         return;
       }
-      fetched.add(serverName);
+      fetched.add(token);
       sendResponse(exchange, 200, content);
+    }
+
+    /**
+     * The registration with this name and token. Every token is compared, in constant time, rather
+     * than looked up, so the time a refusal takes says nothing about how much of a guess was right.
+     */
+    private static Registration find(String serverName, String token) {
+      Registration found = null;
+      for (Registration r : seeds.values()) {
+        if (tokenMatches(r.seed().token(), token) && r.seed().name().equals(serverName)) found = r;
+      }
+      return found;
     }
 
     /**
@@ -223,7 +257,8 @@ public class CloudInitServer {
       }
     }
 
-    private void handlePhoneHome(HttpExchange exchange, String serverName, PhoneHome phoneHome)
+    private void handlePhoneHome(
+        HttpExchange exchange, String serverName, String token, PhoneHome phoneHome)
         throws IOException {
       if (!"POST".equals(exchange.getRequestMethod())) {
         exchange.getResponseHeaders().set("Allow", "POST");
@@ -247,7 +282,7 @@ public class CloudInitServer {
         return;
       }
 
-      if (done.add(serverName)) log.debug("cloud-init finished on '{}'", serverName);
+      if (done.add(token)) log.debug("cloud-init finished on '{}'", serverName);
       else log.debug("Repeated phone_home from '{}'", serverName);
 
       sendResponse(exchange, 200, "");
