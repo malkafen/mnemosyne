@@ -17,7 +17,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,7 +26,6 @@ public class CloudInitServer {
   private static final String CONTEXT_PATH = "/cloud-init";
   private static final int HTTP_WORKERS = 4;
   private static final long POLL_INTERVAL_MS = 5000L;
-  private static final long WAIT_TIMEOUT_MS = Duration.ofMinutes(5).toMillis();
 
   /**
    * Records, for one guest, that it phoned home — {@code <mnem:init state='finished'>} in its
@@ -115,29 +113,30 @@ public class CloudInitServer {
         .toList();
   }
 
-  public static Future<Boolean> waitForCloudInit() {
-    return waiter.submit(CloudInitServer::pollCloudInit);
+  /** Waits until every registered guest phoned home or {@code timeout} passed; false on timeout. */
+  public static Future<Boolean> waitForCloudInit(Duration timeout) {
+    return waiter.submit(() -> pollCloudInit(timeout, POLL_INTERVAL_MS));
   }
 
-  private static boolean pollCloudInit() throws InterruptedException {
-    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_TIMEOUT_MS);
+  static boolean pollCloudInit(Duration timeout, long pollIntervalMs) throws InterruptedException {
+    long deadline = System.nanoTime() + timeout.toNanos();
 
     while (!done.containsAll(seeds.keySet())) {
       if (System.nanoTime() >= deadline) {
-        reportTimeout();
+        reportTimeout(timeout);
         return false;
       }
       log.debug("cloud-init finished on {}/{} servers", done.size(), seeds.size());
-      Thread.sleep(POLL_INTERVAL_MS);
+      Thread.sleep(pollIntervalMs);
     }
     log.info("cloud-init finished on all {} servers", seeds.size());
     return true;
   }
 
-  private static void reportTimeout() {
+  private static void reportTimeout(Duration timeout) {
     log.warn(
         "Timeout after {} min — cloud-init finished on {}/{} servers",
-        WAIT_TIMEOUT_MS / 60_000,
+        timeout.toMinutes(),
         done.size(),
         seeds.size());
     seeds.forEach(

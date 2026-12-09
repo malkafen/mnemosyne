@@ -8,6 +8,7 @@ import com.mnemosyne.app.output.Report;
 import jakarta.validation.*;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -79,6 +80,11 @@ class Mnemosyne {
 
     if (config.getHttpPort() < 1 || config.getHttpPort() > 65535) {
       invalid(cmd, env, "--http-port", "must be between 1 and 65535");
+      return;
+    }
+
+    if (config.getInitTimeout() < 1 || config.getInitTimeout() > 1440) {
+      invalid(cmd, env, "--init-timeout", "must be between 1 and 1440 minutes");
       return;
     }
 
@@ -155,7 +161,8 @@ class Mnemosyne {
         else i.harmonia().reconcile(config.getParallel());
       }
       log.info("All {} mnemones provisioned. Waiting cloud-init is done...", mnemones.size());
-      boolean cloudInitOk = CloudInitServer.waitForCloudInit().get();
+      boolean cloudInitOk =
+          CloudInitServer.waitForCloudInit(Duration.ofMinutes(config.getInitTimeout())).get();
       if (!cloudInitOk) {
         log.error("cloud-init did not finish on all servers — see warnings above");
       }

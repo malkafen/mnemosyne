@@ -15,11 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   like any other, and `--no-delete` still skips them.
 - `--no-verify` turns off the check of the hypervisors' SSH host keys.
 - Settings from the environment for Docker and Kubernetes: `MNEM_SERVERS_FILE`, `MNEM_KEY`,
-  `MNEM_HTTP_PORT`, `MNEM_PARALLEL`, `MNEM_NO_VERIFY`. A flag wins over its variable; an empty
+  `MNEM_HTTP_PORT`, `MNEM_PARALLEL`, `MNEM_INIT_TIMEOUT`, `MNEM_NO_VERIFY`. A flag wins over its variable; an empty
   variable counts as not set. `--plan`, `--join`, `--no-delete`, `--purge-disks` and `--verbose`
   stay command-line only.
 - `--key` / `MNEM_KEY`: the SSH key of every group without a `key` of its own.
 - `--http-port` / `MNEM_HTTP_PORT`: the seed server's port, until now fixed at 8080.
+- `--init-timeout` / `MNEM_INIT_TIMEOUT`: minutes to wait for new guests to phone home, until now
+  fixed at 5. A user-data that upgrades packages on a fresh image easily runs longer, and the VM
+  was then left `pending` and the run exited `1` although cloud-init went on to finish.
 - `compose.yml` and `.env.example` for running with Docker Compose; `.env` is git-ignored.
 
 ### Fixed

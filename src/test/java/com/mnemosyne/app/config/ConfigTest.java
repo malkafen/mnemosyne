@@ -29,6 +29,7 @@ public class ConfigTest {
     assertThat(c.getKey()).isNull();
     assertThat(c.getHttpPort()).isEqualTo(8080);
     assertThat(c.getParallel()).isEqualTo(1);
+    assertThat(c.getInitTimeout()).isEqualTo(5);
     assertThat(c.isSkipHostKeyCheck()).isFalse();
   }
 
@@ -41,11 +42,13 @@ public class ConfigTest {
                 "MNEM_KEY", "/keys/id_ed25519",
                 "MNEM_HTTP_PORT", "9090",
                 "MNEM_PARALLEL", "3",
+                "MNEM_INIT_TIMEOUT", "20",
                 "MNEM_NO_VERIFY", "true"));
     assertThat(c.getServersPath()).isEqualTo("/cfg/servers.yml");
     assertThat(c.getKey()).isEqualTo("/keys/id_ed25519");
     assertThat(c.getHttpPort()).isEqualTo(9090);
     assertThat(c.getParallel()).isEqualTo(3);
+    assertThat(c.getInitTimeout()).isEqualTo(20);
     assertThat(c.isSkipHostKeyCheck()).isTrue();
   }
 
@@ -53,13 +56,19 @@ public class ConfigTest {
   void theCommandLineWinsOverTheEnvironment() {
     Config c =
         parse(
-            Map.of("MNEM_SERVERS_FILE", "/cfg/servers.yml", "MNEM_PARALLEL", "3"),
+            Map.of(
+                "MNEM_SERVERS_FILE", "/cfg/servers.yml",
+                "MNEM_PARALLEL", "3",
+                "MNEM_INIT_TIMEOUT", "20"),
             "-f",
             "/other.yml",
             "--parallel",
-            "5");
+            "5",
+            "--init-timeout",
+            "30");
     assertThat(c.getServersPath()).isEqualTo("/other.yml");
     assertThat(c.getParallel()).isEqualTo(5);
+    assertThat(c.getInitTimeout()).isEqualTo(30);
   }
 
   @Test

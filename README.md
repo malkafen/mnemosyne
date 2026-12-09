@@ -70,7 +70,8 @@ docker run --rm --network host \
   mnemosyne --plan
 ```
 
-`MNEM_SERVERS_FILE`, `MNEM_KEY`, `MNEM_HTTP_PORT`, `MNEM_PARALLEL` and `MNEM_NO_VERIFY` stand in
+`MNEM_SERVERS_FILE`, `MNEM_KEY`, `MNEM_HTTP_PORT`, `MNEM_PARALLEL`, `MNEM_INIT_TIMEOUT` and
+`MNEM_NO_VERIFY` stand in
 for their flags; a flag given on the command line wins
 ([command line](docs/configuration.md#command-line)).
 

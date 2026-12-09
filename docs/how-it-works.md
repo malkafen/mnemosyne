@@ -86,7 +86,7 @@ flowchart TD
     H -- yes --> X3["Print plan, exit<br/>(1 if something is pending)"]
     H -- no --> I["Start cloud-init server :8080<br/>10 s confirmation window"]
     I --> J["Per group: delete → update → create"]
-    J --> K["Wait for phone_home<br/>every 5 s, up to 5 min"]
+    J --> K["Wait for phone_home<br/>every 5 s, up to --init-timeout"]
     K --> L["Shut down launch: false VMs<br/>(Settled)"]
     L --> M["Close connections and HTTP server"]
     M --> N{"All applied and<br/>all guests reported?"}
@@ -114,8 +114,8 @@ flowchart TD
    window during which `Ctrl+C` aborts.
 7. **Apply** — see [below](#applying).
 8. **Wait.** New guests are awaited through cloud-init's `phone_home`, polled every 5 seconds for
-   up to 5 minutes ([details](cloud-init.md)). VMs created with `launch: false` are then shut
-   down and reported under `Settled`.
+   up to `--init-timeout`, 5 minutes by default ([details](cloud-init.md)). VMs created with
+   `launch: false` are then shut down and reported under `Settled`.
 9. **Exit code.** `0` only when the host matches the inventory. A skipped entry, a guest that never
    phoned home or a VM left pending by an earlier run makes it `1`
    ([exit codes](configuration.md#exit-codes)).

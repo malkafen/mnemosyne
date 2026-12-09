@@ -36,7 +36,7 @@ sequenceDiagram
     G->>H: POST NAME/TOKEN/phone-home<br/>(instance_id, hostname, fqdn)
     H->>L: write mnem:init state=finished
     H-->>G: 200 (500 if the write failed → cloud-init retries)
-    M->>H: poll every 5 s, up to 5 min
+    M->>H: poll every 5 s, up to --init-timeout (5 min)
     Note over M: launch: false → shut the VM down (Settled)
     G->>G: power_state: reboot
 ```
@@ -100,7 +100,8 @@ Consequences worth knowing:
 - `phone-home` accepts `POST` only (`405` otherwise).
 - Only new VMs are registered. Starting an existing VM needs no seed and is never awaited: every
   managed VM has already been through cloud-init.
-- The wait polls every 5 seconds for up to 5 minutes. On timeout each missing guest is logged as
+- The wait polls every 5 seconds for up to 5 minutes (`--init-timeout` / `MNEM_INIT_TIMEOUT`; raise
+  it when the user-data does slow work such as `package_upgrade`). On timeout each missing guest is logged as
   *seed was never fetched* (usually `metaUrl` unreachable from the guest) or *seed fetched, no
   phone_home* (cloud-init ran but did not get to the end).
 
@@ -118,7 +119,7 @@ metadata:
 stateDiagram-v2
     [*] --> pending: create<br/>(defined with a fresh token)
     pending --> finished: guest POSTs phone-home<br/>with the right token
-    pending --> pending: run interrupted, killed,<br/>or 5-min timeout
+    pending --> pending: run interrupted, killed,<br/>or --init-timeout
     [*] --> adopted: --join<br/>(no token)
     finished --> [*]: VM deleted
     adopted --> [*]: VM deleted

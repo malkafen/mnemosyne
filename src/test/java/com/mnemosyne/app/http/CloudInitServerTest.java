@@ -15,6 +15,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -108,6 +109,30 @@ public class CloudInitServerTest {
     assertThat(confirmed).hasValue(1);
     assertThat(CloudInitServer.initialized(TOKEN)).isTrue();
     assertThat(CloudInitServer.unfinished()).doesNotContain(NAME);
+  }
+
+  @Test
+  void theWaitEndsOnTheTimeoutGiven_whenAGuestNeverPhonesHome() throws Exception {
+    // Arrange
+    CloudInitServer.register(seed(), () -> {});
+    long start = System.nanoTime();
+    // Act
+    boolean ok = CloudInitServer.pollCloudInit(Duration.ofMillis(200), 10);
+    // Assert
+    assertThat(ok).isFalse();
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+    assertThat(CloudInitServer.unfinished()).containsExactly(NAME);
+  }
+
+  @Test
+  void theWaitEndsAtOnce_whenEveryGuestPhonedHome() throws Exception {
+    // Arrange
+    CloudInitServer.register(seed(), () -> {});
+    handle(request("POST", "/cloud-init/" + NAME + "/" + TOKEN + "/phone-home"));
+    // Act
+    boolean ok = CloudInitServer.pollCloudInit(Duration.ofMinutes(5), 10);
+    // Assert
+    assertThat(ok).isTrue();
   }
 
   @Test
