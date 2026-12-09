@@ -10,6 +10,7 @@ services:
       MNEM_KEY: ${MNEM_KEY:-}
       MNEM_HTTP_PORT: ${MNEM_HTTP_PORT:-}
       MNEM_PARALLEL: ${MNEM_PARALLEL:-}
+      MNEM_INIT_TIMEOUT: ${MNEM_INIT_TIMEOUT:-}
       MNEM_NO_VERIFY: ${MNEM_NO_VERIFY:-}
     volumes:
       # The inventory, at the path Mnemosyne reads by default.

@@ -39,6 +39,7 @@ public class Config {
           "--key", "MNEM_KEY",
           "--http-port", "MNEM_HTTP_PORT",
           "--parallel", "MNEM_PARALLEL",
+          "--init-timeout", "MNEM_INIT_TIMEOUT",
           "--no-verify", "MNEM_NO_VERIFY");
 
   /** Reads the version from mnemosyne.properties, filled in by Maven at build time. */
@@ -180,6 +181,21 @@ public class Config {
       paramLabel = "<n>",
       description = "How many VMs of a group to apply at once (env: MNEM_PARALLEL, default: 1).")
   private int parallel = 1;
+
+  /**
+   * How long, in minutes, new guests are given to phone home once every group has been applied.
+   *
+   * <p>One deadline for the whole run, not one per VM. A guest still busy when it passes — a {@code
+   * package_upgrade} on a fresh image easily takes longer than the default — is left {@code
+   * pending} and the run exits 1.
+   */
+  @Option(
+      names = "--init-timeout",
+      paramLabel = "<min>",
+      description =
+          "Minutes to wait for new guests to finish cloud-init (env: MNEM_INIT_TIMEOUT, default:"
+              + " 5).")
+  private int initTimeout = 5;
 
   @Option(
       names = {"--verbose", "-v"},
