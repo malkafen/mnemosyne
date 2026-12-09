@@ -29,7 +29,7 @@ header with counts, then one line per VM, with indented detail lines below it.
 
 [ hv02.example.lan ]  no changes
 
-Applying in 10s — Ctrl+C to abort...
+Apply this plan? Only 'yes' is accepted: yes
 
 --- Applied -------------------------------------------
 [ hv01.example.lan ]  delete: 1, update: 1, create: 1, skipped: 0
@@ -55,7 +55,7 @@ Disk facts Mnemosyne will not act on. A VM with nothing but notes is counted sep
 ## Blocked
 
 A prerequisite the host does not have, a disk that would shrink or a missing init marker. The run
-stops before the confirmation window — no VM is touched, in any group
+stops before asking for approval — no VM is touched, in any group
 ([preflight](how-it-works.md#preflight)):
 
 ```

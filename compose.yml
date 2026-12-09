@@ -1,5 +1,6 @@
 #   docker compose run --rm mnemosyne --plan     # what will change
-#   docker compose run --rm mnemosyne            # apply it
+#   docker compose run --rm mnemosyne            # apply it, asks for 'yes'
+#   docker compose run --rm -T mnemosyne --auto-approve   # no terminal
 services:
   mnemosyne:
     build: .

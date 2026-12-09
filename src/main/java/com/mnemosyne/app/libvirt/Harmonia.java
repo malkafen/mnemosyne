@@ -303,6 +303,11 @@ public class Harmonia implements AutoCloseable {
     return this.plan == null ? List.of() : List.copyOf(this.plan.getPendingInit().keySet());
   }
 
+  /** Whether applying the plan touches this hypervisor; see {@link Plan#hasChanges}. */
+  public boolean hasChanges(boolean isJoin) {
+    return this.plan != null && this.plan.hasChanges(isJoin);
+  }
+
   /** Inventory servers whose name an unmanaged domain holds; each one makes the run incomplete. */
   public List<String> unjoined() {
     return this.plan == null ? List.of() : List.copyOf(this.plan.getToAdopt().keySet());

@@ -4,6 +4,7 @@ import com.mnemosyne.app.config.Config;
 import com.mnemosyne.app.http.CloudInitServer;
 import com.mnemosyne.app.libvirt.Harmonia;
 import com.mnemosyne.app.model.*;
+import com.mnemosyne.app.output.Approval;
 import com.mnemosyne.app.output.Report;
 import jakarta.validation.*;
 import java.io.PrintStream;
@@ -28,7 +29,6 @@ class Mnemosyne {
   private record Iris(Mnemon mnemon, Harmonia harmonia) {}
 
   private static final Logger log = LoggerFactory.getLogger(Mnemosyne.class);
-  private static final long CONFIRM_DELAY_MS = 10000L;
 
   /** Everything went as planned. */
   private static final int EXIT_OK = 0;
@@ -152,8 +152,9 @@ class Mnemosyne {
               unjoined.size(), String.join(", ", unjoined));
         return EXIT_INCOMPLETE;
       }
+      // Bound before asking, so that a port in use fails the run before anybody approves it.
       CloudInitServer.start(config.getHttpPort());
-      confirmWindow();
+      if (!approved(config)) return EXIT_INCOMPLETE;
 
       Report.heading("Applied");
       for (Iris i : irides) {
@@ -326,9 +327,24 @@ class Mnemosyne {
         "Invalid configuration for group '" + m.getGroup() + "':\n" + details);
   }
 
-  private void confirmWindow() throws InterruptedException {
-    System.out.printf("Applying in %ds — Ctrl+C to abort...%n", CONFIRM_DELAY_MS / 1000);
-    Thread.sleep(CONFIRM_DELAY_MS);
+  /**
+   * Whether the plan just printed may be applied. A plan that changes nothing is not asked about:
+   * the run then only waits for nothing and reports, and refusing it would make an unattended check
+   * of a converged host fail.
+   */
+  private boolean approved(Config config) {
+    if (irides.stream().noneMatch(i -> i.harmonia().hasChanges(config.isJoin()))) return true;
+    switch (Approval.ask(config.isAutoApprove())) {
+      case APPROVED, AUTO_APPROVED -> {
+        return true;
+      }
+      case DECLINED -> System.out.println("Nothing was applied: the plan was not approved.");
+      case NO_TERMINAL ->
+          System.out.println(
+              "Nothing was applied: there is no terminal to approve the plan on."
+                  + " Review it with --plan, then run with --auto-approve.");
+    }
+    return false;
   }
 
   private void shutdown() {
