@@ -128,6 +128,17 @@ public class Config {
       description = "Show the plan and exit without applying.")
   private boolean planOnly = false;
 
+  /**
+   * Applies the plan without asking. Command line only, like every flag of a single run: a variable
+   * left in a pod spec would approve every plan that pod ever runs.
+   */
+  @Option(
+      names = "--auto-approve",
+      description =
+          "Apply the plan without asking for 'yes'. Required when there is no terminal (CI, cron,"
+              + " docker run without -it).")
+  private boolean autoApprove = false;
+
   @Option(
       names = {"--join", "-j"},
       description = "Adopt existing unmanaged domains.")

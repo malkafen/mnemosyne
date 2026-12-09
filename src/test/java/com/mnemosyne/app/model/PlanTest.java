@@ -75,6 +75,22 @@ public class PlanTest {
     assertThat(result.getToDelete()).isEmpty();
   }
 
+  @Test
+  void hasChanges_whenSomethingIsCreatedUpdatedOrDeleted() {
+    Plan plan = new Plan(TestData.sampleDomainStates(), TestData.sampleServers(), false);
+    assertThat(plan.hasChanges(false)).isTrue();
+    assertThat(plan.hasChanges(true)).isTrue();
+  }
+
+  @Test
+  void hasNoChanges_whenNothingIsToBeDone() {
+    // Unmanaged domains are on the host, but nothing is Mnemosyne's to touch.
+    Plan plan = new Plan(TestData.sampleDomainStates(), Map.of(), true);
+    assertThat(plan.hasChanges(false)).isFalse();
+    assertThat(plan.hasChanges(true)).isFalse();
+    assertThat(new Plan(List.of(), Map.of(), false).hasChanges(false)).isFalse();
+  }
+
   private static Server server(int cpu, long ram) {
     Server s = new Server();
     s.setId("web-01");

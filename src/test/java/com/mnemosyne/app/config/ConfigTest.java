@@ -96,11 +96,13 @@ public class ConfigTest {
         parse(
             Map.of(
                 "MNEM_PLAN", "true",
+                "MNEM_AUTO_APPROVE", "true",
                 "MNEM_JOIN", "true",
                 "MNEM_NO_DELETE", "true",
                 "MNEM_PURGE_DISKS", "true",
                 "MNEM_VERBOSE", "true"));
     assertThat(c.isPlanOnly()).isFalse();
+    assertThat(c.isAutoApprove()).isFalse();
     assertThat(c.isJoin()).isFalse();
     assertThat(c.isDeleteDisable()).isFalse();
     assertThat(c.isPurgeDisks()).isFalse();

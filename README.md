@@ -48,10 +48,13 @@ $EDITOR templates/user-data.yml                    # put your SSH public key her
 # 3. Preview — nothing is touched
 java -jar target/mnemosyne-*.jar -f configs/servers.yml --plan
 
-# 4. Apply (10-second window to Ctrl+C)
+# 4. Apply: prints the plan again and asks for 'yes'
 java -Djna.library.path=/usr/lib/x86_64-linux-gnu \
      -jar target/mnemosyne-*.jar -f configs/servers.yml
 ```
+
+Without a terminal — CI, cron, `docker run` without `-it` — a run that would change something is
+refused unless given `--auto-approve`; review it with `--plan` first.
 
 Templates are read from `/app/templates/` by default, which is where the Docker image keeps them.
 Running the jar directly, either copy `templates/` there or point the inventory's `templates:`
@@ -81,13 +84,14 @@ Or with Docker Compose, which keeps those settings in `.env`:
 cp .env.example .env && $EDITOR .env    # inventory file, SSH key, known_hosts, MNEM_* settings
 docker compose build
 docker compose run --rm mnemosyne --plan
-docker compose run --rm mnemosyne        # apply
+docker compose run --rm mnemosyne        # apply, asks for 'yes'
+docker compose run --rm -T mnemosyne --auto-approve   # no terminal: CI, cron
 ```
 
 [`compose.yml`](compose.yml) runs on the host network, so the guests reach the seed server on
 `MNEM_HTTP_PORT`. It mounts the inventory as one file at `/etc/mnemosyne/servers.yml`, `./templates`
 at `/app/templates` (the inventory picks the files) and the SSH key at `/run/secrets/hv_key`.
-`.env` is git-ignored; what a run does (`--plan`, `--join`, ...) goes after the service name.
+`.env` is git-ignored; what a run does (`--plan`, `--auto-approve`, `--join`, ...) goes after the service name.
 
 A plan looks like this ([more output examples](docs/output.md)):
 

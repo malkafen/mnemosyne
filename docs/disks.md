@@ -132,4 +132,4 @@ flowchart TD
 
 Kept without `--purge-disks`: volumes attached by hand, an adopted VM's disks, and reused volumes.
 A volume Mnemosyne created but somebody detached from the VM is kept as well. The plan lists every
-volume by path before the confirmation window, so nothing disappears unannounced.
+volume by path before asking for approval, so nothing disappears unannounced.

@@ -84,8 +84,10 @@ flowchart TD
     G -- yes --> X2["Print plan<br/>exit 1, nothing applied in any group"]
     G -- no --> H{"--plan?"}
     H -- yes --> X3["Print plan, exit<br/>(1 if something is pending)"]
-    H -- no --> I["Start cloud-init server :8080<br/>10 s confirmation window"]
-    I --> J["Per group: delete → update → create"]
+    H -- no --> I["Start cloud-init server :8080"]
+    I --> Q{"Changes approved?<br/>'yes' or --auto-approve"}
+    Q -- no --> X6["exit 1, nothing applied"]
+    Q -- yes --> J["Per group: delete → update → create"]
     J --> K["Wait for phone_home<br/>every 5 s, up to --init-timeout"]
     K --> L["Shut down launch: false VMs<br/>(Settled)"]
     L --> M["Close connections and HTTP server"]
@@ -110,8 +112,12 @@ flowchart TD
    metadata, disks and their capacities.
 4. **Plan** — see [below](#the-plan).
 5. **Preflight** — see [below](#preflight). With `--plan` the run stops here.
-6. **Confirm.** The cloud-init server starts on port 8080 under `/cloud-init`, then a 10-second
-   window during which `Ctrl+C` aborts.
+6. **Approve.** The cloud-init server starts on port 8080 under `/cloud-init` — a port in use
+   fails the run here, before anyone is asked. A plan that changes something is applied only
+   after the operator types `yes` at `Apply this plan? Only 'yes' is accepted:`; any other answer,
+   or `Ctrl+D`, applies nothing and exits `1`. Without a terminal (CI, cron, `docker run` without
+   `-it`) the run is refused unless it was given `--auto-approve` — review with `--plan` first. A
+   plan with no changes is not asked about.
 7. **Apply** — see [below](#applying).
 8. **Wait.** New guests are awaited through cloud-init's `phone_home`, polled every 5 seconds for
    up to `--init-timeout`, 5 minutes by default ([details](cloud-init.md)). VMs created with
@@ -199,7 +205,7 @@ changed or deleted. Subsequent ordinary runs see those VMs as managed.
 
 ```
 src/main/java/com/mnemosyne/app/
-  Mnemosyne.java              entry point: load, validate, plan, preflight, confirm, apply, wait
+  Mnemosyne.java              entry point: load, validate, plan, preflight, approve, apply, wait
   config/Config.java          picocli command-line options
   model/Mnemon.java           hypervisor group; inventory loading and inheritance
   model/Server.java           one VM; XML and cloud-init rendering, validation constraints

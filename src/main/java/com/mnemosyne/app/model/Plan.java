@@ -564,6 +564,15 @@ public final class Plan {
     report.print(group, "no changes");
   }
 
+  /**
+   * Whether applying this plan touches the host: something to delete, update or create, or with
+   * {@code --join} something to adopt. Notes, pending and unjoined entries are only reported.
+   */
+  public boolean hasChanges(boolean isJoin) {
+    if (isJoin) return !toAdopt.isEmpty();
+    return !toDelete.isEmpty() || !toUpdate.isEmpty() || !toCreate.isEmpty();
+  }
+
   /** Prints an entry as blocked when preflight refused it, and reports whether it did. */
   private static boolean blocked(Report report, Preflight preflight, String id) {
     List<String> blockers = preflight.blockers(id);

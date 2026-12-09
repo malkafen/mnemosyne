@@ -113,6 +113,7 @@ none of it.
 | `--key <path>` | `MNEM_KEY` | Private SSH key of every group without a `key` of its own | none |
 | `--http-port <port>` | `MNEM_HTTP_PORT` | Port of the [seed server](cloud-init.md#the-seed-server); `metaUrl` must point at it | `8080` |
 | `-p`, `--plan` | — | Print the plan and exit without applying | off |
+| `--auto-approve` | — | Apply without asking for `yes`. Without it a run that would change something asks on the terminal, and with no terminal (CI, cron, `docker run` without `-it`) is refused ([approve](how-it-works.md#a-run-step-by-step)) | off |
 | `-j`, `--join` | — | [Adopt](how-it-works.md#adopting-existing-vms) matching unmanaged domains; create and delete nothing | off |
 | `--no-delete` | — | Keep managed domains that are absent from the inventory | off |
 | `--purge-disks` | — | When deleting a VM, also delete volumes Mnemosyne did not create — an adopted VM's disks, disks attached by hand, reused volumes. A volume another domain uses is still kept | off |
@@ -123,8 +124,8 @@ none of it.
 | `-h`, `--help`, `-V`, `--version` | — | Usage and version | — |
 
 The settings of the place Mnemosyne runs in — a container image, a pod — can come from `MNEM_*`
-variables; what a single run does (`--plan`, `--join`, `--no-delete`, `--purge-disks`,
-`--verbose`) is given on the command line only. A flag wins over its variable, the variable wins
+variables; what a single run does (`--plan`, `--auto-approve`, `--join`, `--no-delete`,
+`--purge-disks`, `--verbose`) is given on the command line only. A flag wins over its variable, the variable wins
 over the default, and an empty variable counts as not set. A group's own `key` wins over `--key`
 and `MNEM_KEY`. `--verbose` logs every setting with where it came from:
 
@@ -139,7 +140,7 @@ Setting --http-port = 8080 (default)
 | Code | Meaning |
 | --- | --- |
 | `0` | The host matches the inventory: everything planned was applied and every new guest reported back |
-| `1` | Nothing was applied (invalid inventory, a blocked plan, a fatal error), or the run finished incomplete — an entry was skipped, a guest never finished cloud-init, or a VM of the inventory is still [pending](cloud-init.md#initialization-marker) from an earlier run (`--plan` included) |
+| `1` | Nothing was applied (invalid inventory, a blocked plan, a plan not approved, a fatal error), or the run finished incomplete — an entry was skipped, a guest never finished cloud-init, or a VM of the inventory is still [pending](cloud-init.md#initialization-marker) from an earlier run (`--plan` included) |
 | `2` | Invalid command line |
 
 ## Templates

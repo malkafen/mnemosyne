@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **A plan that changes something is applied only after a typed `yes`**, or with the new
+  `--auto-approve`. The 10-second window to `Ctrl+C` is gone: a run left unattended, or started
+  by mistake, applied whatever it had planned once the window passed. Any other answer, `Ctrl+D`,
+  or no terminal at all (CI, cron, `docker run` without `-it`) applies nothing and exits `1`.
+  **Scripts and scheduled runs that apply must add `--auto-approve`**; `--plan` is unchanged. A
+  plan with no changes is not asked about. `--auto-approve` is command-line only, never read from
+  `MNEM_*`.
+
 ### Added
 - A group may hold no VMs: `servers` can be left out or written empty, where an inventory used to
   be refused with "Server list must not be empty". The group still describes the connection, and
