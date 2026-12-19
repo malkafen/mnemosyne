@@ -1,19 +1,46 @@
 package com.mnemosyne.app.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.*;
 
 import com.mnemosyne.app.config.*;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 public class MnemonTest {
   Mnemon mnemon = new Mnemon();
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+      [null] | Inventory group at index 0 is null
+      '[{group: hv01, key: /keys/hv01, servers: {web: null}}]' | Server 'web' in group 'hv01' is null
+      '[{group: hv01, key: /keys/hv01, servers: {web: {extraDisks: [null]}}}]' | Server 'web' in group 'hv01' has a null entry in extraDisks
+      """)
+  void loadMnemones_rejectsNullEntries(String yaml, String message, @TempDir Path directory)
+      throws IOException {
+    Path inventory = directory.resolve("servers.yml");
+    Files.writeString(inventory, yaml);
+    Config config = mock(Config.class);
+    when(config.getServersPath()).thenReturn(inventory.toString());
+
+    assertThatThrownBy(() -> Mnemon.loadMnemones(config))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageStartingWith(message);
+  }
 
   @Test
   void loadMnemones_returnsCorrectGroupsAndServers() throws IOException {
