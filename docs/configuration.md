@@ -118,7 +118,7 @@ none of it.
 | `-p`, `--plan` | — | Print the plan and exit without applying | off |
 | `-j`, `--join` | — | [Adopt](how-it-works.md#adopting-existing-vms) matching unmanaged domains; create and delete nothing | off |
 | `--no-delete` | — | Keep managed domains that are absent from the inventory | off |
-| `--purge-disks` | — | When deleting a VM, also delete volumes Mnemosyne did not create — an adopted VM's disks, disks attached by hand, reused volumes. A volume another domain uses is still kept | off |
+| `--purge-disks` | — | When deleting a VM, also delete volumes Mnemosyne did not create — an adopted VM's disks, disks attached by hand, reused volumes. A volume another domain uses, or a [sandbox](how-it-works.md#sandbox-vms) volume, is still kept | off |
 | `--parallel <n>` | `MNEM_PARALLEL` | How many VMs of a group to apply at once ([details](how-it-works.md#applying)) | `1` |
 | `--init-timeout <min>` | `MNEM_INIT_TIMEOUT` | Minutes to wait for new guests to [phone home](cloud-init.md#the-seed-server), 1-1440. One deadline for the whole run; a guest still busy when it passes stays `pending` and the run exits `1` | `5` |
 | `--no-verify` | `MNEM_NO_VERIFY=true` | Do not verify the hypervisors' SSH host keys against `known_hosts`. Anyone on the network path can then pose as a hypervisor; meant for a throwaway lab only | off |

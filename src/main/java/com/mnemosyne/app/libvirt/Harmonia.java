@@ -211,6 +211,7 @@ public class Harmonia implements AutoCloseable {
     checkRenames(preflight);
     refuseShrinks(preflight);
     refuseUnknownInit(preflight);
+    this.plan.getReserved().forEach((id, r) -> preflight.add(r.problem(), id));
 
     List<Server> creating = List.copyOf(this.plan.getToCreate().values());
     List<Plan.Update> attaching =
@@ -276,6 +277,19 @@ public class Harmonia implements AutoCloseable {
       preflight.checkVolumeOwnership(u.server(), this.actual, poolPaths, u.actual().name());
 
     log.debug("[ {} ] preflight found {} problem(s)", group, preflight.getProblems().size());
+    return preflight;
+  }
+
+  /** Checks adoption candidates against reserved sandbox names, metadata and disks. */
+  public Preflight joinPreflight() {
+    Preflight preflight = new Preflight();
+    if (this.plan == null) return preflight;
+    this.plan
+        .getReserved()
+        .forEach(
+            (id, r) -> {
+              if (this.plan.getUnmanaged().contains(r.name())) preflight.add(r.problem(), id);
+            });
     return preflight;
   }
 

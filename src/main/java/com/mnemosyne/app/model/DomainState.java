@@ -193,6 +193,13 @@ public record DomainState(
   }
 
   /**
+   * Whether this domain is a temporary lab VM; see {@link Sandbox}. Never managed, never adopted.
+   */
+  public boolean sandbox() {
+    return Sandbox.MANAGED_BY.equals(managedBy);
+  }
+
+  /**
    * The disk that answers to one of the inventory's extra disks, or empty when the domain does not
    * have it.
    *
