@@ -8,6 +8,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Create, inspect and remove temporary test VMs with the [sandbox CLI](docs/sandbox.md), including grouped requests and opt-in expiry cleanup.
+
 - Reserve `sb-<32 lowercase hex>` names and sandbox volumes. Inventory runs block
   conflicting creations, renames, disk growth and adoptions, including `--join`.
   Even `--purge-disks` keeps reserved volumes the inventory did not create. Choose

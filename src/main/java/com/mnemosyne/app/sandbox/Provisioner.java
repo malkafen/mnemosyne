@@ -48,6 +48,19 @@ record Provisioner(Connect connection, String pool, String network) {
       throw new IllegalArgumentException("A sandbox volume cannot be a base image");
     }
     String uuid = id.substring(3).replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5");
+    preflight(id, uuid, baseImage, disk);
+    StoragePool storage = connection.storagePoolLookupByName(pool);
+    try {
+      storage.refresh(0);
+      ensureNew(storage, id);
+      String backing = basePath(storage, baseImage, disk);
+      provision(storage, seed, seed.iso(), uuid, metadataXml, backing, cpu, ram, disk);
+    } finally {
+      storage.free();
+    }
+  }
+
+  void preflight(String id, String uuid, String baseImage, int disk) throws Exception {
     requireAvailable(id, uuid, baseImage);
     Network net = connection.networkLookupByName(network);
     try {
@@ -64,16 +77,17 @@ record Provisioner(Connect connection, String pool, String network) {
                   XmlUtil.parse(storage.getXMLDesc(0)).getDocumentElement().getAttribute("type"))) {
         throw new IllegalStateException("Sandbox pool must be an active directory pool: " + pool);
       }
-      storage.refresh(0);
-      List<String> volumes = List.of(storage.listVolumes());
-      if (volumes.contains(id + ".qcow2") || volumes.contains(id + "-seed.iso")) {
-        throw new IllegalStateException("Sandbox volumes already exist: " + id);
-      }
-      String backing = basePath(storage, baseImage, disk);
-      provision(storage, seed, seed.iso(), uuid, metadataXml, backing, cpu, ram, disk);
+      ensureNew(storage, id);
+      basePath(storage, baseImage, disk);
     } finally {
       storage.free();
     }
+  }
+
+  private static void ensureNew(StoragePool storage, String id) throws Exception {
+    List<String> volumes = List.of(storage.listVolumes());
+    if (volumes.contains(id + ".qcow2") || volumes.contains(id + "-seed.iso"))
+      throw new IllegalStateException("Sandbox volumes already exist: " + id);
   }
 
   private static String basePath(StoragePool pool, String image, int disk) throws Exception {

@@ -1,0 +1,10 @@
+[Unit]
+Description=Remove expired Mnemosyne sandbox guests
+
+[Service]
+Type=oneshot
+User=mnemosyne
+StateDirectory=mnemosyne
+Environment=MNEM_SANDBOX_STATE=/var/lib/mnemosyne
+Environment=MNEM_SANDBOX_FILE=/etc/mnemosyne/sandbox.yml
+ExecStart=/usr/bin/java -jar /opt/mnemosyne/mnemosyne.jar sandbox gc --apply
