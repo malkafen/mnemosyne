@@ -1,7 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
-import com.mnemosyne.app.utils.XmlUtil;
 import com.mnemosyne.app.model.Sandbox;
+import com.mnemosyne.app.utils.XmlUtil;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
@@ -31,7 +31,8 @@ record Provisioner(Connect connection, String pool, String network) {
       String gateway,
       String publicKey)
       throws Exception {
-    if(cpu<1 || ram<256 || disk<1) throw new IllegalArgumentException("Invalid sandbox resources");
+    if (cpu < 1 || ram < 256 || disk < 1)
+      throw new IllegalArgumentException("Invalid sandbox resources");
     Seed seed = new Seed(id, cidr, gateway, publicKey);
     var metadata = XmlUtil.parse(metadataXml).getDocumentElement();
     var managers = metadata.getElementsByTagNameNS(XmlUtil.MNEM_NS, "managedBy");
@@ -110,17 +111,20 @@ record Provisioner(Connect connection, String pool, String network) {
   }
 
   private void checkDisks(String xml, String id, String image) throws Exception {
-    var doc=XmlUtil.parse(xml);
-    var sources=doc.getElementsByTagName("source");
-    if(image!=null){
-      var manager=doc.getElementsByTagNameNS(XmlUtil.MNEM_NS,"managedBy");
-      if(manager.getLength()!=1 || !Sandbox.MANAGED_BY.equals(manager.item(0).getTextContent())){
-        for(int i=0;i<sources.getLength();i++) if(network.equals(((Element)sources.item(i)).getAttribute("network")))
-          throw new IllegalStateException("Sandbox network is shared with an ordinary VM");
+    var doc = XmlUtil.parse(xml);
+    var sources = doc.getElementsByTagName("source");
+    if (image != null) {
+      var manager = doc.getElementsByTagNameNS(XmlUtil.MNEM_NS, "managedBy");
+      if (manager.getLength() != 1
+          || !Sandbox.MANAGED_BY.equals(manager.item(0).getTextContent())) {
+        for (int i = 0; i < sources.getLength(); i++)
+          if (network.equals(((Element) sources.item(i)).getAttribute("network")))
+            throw new IllegalStateException("Sandbox network is shared with an ordinary VM");
       }
-      var recorded=doc.getElementsByTagNameNS(XmlUtil.MNEM_NS,"*");
-      for(int i=0;i<recorded.getLength();i++) if(((Element)recorded.item(i)).getAttribute("path").endsWith("/"+image))
-        throw new IllegalStateException("Sandbox image belongs to an inventory VM");
+      var recorded = doc.getElementsByTagNameNS(XmlUtil.MNEM_NS, "*");
+      for (int i = 0; i < recorded.getLength(); i++)
+        if (((Element) recorded.item(i)).getAttribute("path").endsWith("/" + image))
+          throw new IllegalStateException("Sandbox image belongs to an inventory VM");
     }
     for (int i = 0; i < sources.getLength(); i++) {
       Element source = (Element) sources.item(i);

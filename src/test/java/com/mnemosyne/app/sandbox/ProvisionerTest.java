@@ -261,14 +261,22 @@ class ProvisionerTest {
     verify(root, never()).delete(anyInt());
   }
 
- @Test void refusesOrdinaryNetworkAndDetachedInventoryDisk() throws Exception {
-   prepare();
-   Domain other=mock(Domain.class);
-   when(other.isPersistent()).thenReturn(1);
-   when(conn.listAllDomains(0)).thenReturn(new Domain[]{other});
-   when(other.getXMLDesc(Domain.XMLFlags.INACTIVE)).thenReturn("<domain><devices><interface><source network='lab'/></interface></devices></domain>","<domain xmlns:m='"+XmlUtil.MNEM_NS+"'><metadata><m:disk path='/pool/base.qcow2'/></metadata></domain>");
-   assertThatIllegalStateException().isThrownBy(this::create).withMessageContaining("network");
-   assertThatIllegalStateException().isThrownBy(this::create).withMessageContaining("inventory VM");
-   verify(pool,never()).storageVolCreateXML(anyString(),anyInt());
- }
+  @Test
+  void refusesOrdinaryNetworkAndDetachedInventoryDisk() throws Exception {
+    prepare();
+    Domain other = mock(Domain.class);
+    when(other.isPersistent()).thenReturn(1);
+    when(conn.listAllDomains(0)).thenReturn(new Domain[] {other});
+    when(other.getXMLDesc(Domain.XMLFlags.INACTIVE))
+        .thenReturn(
+            "<domain><devices><interface><source network='lab'/></interface></devices></domain>",
+            "<domain xmlns:m='"
+                + XmlUtil.MNEM_NS
+                + "'><metadata><m:disk path='/pool/base.qcow2'/></metadata></domain>");
+    assertThatIllegalStateException().isThrownBy(this::create).withMessageContaining("network");
+    assertThatIllegalStateException()
+        .isThrownBy(this::create)
+        .withMessageContaining("inventory VM");
+    verify(pool, never()).storageVolCreateXML(anyString(), anyInt());
+  }
 }
