@@ -4,6 +4,10 @@ Declarative provisioning of libvirt/KVM virtual machines. One YAML inventory des
 that should exist on a set of hypervisors; every run reads what actually exists, prints the
 difference and applies it.
 
+For temporary test VMs, use the [sandbox CLI](docs/sandbox.md). It uses a separate profile,
+checks SSH and cloud-init, and returns JSON. Configure scheduled cleanup for expired leases.
+The inventory commands below still reconcile all ordinary managed guests on each listed host.
+
 ## What it does
 
 - **Plans before it acts.** Each run diffs the [inventory](docs/configuration.md) against the live

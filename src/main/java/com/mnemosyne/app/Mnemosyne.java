@@ -52,6 +52,12 @@ class Mnemosyne {
     // Keep the user-facing report (stdout) readable regardless of the console's default charset.
     System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));
 
+    if (args.length > 0 && args[0].equals("sandbox")) {
+      System.exit(
+          com.mnemosyne.app.sandbox.SandboxCli.execute(
+              java.util.Arrays.copyOfRange(args, 1, args.length)));
+      return;
+    }
     Config config = new Config();
     Config.EnvDefaults env = new Config.EnvDefaults(System::getenv);
     CommandLine cmd = new CommandLine(config).setDefaultValueProvider(env);

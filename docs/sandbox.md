@@ -1,0 +1,73 @@
+# Sandbox CLI
+
+Use a dedicated lab for disposable KVM guests. Run the jar with `sandbox` as the first
+argument. It never reads the inventory or starts an HTTP server. Inventory operations
+keep their normal scope, including deletion of ordinary managed VMs omitted from the inventory.
+Never use an empty inventory to clean up sandboxes.
+
+## Operator setup
+
+1. Prepare an x86_64 KVM host, an active directory pool with an immutable cloud image
+   and a dedicated active libvirt network reachable from the host. Reserve a static IPv4
+   range outside DHCP. The CLI refuses a network used by an ordinary domain and a base
+   directly attached to another VM. It cannot detect external address assignments or
+   storage aliases. See [storage](disks.md#sandbox-storage).
+2. Install Java 17, libvirt client libraries, OpenSSH 9+ and genisoimage on the runner.
+   Verify the hypervisor SSH host key in known_hosts. Allow SSH forwarding from the
+   hypervisor to port 22 on the guest network. The guest needs cloud-init with NoCloud,
+   OpenSSH, SFTP, sudo and virtio support. The seed sets up admin with passwordless sudo.
+3. Copy [the example](../configs/sandbox.example.yml) to a trusted location. Set the
+   [profile](sandbox-profile.md), including both identity paths and the guest public key
+   alongside its private key. Keep hypervisor credentials out of guests.
+4. Use one controller per hypervisor. All processes including cleanup must share one
+   private, persistent `MNEM_SANDBOX_STATE` directory and the same OS account. The default
+   is `~/.local/state/mnemosyne`. A file lock serializes allocation and mutations there.
+   Independent state directories do not coordinate IP or quota allocation. Containers
+   must mount this directory. Do not race the CLI with out-of-band libvirt changes.
+
+## Agent workflow
+
+```bash
+export MNEM_SANDBOX_FILE=/etc/mnemosyne/sandbox.yml
+sandbox() { java -jar /opt/mnemosyne/mnemosyne.jar sandbox "$@"; }
+sandbox capabilities
+sandbox create --os debian-13 --ttl 30m --dry-run
+vm=$(sandbox create --os debian-13 --ttl 30m) || exit 1
+id=$(printf '%s' "$vm" | jq -er .id) || exit 1
+sandbox inspect "$id"
+sandbox list
+sandbox destroy "$id" --dry-run
+sandbox destroy "$id"
+```
+
+Use `-f FILE` or `--profile FILE` to override the profile location. The default is
+`/etc/mnemosyne/sandbox.yml`. The CLI never asks for confirmation. Management commands
+write one JSON value on stdout by default. `--json` is accepted explicitly. Events
+and errors go to stderr. Exit 0 means success, 2 indicates invalid input and 1 indicates
+operational failure. A failed request can leave resources on the host. Inspect the IDs
+from stderr and use `list` before retrying.
+
+| Command | Contract |
+| --- | --- |
+| `capabilities` | Local policy, OS aliases, defaults and limits. Does not connect to libvirt. |
+| `create --os ALIAS` | Optional `--cpu`, `--ram` (MiB), `--disk` (GiB), `--ttl` and `--count N`. One guest returns an object. A group returns an array sharing a session ID. |
+| `create ... --dry-run` | Check resource headroom, slots, addresses, network, image and key inputs. IDs and addresses are proposals without a reservation. |
+| `list`, `inspect ID` | Current profile's leases. Running means the domain is active. Use `wait ID` to verify guest readiness. |
+| `wait ID` | Check cloud-init completion, SSH and the guest identity. A failed readiness check retains the lease for diagnosis. |
+| `destroy ID` | Force-stop this verified guest and delete its overlay and seed. Preview with `--dry-run`. |
+| `gc` | Preview expired leases. Only `gc --apply` removes them. A failed cleanup is reported separately and makes the operation exit 1. |
+
+The sandbox count limit includes other owners and stopped or expired sandboxes on the host.
+Admission checks current free host RAM and pool space with a 1 GiB reserve for each.
+Per-guest limits come from the profile. These checks do not reserve future disk growth.
+TTL begins at provisioning. Readiness uses `--timeout` (default 3m, maximum 7d) bounded
+by the remaining lifetime. See [guest access](sandbox-guest.md) and [ownership](sandbox-leases.md).
+
+## Expiry
+
+Expiration alone does not stop a guest. Schedule `sandbox gc --apply` with the same profile,
+keys and private state directory. Adapt the [service](../contrib/systemd/mnemosyne-sandbox-gc.service)
+and [timer](../contrib/systemd/mnemosyne-sandbox-gc.timer) to the runner account and paths.
+Preview `sandbox gc` and review the targets before enabling the timer. The example runs
+once a minute. Nothing is installed automatically. Monitor nonzero exits and inspect
+leftover resources after connection failures. Cleanup never sweeps disks by prefix.
