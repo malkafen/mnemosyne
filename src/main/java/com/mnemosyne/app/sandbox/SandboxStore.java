@@ -126,8 +126,7 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
               action.run(d);
               return;
             }
-            if (d.snapshotNum() != 0)
-              throw new IllegalStateException("Remove sandbox snapshots before destroy");
+            if (d.snapshotNum() != 0) Snapshots.clear(d, l);
             if (d.isActive() == 1) d.destroy();
             verify(xml(d, Domain.XMLFlags.INACTIVE), l, a, b);
             if (d.isActive() != 0) throw new IllegalStateException("Sandbox is still active");

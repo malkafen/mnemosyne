@@ -208,4 +208,14 @@ final class SandboxService implements AutoCloseable {
     guest(l).forget();
     SandboxCli.event("destroyed", l);
   }
+
+  void checkSnapshotSpace(Lease l) throws Exception {
+    var pool = connection.storagePoolLookupByName(l.pool());
+    try {
+      if (pool.getInfo().available / (1L << 20) < ((long) l.disk() + 1) * 1024 + l.ram())
+        throw new IllegalStateException("Insufficient pool space for snapshot");
+    } finally {
+      pool.free();
+    }
+  }
 }
