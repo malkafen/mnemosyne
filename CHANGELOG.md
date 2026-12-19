@@ -46,7 +46,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - Keep SSH port numbers in ASCII in libvirt URIs even when the JVM uses non-Latin digits.
 - Two groups reaching one hypervisor by different addresses (`192.0.2.10` and `hv01.lan`) passed the
   same-`host:port` check, which compares the inventory as written, and each would delete the other's
-  VMs as absent from the inventory. After connecting, the hypervisors are now told apart by their
+  VMs as absent from the inventory. Every connection is checked, even when group labels repeat.
+  After connecting, the hypervisors are now told apart by their
   host name and host UUID together, and a run where two groups reached the same one stops before
   the plan.
 - Report a missing base image on an active pool without a local path even when another

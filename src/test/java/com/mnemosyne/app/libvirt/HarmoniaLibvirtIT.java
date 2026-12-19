@@ -743,11 +743,9 @@ public class HarmoniaLibvirtIT {
     Path node = Path.of(HarmoniaLibvirtIT.class.getResource("/libvirt/test-node.xml").toURI());
     Connect second = new Connect("test://" + node.toAbsolutePath());
     try {
-      Map<String, String> identities = new LinkedHashMap<>();
-      identities.put("by-ip", new Harmonia("by-ip", connect).hostIdentity());
-      identities.put("by-name", new Harmonia("by-name", second).hostIdentity());
-      // Act + Assert
-      assertThatThrownBy(() -> Harmonia.refuseSharedHypervisors(identities))
+      List<Harmonia> groups =
+          List.of(new Harmonia("by-ip", connect), new Harmonia("by-name", second));
+      assertThatThrownBy(() -> Harmonia.refuseSharedHypervisors(groups))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("'by-ip' and 'by-name' reach the same hypervisor");
     } finally {

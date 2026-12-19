@@ -121,12 +121,10 @@ class Mnemosyne {
                 config.isSkipHostKeyCheck());
         irides.add(new Iris(m, h));
       }
-      Map<String, String> identities = new LinkedHashMap<>();
-      for (Iris i : irides) identities.put(i.mnemon().getGroup(), i.harmonia().hostIdentity());
-      Harmonia.refuseSharedHypervisors(identities);
+      Harmonia.refuseSharedHypervisors(irides.stream().map(Iris::harmonia).toList());
 
       Report.heading("Plan");
-      Map<String, Preflight> blocked = new LinkedHashMap<>();
+      int blocked = 0;
       for (Iris i : irides) {
         Plan plan =
             i.harmonia.plan(
@@ -134,9 +132,9 @@ class Mnemosyne {
         // Adoption creates nothing, so there is nothing to check and nothing to audit for it.
         Preflight preflight = config.isJoin() ? new Preflight() : i.harmonia.preflight();
         plan.print(i.mnemon.getGroup(), config.isJoin(), preflight);
-        if (!preflight.ok()) blocked.put(i.mnemon.getGroup(), preflight);
+        if (!preflight.ok()) blocked++;
       }
-      if (!blocked.isEmpty()) stop(blocked.size());
+      if (blocked > 0) stop(blocked);
 
       if (config.isPlanOnly()) {
         List<String> initPending = pendingInit();
