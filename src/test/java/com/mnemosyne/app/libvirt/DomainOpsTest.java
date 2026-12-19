@@ -40,6 +40,15 @@ public class DomainOpsTest {
     return Files.readString(Path.of(getClass().getResource("/" + name).toURI()));
   }
 
+  @Test
+  void renameTimeoutNeverDestroysAnUnresponsiveGuest() throws Exception {
+    when(domain.isActive()).thenReturn(1);
+    assertThatThrownBy(() -> DomainOps.shutdownForRename(domain, "web", 0))
+        .hasMessageContaining("rename cancelled");
+    verify(domain).shutdown();
+    verify(domain, never()).destroy();
+  }
+
   @Nested
   @DisplayName("joinDomain()")
   class JoinDomain {

@@ -25,8 +25,8 @@ difference and applies it.
 
 > [!WARNING]
 > **Renaming a running VM causes downtime.** Keep its inventory key and change `name`.
-> On apply, Mnemosyne requests a guest shutdown and forces the VM off if it is still
-> running after 60 seconds. Once renamed, the VM starts again with `launch: true`
+> On apply, Mnemosyne requests a graceful guest shutdown. If the VM is still running after
+> 60 seconds, the rename fails without forcing the VM off. A pending guest shutdown can still finish later. Once renamed, the VM starts again with `launch: true`
 > and stays off with `launch: false`. Review the per-VM warning with `--plan`.
 
 ## Quick start

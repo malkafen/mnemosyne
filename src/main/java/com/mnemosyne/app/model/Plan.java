@@ -219,8 +219,18 @@ public final class Plan {
     HashMap<String, DomainState> unmanagedD = new HashMap<>();
 
     for (DomainState d : actual) {
-      if ("mnemosyne".equals(d.managedBy())) managedD.put(d.serverId(), d);
-      else unmanagedD.put(d.name(), d);
+      if (d.managed()) {
+        DomainState previous = managedD.putIfAbsent(d.serverId(), d);
+        if (previous != null)
+          throw new IllegalArgumentException(
+              "Duplicate serverId '"
+                  + d.serverId()
+                  + "' on domains '"
+                  + previous.name()
+                  + "' and '"
+                  + d.name()
+                  + "' - resolve the conflicting metadata");
+      } else unmanagedD.put(d.name(), d);
     }
 
     Set<String> requestedNames = new LinkedHashSet<>();
@@ -527,7 +537,7 @@ public final class Plan {
           if (u.nameChanged() && u.actual().active())
             report.sub(
                 List.of(
-                    "WARNING: Renaming will shut down this VM (forced power-off after 60s). "
+                    "WARNING: Renaming will shut down this VM (rename stops if still running after 60s). "
                         + (u.server().isLaunch()
                             ? "It will restart under the new name."
                             : "It will remain off.")));

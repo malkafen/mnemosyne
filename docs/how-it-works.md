@@ -226,6 +226,8 @@ templates/                    domain and volume XML, cloud-init YAML
 
 Keep the inventory map key and change the server's `name:` to an unused domain name on that
 hypervisor. Run `--plan` to see the old and new names and any planned downtime. On apply,
-Mnemosyne shuts down a running VM, forcing it off after 60 seconds if needed. After the rename,
+Mnemosyne requests a graceful shutdown. After 60 seconds it cancels the rename if the VM is
+still running. The guest may finish shutting down later. Review the VM state before retrying.
+A rename and its associated updates use the UUID captured in the plan. After the rename,
 the VM starts with `launch: true` and stays off with `launch: false`. Its UUID, attached volumes,
 disk filenames and guest hostname are preserved.

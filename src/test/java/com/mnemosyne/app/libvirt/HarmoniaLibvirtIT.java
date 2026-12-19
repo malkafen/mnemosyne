@@ -305,6 +305,8 @@ public class HarmoniaLibvirtIT {
     }
     DomainState before = state("web-01");
     web.setName("renamed");
+    web.setCpu(3);
+    web.setRam(1536);
     web.setLaunch(launch);
     Harmonia preview = new Harmonia("it", connect);
     Plan plan = preview.plan(inventory(web), false);
@@ -331,26 +333,108 @@ public class HarmoniaLibvirtIT {
     assertThat(after.serverId()).isEqualTo(web.getId());
     assertThat(after.autostart()).isTrue();
     assertThat(after.active()).isEqualTo(launch);
+    assertThat(after.cpu()).isEqualTo(3);
+    assertThat(after.ram()).isEqualTo(1536);
     assertThat(h.plan(inventory(web), false).getToUpdate()).isEmpty();
   }
 
   @Test
-  void failedRenameRestartsTheOriginalVmWhenLaunchIsTrue() throws Exception {
-    createAndInitialize(server("web-01"), server("web-02"));
+  void failedOfflineUpdateRestartsOnlyTheRenamedVm() throws Exception {
+    createAndInitialize(server("web-01"));
+    DomainState original = state("web-01");
     DomainOps domains = new DomainOps(connect);
-    assertThatThrownBy(() -> domains.renameDomain("web-01", "web-02", "web-01", true, true))
-        .isInstanceOf(LibvirtException.class);
-    assertThat(state("web-01").active()).isTrue();
-    assertThat(state("web-02").serverId()).isEqualTo("web-02");
+    assertThatThrownBy(
+            () ->
+                domains.renameDomain(
+                    original,
+                    "renamed",
+                    true,
+                    pinned -> {
+                      throw new IllegalStateException("offline update failed");
+                    }))
+        .hasMessageContaining("offline update failed");
+    assertThat(state("renamed").uuid()).isEqualTo(original.uuid());
+    assertThat(state("renamed").active()).isTrue();
   }
 
   @Test
   void aVmStartedAfterPlanningIsNotShutDownWithoutTheWarning() throws Exception {
     createAndInitialize(server("web-01"));
     DomainOps domains = new DomainOps(connect);
-    assertThatThrownBy(() -> domains.renameDomain("web-01", "renamed", "web-01", false, true))
+    DomainState expected = state("web-01").withRuntime(false, false);
+    assertThatThrownBy(() -> domains.renameDomain(expected, "renamed", true, pinned -> {}))
         .hasMessageContaining("started since planning");
     assertThat(state("web-01").active()).isTrue();
+  }
+
+  @Test
+  void replacementWithTheSameNameAndMetadataIsUntouched() throws Exception {
+    Server web = server("web-01");
+    createAndInitialize(web);
+    web.setName("renamed");
+    web.setCpu(3);
+    web.setRam(1536);
+    web.setAutostart(true);
+    Harmonia h = new Harmonia("it", connect);
+    h.plan(inventory(web), false);
+
+    Domain old = connect.domainLookupByName("web-01");
+    String xml;
+    try {
+      xml =
+          old.getXMLDesc(Domain.XMLFlags.INACTIVE)
+              .replace(old.getUUIDString(), java.util.UUID.randomUUID().toString());
+      old.destroy();
+      old.undefine();
+    } finally {
+      old.free();
+    }
+    Domain replacement = connect.domainDefineXML(xml);
+    try {
+      replacement.create();
+      DomainState before = state("web-01");
+      h.reconcile(1);
+      assertThat(h.failures()).isOne();
+      assertThat(state("web-01")).isEqualTo(before);
+    } finally {
+      replacement.free();
+    }
+  }
+
+  @Test
+  void duplicateManagedIdentityBlocksPlanning() throws Exception {
+    createAndInitialize(server("web-01"));
+    Domain original = connect.domainLookupByName("web-01");
+    try {
+      String clone =
+          original
+              .getXMLDesc(Domain.XMLFlags.INACTIVE)
+              .replace(original.getUUIDString(), java.util.UUID.randomUUID().toString())
+              .replace("<name>web-01</name>", "<name>clone</name>");
+      connect.domainDefineXML(clone).free();
+    } finally {
+      original.free();
+    }
+    Harmonia h = new Harmonia("it", connect);
+    assertThatThrownBy(() -> h.plan(inventory(server("web-01")), false))
+        .hasMessageContaining("Duplicate serverId 'web-01'")
+        .hasMessageContaining("'clone'");
+  }
+
+  @Test
+  void staleConfigBlocksShutdownAndOfflineUpdates() throws Exception {
+    Server web = server("web-01");
+    createAndInitialize(web);
+    web.setName("renamed");
+    web.setCpu(3);
+    Harmonia h = new Harmonia("it", connect);
+    h.plan(inventory(web), false);
+    new DomainOps(connect).updateAutostart("web-01", true);
+    DomainState before = state("web-01");
+    h.reconcile(1);
+    assertThat(h.failures()).isOne();
+    assertThat(state("web-01")).isEqualTo(before);
+    assertThat(out.toString(StandardCharsets.UTF_8)).contains("changed - run --plan again");
   }
 
   @Test
