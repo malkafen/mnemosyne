@@ -101,7 +101,8 @@ Consequences worth knowing:
 - Only new VMs are registered. Starting an existing VM needs no seed and is never awaited: every
   managed VM has already been through cloud-init.
 - The wait polls every 5 seconds for up to 5 minutes (`--init-timeout` / `MNEM_INIT_TIMEOUT`; raise
-  it when the user-data does slow work such as `package_upgrade`). On timeout each missing guest is logged as
+  it when the user-data does slow work such as `package_upgrade`). The last poll waits only for
+  the time left before the deadline. On timeout each missing guest is logged as
   *seed was never fetched* (usually `metaUrl` unreachable from the guest) or *seed fetched, no
   phone_home* (cloud-init ran but did not get to the end).
 
