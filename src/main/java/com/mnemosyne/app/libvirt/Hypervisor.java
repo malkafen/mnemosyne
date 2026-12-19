@@ -3,6 +3,7 @@ package com.mnemosyne.app.libvirt;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import org.libvirt.Connect;
 import org.libvirt.ErrorCallback;
 import org.libvirt.LibvirtException;
@@ -52,8 +53,13 @@ public class Hypervisor {
    */
   static String uri(String user, String key, String host, int port, boolean skipHostKeyCheck) {
     return String.format(
+        Locale.ROOT,
         "qemu+ssh://%s@%s:%d/system?keyfile=%s%s&no_tty=1",
-        user, host, port, encode(key), skipHostKeyCheck ? "&no_verify=1" : "");
+        user,
+        host,
+        port,
+        encode(key),
+        skipHostKeyCheck ? "&no_verify=1" : "");
   }
 
   /** Percent-encodes every byte but the unreserved characters and '/'. */

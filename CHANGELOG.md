@@ -39,6 +39,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   other's cloud-init seed: the seed server kept one seed per name, so the first guest was refused
   its seed with `404`, never phoned home, and the run waited out the full five minutes and exited
   `1`. Seeds are now kept per VM, by the token in their URL.
+- Keep SSH port numbers in ASCII in libvirt URIs even when the JVM uses non-Latin digits.
 - Two groups reaching one hypervisor by different addresses (`192.0.2.10` and `hv01.lan`) passed the
   same-`host:port` check, which compares the inventory as written, and each would delete the other's
   VMs as absent from the inventory. After connecting, the hypervisors are now told apart by their
