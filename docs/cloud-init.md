@@ -74,7 +74,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | `meta-data` | [`meta-data.yml`](../templates/meta-data.yml) | `instance-id` ← server id, `local-hostname` ← `name` | `cloud-name` and anything else |
 | `user-data` | [`user-data.yml`](../templates/user-data.yml) | `hostname`, `fqdn` ← `name`; `phone_home` (url with the token, `post: [instance_id, hostname, fqdn]`, `tries: 10`) | users and SSH keys, packages, `write_files`, timezone, locale, `power_state` … |
-| `network-config` | [`network-config.yml`](../templates/network-config.yml) | `ethernets.vif0.addresses` ← `ip`, `ethernets.vif0.gateway4` ← `gateway` | `match` / `set-name`, `nameservers` |
+| `network-config` | [`network-config.yml`](../templates/network-config.yml) | `ethernets.vif0.addresses` ← `ip`, `ethernets.vif0.gateway4` ← `gateway` (removed if omitted) | `match` / `set-name`, `nameservers` |
 | `vendor-data` | — | always empty | — |
 
 Consequences worth knowing:

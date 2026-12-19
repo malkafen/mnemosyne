@@ -16,7 +16,7 @@ ethernets:
     set-name: vif0          # ...and rename it to a stable "vif0"
     addresses:
       - 192.0.2.50/24       # placeholder — replaced from server `ip`
-    gateway4: 192.0.2.1     # placeholder — replaced from server `gateway`
+    gateway4: 192.0.2.1     # removed when the server omits `gateway`
     nameservers:
       addresses:
         - 8.8.8.8

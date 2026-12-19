@@ -63,7 +63,7 @@ are git-ignored.
 | `cpu` | server | required | 1-128. Reconciled on every run, applied on the next boot. |
 | `ram` | server | required | MiB, 256-1048576. Same as `cpu`. |
 | `ip` | server | required | CIDR. Written into `network-config` at creation only. |
-| `gateway` | server | none | Plain IPv4. Same as `ip`. |
+| `gateway` | server | none | Optional IPv4 gateway for the first boot. If omitted, Mnemosyne removes `gateway4` from the template. Provide a route to the seed server, for example via DHCP. |
 | `disk` | server | `30` | Root disk in GiB, at least 10. Raising it [grows the disk](disks.md#growing-a-disk); lowering it blocks the run. |
 | `pool` | server | `default` | Storage pool of the root disk. |
 | `network` | server | `default` | libvirt network the first `<interface>` is attached to. |

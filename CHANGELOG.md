@@ -33,6 +33,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Fixed
 
+- Omit `gateway4` when no gateway is set. Netplan rejected the null value and interrupted cloud-init.
 - Limit the final cloud-init poll to the time left before the `--init-timeout` deadline.
 
 - Two groups holding a server of the same name — `web-01` on two hypervisors — overwrote each
