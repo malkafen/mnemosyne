@@ -2,7 +2,10 @@ package com.mnemosyne.app.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.mnemosyne.app.utils.XmlUtil;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -18,6 +21,7 @@ public class ShippedTemplateTest {
     Templates t = new Templates();
     t.setServerTmpl("templates/server.xml");
     t.setVolTmpl("templates/volume.xml");
+    t.setNetworkConfigTmpl("templates/network-config.yml");
 
     Server s = new Server();
     s.setInit(
@@ -32,6 +36,29 @@ public class ShippedTemplateTest {
     s.setNetwork("host-bridge");
     s.setMetaUrl("http://192.0.2.5:8080/cloud-init/");
     return s;
+  }
+
+  @Test
+  void omittedGatewayRemovesTheTemplatePlaceholder() throws IOException {
+    Server server = sampleServer();
+    server.setIp("192.0.2.10/24");
+
+    JsonNode vif = new YAMLMapper().readTree(server.buildNetworkConfigYaml()).at("/ethernets/vif0");
+
+    assertThat(vif.has("gateway4")).isFalse();
+    assertThat(vif.at("/addresses/0").asText()).isEqualTo("192.0.2.10/24");
+    assertThat(vif.path("nameservers").isObject()).isTrue();
+  }
+
+  @Test
+  void explicitGatewayReplacesTheTemplatePlaceholder() throws IOException {
+    Server server = sampleServer();
+    server.setIp("192.0.2.10/24");
+    server.setGateway("192.0.2.254");
+
+    JsonNode yaml = new YAMLMapper().readTree(server.buildNetworkConfigYaml());
+
+    assertThat(yaml.at("/ethernets/vif0/gateway4").asText()).isEqualTo("192.0.2.254");
   }
 
   @Test

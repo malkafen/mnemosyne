@@ -585,7 +585,8 @@ public class Server {
       Map<String, Object> ethernets = requireMap(yaml, "ethernets", tmpl);
       Map<String, Object> vif0 = requireMap(ethernets, "vif0", tmpl);
       vif0.put("addresses", List.of(this.ip));
-      vif0.put("gateway4", this.gateway);
+      if (this.gateway == null) vif0.remove("gateway4");
+      else vif0.put("gateway4", this.gateway);
       return yamlMapper().writeValueAsString(yaml);
     } catch (IOException e) {
       throw new TemplateException("Failed to build network-config YAML for '" + getName() + "'", e);
