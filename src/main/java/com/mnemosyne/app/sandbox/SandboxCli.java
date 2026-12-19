@@ -350,4 +350,41 @@ public final class SandboxCli {
       return print(view(replacement, "ready"));
     }
   }
+
+  @Command(name = "snapshot")
+  int snapshot(@Parameters(index = "0") String id, @Parameters(index = "1") String name)
+      throws Exception {
+    try (var s = service()) {
+      return s.lock(
+          () -> {
+            var l = s.usable(id);
+            s.checkSnapshotSpace(l);
+            s.store.checked(l, d -> Snapshots.create(d, l, name));
+            return print(Map.of("id", id, "snapshot", name, "status", "saved"));
+          });
+    }
+  }
+
+  @Command(name = "snapshots")
+  int snapshots(@Parameters(index = "0") String id) throws Exception {
+    try (var s = service()) {
+      var l = s.find(id).lease();
+      s.store.checked(l, d -> print(Snapshots.list(d, l)));
+      return 0;
+    }
+  }
+
+  @Command(name = "restore")
+  int restore(@Parameters(index = "0") String id, @Parameters(index = "1") String name)
+      throws Exception {
+    try (var s = service()) {
+      return s.lock(
+          () -> {
+            var l = s.usable(id);
+            s.store.checked(l, d -> Snapshots.restore(d, l, name));
+            s.ready(l);
+            return print(view(l, "ready"));
+          });
+    }
+  }
 }

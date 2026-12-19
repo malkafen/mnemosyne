@@ -96,3 +96,15 @@ or collected. A killed runner cannot guarantee cleanup. Schedule the collector.
 `reset` is destructive. It checks the replacement prerequisites, deletes the old VM
 and boots a clean guest with a new ID and the original expiration time. The IP may
 change. Provisioning can fail after deletion. Save any required artifacts first.
+
+## Checkpoints
+
+```bash
+sandbox snapshot "$id" baseline
+sandbox snapshots "$id"
+sandbox restore "$id" baseline
+```
+
+Use a running sandbox. Restore discards later guest changes. The ID and expiry stay
+the same. Destroy, reset and expiry collection remove verified internal snapshots.
+[Snapshot storage and safety](sandbox-snapshots.md) describes ownership checks.
