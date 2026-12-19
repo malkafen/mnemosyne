@@ -1,12 +1,13 @@
 # Changelog
 
-All notable changes to this project are documented in this file.
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+This changelog lists user-visible changes in Mnemosyne. It follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+[Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
 ### Added
+
 - A group may hold no VMs: `servers` can be left out or written empty, where an inventory used to
   be refused with "Server list must not be empty". The group still describes the connection, and
   the run brings that hypervisor down to zero managed domains. Until now the only way to empty a
@@ -26,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `compose.yml` and `.env.example` for running with Docker Compose; `.env` is git-ignored.
 
 ### Fixed
+
 - Two groups holding a server of the same name — `web-01` on two hypervisors — overwrote each
   other's cloud-init seed: the seed server kept one seed per name, so the first guest was refused
   its seed with `404`, never phoned home, and the run waited out the full five minutes and exited
@@ -37,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the plan.
 
 ### Security
+
 - Inventory fields could run a local command: `user` and `host` went into the libvirt URI
   unchecked, so a value such as `virtops@h:22/system?command=/path/x&x=` made libvirt start
   `/path/x` instead of ssh, `--plan` included. `user` and `host` are now validated and the key path
@@ -47,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.4.0] - 2026-09-29
 
 ### Upgrading from 0.3.0
+
 - **Server ids and names are validated.** The map key and `name:` must be RFC 1123 host names:
   letters, digits, `-` and `.`, labels of 1-63 characters not starting or ending with `-`,
   253 characters in total. An inventory with `_`, spaces, `/` or an empty `name:` is now refused
@@ -58,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server.
 
 ### Added
+
 - Integration tests (`mvn verify`) that run the reconciler against libvirt's in-memory test
   driver: create, phone_home, the next run's plan, update, delete, `--join`, preflight and the
   rollback of a root disk that could not be sized, with the shipped templates. CI runs them.
@@ -66,6 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accept used to surface only on the host, halfway through a run.
 
 ### Fixed
+
 - A server from the inventory whose name an unmanaged domain already holds was left out of the
   plan outside `--join`, so the run printed `no changes` and exited `0` while the domain on the host
   was not Mnemosyne's and none of the inventory was applied to it. It is now listed as `unjoined`
@@ -75,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.3.0] - 2026-09-26
 
 ### Upgrading from 0.2.0
+
 - **VMs created by 0.2.0 block the run.** They carry no `<mnem:init>`, and a managed VM of the
   inventory without one is `blocked` rather than guessed about. Add the marker to each of them,
   inside the `<mnem:mnemosyne>` element, before the first 0.3.0 run —
@@ -91,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `<mnem:disks>` are still treated as Mnemosyne's own.
 
 ### Added
+
 - `<mnem:init>` records whether a VM's one-off initialization finished. The plan compared only
   what the domain XML says, so a VM whose cloud-init never completed — a run interrupted during the
   phone_home wait, a timeout, a forged phone_home — was reported as `no changes` from then on and
@@ -156,6 +164,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   connection at a time out of the box (`max_client_requests`).
 
 ### Changed
+
 - `launch` is now reconciled on every run instead of only at creation: a managed domain
   that is shut off while the inventory says `launch: true` is started, and one that runs
   while the inventory says `launch: false` is asked to shut down and destroyed if it is
@@ -190,6 +199,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   seed exchange and the init marker.
 
 ### Fixed
+
 - A volume found in the pool when a VM was created is no longer recorded as created by Mnemosyne.
   Root and data volumes that already carried the expected name were reused — as intended — but
   listed in `<mnem:disks>` next to the ones Mnemosyne had made, so removing the VM from the
@@ -226,6 +236,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0] - 2026-09-16
 
 ### Added
+
 - RAM is now reconciled: a managed domain whose memory differs from the inventory
   is redefined in place, alongside the existing vCPU update. Both take effect on the
   guest's next boot.
@@ -236,6 +247,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   google-java-format is pinned to 1.22.0 in the POM instead of living in the README.
 
 ### Changed
+
 - Completion of a new guest is tracked per server through cloud-init's `phone_home`
   instead of counting seed requests. A timeout now names the servers that never
   reported and says whether they fetched their seed at all.
@@ -247,6 +259,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inventory reference and output samples.
 
 ### Fixed
+
 - An invalid inventory fails with the offending field path and message instead of a
   stack trace.
 - A cloud-init seed is no longer registered for servers with `launch: false`, which
