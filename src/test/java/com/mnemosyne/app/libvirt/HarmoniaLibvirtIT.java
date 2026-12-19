@@ -700,6 +700,40 @@ public class HarmoniaLibvirtIT {
   }
 
   @Test
+  void aSandboxVm_isNeverAdoptedCreatedOrDeleted_andItsNameBlocksTheRun() throws Exception {
+    String sb = "sb-0123456789abcdef0123456789abcdef";
+    connect
+        .domainDefineXML(
+            "<domain type='test'><name>"
+                + sb
+                + "</name><memory unit='MiB'>1024</memory><vcpu>2</vcpu>"
+                + "<os><type arch='x86_64'>hvm</type></os><metadata>"
+                + "<mnem:mnemosyne xmlns:mnem='"
+                + XmlUtil.MNEM_NS
+                + "'><mnem:managedBy>mnemosyne-sandbox</mnem:managedBy></mnem:mnemosyne>"
+                + "</metadata></domain>")
+        .free();
+    Harmonia h = new Harmonia("it", connect);
+    Plan plan = h.plan(inventory(server(sb)), false, true);
+    Preflight preflight = h.preflight();
+    Preflight joinPreflight = h.joinPreflight();
+    h.join(1);
+    h.reconcile(1);
+    String reason =
+        "name '" + sb + "' is reserved for sandbox VMs (sb-<32 hex>) - choose another name";
+    assertThat(preflight.blockers(sb)).containsExactly(reason);
+    assertThat(joinPreflight.blockers(sb)).containsExactly(reason);
+    assertThat(plan.getToAdopt()).isEmpty();
+    assertThat(plan.getToCreate()).isEmpty();
+    assertThat(plan.getToDelete()).isEmpty();
+    DomainState s = state(sb);
+    assertThat(s.sandbox()).isTrue();
+    assertThat(s.serverId()).isNull();
+    assertThat(volumeExists(IMAGES + sb + ".qcow2")).isFalse();
+    assertThat(connect.listAllDomains(0)).hasSize(1);
+  }
+
+  @Test
   void preflight_findsWhatIsMissingOnTheHost_andNothingIsApplied() throws Exception {
     // Arrange
     Server noPool = server("web-01");

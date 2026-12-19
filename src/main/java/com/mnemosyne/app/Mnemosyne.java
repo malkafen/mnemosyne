@@ -129,8 +129,7 @@ class Mnemosyne {
         Plan plan =
             i.harmonia.plan(
                 i.mnemon().getServers(), config.isDeleteDisable(), config.isPurgeDisks());
-        // Adoption creates nothing, so there is nothing to check and nothing to audit for it.
-        Preflight preflight = config.isJoin() ? new Preflight() : i.harmonia.preflight();
+        Preflight preflight = config.isJoin() ? i.harmonia.joinPreflight() : i.harmonia.preflight();
         plan.print(i.mnemon.getGroup(), config.isJoin(), preflight);
         if (!preflight.ok()) blocked++;
       }

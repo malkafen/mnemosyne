@@ -48,6 +48,13 @@ public final class Plan {
    */
   public record DiskShrink(String label, long actualGiB, long wantedGiB) {}
 
+  /**
+   * An inventory server that would claim a name or a volume reserved for sandbox VMs (see {@link
+   * Sandbox}), by creating, adopting, renaming or growing a disk. {@code name} is the domain name
+   * it asks for.
+   */
+  public record Reservation(String name, Preflight.Problem problem) {}
+
   public record Update(
       Server server,
       DomainState actual,
@@ -205,6 +212,13 @@ public final class Plan {
    */
   private final Map<String, List<DiskShrink>> shrinks;
 
+  /**
+   * Inventory servers refused because they would claim a sandbox name or volume, keyed by server
+   * id. They are left out of {@link #toCreate}, {@link #toAdopt} and {@link #toUpdate}, and the
+   * caller turns them into preflight problems, which stop the run.
+   */
+  private final Map<String, Reservation> reserved;
+
   public Plan(List<DomainState> actual, Map<String, Server> servers, boolean deleteDisable) {
     this(actual, servers, deleteDisable, false);
   }
@@ -240,8 +254,15 @@ public final class Plan {
             "Duplicate server name '" + server.getName() + "' - choose a unique name");
     }
 
+    this.reserved = new TreeMap<>();
+    servers.forEach(
+        (id, s) ->
+            reservation(s, managedD.get(id), unmanagedD.get(s.getName()))
+                .ifPresent(r -> reserved.put(id, r)));
+
     this.toCreate =
         servers.entrySet().stream()
+            .filter(e -> !reserved.containsKey(e.getKey()))
             .filter(e -> !managedD.containsKey(e.getKey()))
             .filter(e -> !unmanagedD.containsKey(e.getValue().getName()))
             .collect(
@@ -272,6 +293,27 @@ public final class Plan {
             .map(d -> update(servers.get(d.serverId()), d))
             .toList();
 
+    Set<String> sandboxPaths =
+        actual.stream()
+            .filter(DomainState::sandbox)
+            .flatMap(d -> d.diskPaths().stream())
+            .collect(Collectors.toSet());
+    for (Update u : matched) {
+      for (DiskGrow disk : u.toGrow()) {
+        if (sandboxPaths.contains(disk.path())
+            || u.actual().disks().stream()
+                .anyMatch(d -> sandboxVolume(d) && Objects.equals(d.path(), disk.path()))) {
+          reserved.putIfAbsent(
+              u.server().getId(),
+              new Reservation(
+                  u.server().getName(),
+                  new Preflight.Problem(
+                      "volume '" + disk.path() + "'",
+                      "cannot grow a sandbox disk - check the attachment")));
+        }
+      }
+    }
+
     // Notes are kept for every matched domain, including the ones with no work to do, which is
     // why they are collected before `actionable` filters anything out.
     this.notes =
@@ -290,6 +332,7 @@ public final class Plan {
 
     this.toUpdate =
         matched.stream()
+            .filter(u -> !reserved.containsKey(u.server().getId()))
             .filter(Update::actionable)
             .collect(
                 Collectors.toMap(u -> u.actual().serverId(), u -> u, (a, b) -> a, TreeMap::new));
@@ -339,6 +382,7 @@ public final class Plan {
 
     this.toAdopt =
         servers.entrySet().stream()
+            .filter(e -> !reserved.containsKey(e.getKey()))
             .filter(e -> !managedD.containsKey(e.getKey()))
             .filter(e -> unmanagedD.containsKey(e.getValue().getName()))
             .collect(
@@ -439,6 +483,64 @@ public final class Plan {
     return List.copyOf(attach);
   }
 
+  private static final String RESERVED_NAME =
+      "is reserved for sandbox VMs (sb-<32 hex>) - choose another name";
+
+  /**
+   * Why a server must not go ahead because it would claim a sandbox VM's name or volume, or empty.
+   *
+   * <p>A managed domain keeps whatever name it already has, so the inventory goes on managing it;
+   * only a name it would be renamed to is checked here. A base image is used only at creation.
+   *
+   * @param managed the managed domain with this server's id, or null
+   * @param holder the unmanaged domain holding this server's name, or null
+   */
+  private static Optional<Reservation> reservation(
+      Server s, DomainState managed, DomainState holder) {
+    String name = s.getName();
+    Preflight.Problem nameProblem = new Preflight.Problem("name '" + name + "'", RESERVED_NAME);
+    if (managed != null)
+      return managed.name().equals(name) || !Sandbox.reservedName(name)
+          ? Optional.empty()
+          : Optional.of(new Reservation(name, nameProblem));
+    if (Sandbox.reservedName(name)) return Optional.of(new Reservation(name, nameProblem));
+    if (holder != null && holder.sandbox())
+      return Optional.of(
+          new Reservation(
+              name,
+              new Preflight.Problem(
+                  "name '" + name + "'", "is held by a sandbox VM - choose another name")));
+    if (holder != null)
+      return holder.disks().stream()
+          .map(DomainState.Disk::volName)
+          .filter(Sandbox::reservedVolume)
+          .findFirst()
+          .map(
+              v ->
+                  new Reservation(
+                      name,
+                      new Preflight.Problem(
+                          "volume '" + v + "'",
+                          "cannot adopt a domain with a sandbox disk - check the attachment")));
+    if (Sandbox.reservedVolume(s.getVolLookup()))
+      return Optional.of(
+          new Reservation(
+              name,
+              new Preflight.Problem(
+                  "volLookup '" + s.getVolLookup() + "'",
+                  "is reserved for sandbox VMs - choose another base image")));
+    return Stream.concat(Stream.of(s.getVolName()), s.extraVolNames().stream())
+        .filter(Sandbox::reservedVolume)
+        .findFirst()
+        .map(
+            v ->
+                new Reservation(
+                    name,
+                    new Preflight.Problem(
+                        "volume '" + v + "'",
+                        "is reserved for sandbox VMs - choose another server or disk name")));
+  }
+
   private static String unknownInitReason(DomainState d) {
     if (d.init() == null)
       return "has no <mnem:init>, so whether it was ever initialized cannot be told";
@@ -447,7 +549,13 @@ public final class Plan {
 
   private static boolean deletable(
       DomainState d, DomainState.Disk disk, List<DomainState> actual, boolean purgeDisks) {
-    return (disk.owned() || purgeDisks) && sharedWith(d, disk, actual).isEmpty();
+    return (disk.owned() || (purgeDisks && !sandboxVolume(disk)))
+        && sharedWith(d, disk, actual).isEmpty();
+  }
+
+  /** A sandbox volume Mnemosyne did not create; {@code --purge-disks} never deletes one. */
+  private static boolean sandboxVolume(DomainState.Disk disk) {
+    return !disk.owned() && Sandbox.reservedVolume(disk.volName());
   }
 
   /** Another domain the volume is attached to, which deleting it would pull the disk from under. */
@@ -462,6 +570,11 @@ public final class Plan {
   private static String keptLine(DomainState d, DomainState.Disk disk, List<DomainState> actual) {
     return sharedWith(d, disk, actual)
         .map(o -> String.format("%s - also attached to '%s', left as is", disk.path(), o))
+        .or(
+            () ->
+                sandboxVolume(disk)
+                    ? Optional.of(disk.path() + " - sandbox volume, left as is")
+                    : Optional.empty())
         .orElse(
             disk.path()
                 + (d.reused(disk.path())
@@ -514,11 +627,16 @@ public final class Plan {
       Map<String, String> adoptByName =
           toAdopt.entrySet().stream()
               .collect(Collectors.toMap(e -> e.getValue().getName(), Map.Entry::getKey));
+      Map<String, String> reservedByName =
+          reserved.entrySet().stream()
+              .collect(Collectors.toMap(e -> e.getValue().name(), Map.Entry::getKey, (a, b) -> a));
 
       for (String n : unmanaged) {
         String id = adoptByName.get(n);
+        String refused = reservedByName.get(n);
         if (id != null) report.add("adopt", "+", n, "as '" + id + "'");
-        else report.add("unmanaged", ">", n, "");
+        else if (refused == null || !blocked(report, preflight, refused))
+          report.add("unmanaged", ">", n, "");
       }
       report.print(group, "no unmanaged domains");
       return;
@@ -583,8 +701,10 @@ public final class Plan {
 
     // A server whose only finding is a disk that must not shrink has neither work nor a note, and
     // would otherwise vanish from the plan that is about to stop because of it.
-    // The same goes for a domain whose init state cannot be told and that has no drift either.
-    Stream.concat(shrinks.keySet().stream(), unknownInit.keySet().stream())
+    // The same goes for a domain whose init state cannot be told and that has no drift either,
+    // and for a server refused for claiming a sandbox name, which is in no other list.
+    Stream.of(shrinks.keySet(), unknownInit.keySet(), reserved.keySet())
+        .flatMap(Set::stream)
         .distinct()
         .forEach(
             id -> {

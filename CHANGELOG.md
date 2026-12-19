@@ -8,6 +8,11 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Reserve `sb-<32 lowercase hex>` names and sandbox volumes. Inventory runs block
+  conflicting creations, renames, disk growth and adoptions, including `--join`.
+  Even `--purge-disks` keeps reserved volumes the inventory did not create. Choose
+  another name for any unmanaged inventory VM using this pattern.
+
 - Change a managed VM's `name` with its inventory key unchanged to rename the domain in place.
   The plan warns before a running VM is shut down for the rename and shows whether it will restart.
   Apply a rename and growth of an existing disk in separate runs.

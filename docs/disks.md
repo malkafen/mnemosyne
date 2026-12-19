@@ -125,11 +125,13 @@ flowchart TD
     E -- yes --> KEEP["kept, listed as 'left as is'"]
     E -- no --> F{"in mnem:disks<br/>(created by Mnemosyne)?"}
     F -- yes --> DEL["deleted"]
-    F -- no --> G{"--purge-disks?"}
+    F -- no --> G{"--purge-disks<br/>and not a sandbox volume?"}
     G -- yes --> DEL
     G -- no --> KEEP
 ```
 
 Kept without `--purge-disks`: volumes attached by hand, an adopted VM's disks, and reused volumes.
+A [sandbox](how-it-works.md#sandbox-vms) volume (`sb-<32 hex>.qcow2`, `sb-<32 hex>-seed.iso`)
+that Mnemosyne did not create is kept even with `--purge-disks`.
 A volume Mnemosyne created but somebody detached from the VM is kept as well. The plan lists every
 volume by path before the confirmation window, so nothing disappears unannounced.

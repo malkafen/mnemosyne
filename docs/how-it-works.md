@@ -50,7 +50,7 @@ from **inside** the guest.
 | Mnemon | One hypervisor group: a libvirt host plus the map of VMs that belong on it, which may be empty — a host that must hold none. Top-level item of the inventory. |
 | Server | One VM, that is, one libvirt domain. |
 | `serverId` | The inventory map key. Written into the domain's metadata, it is the only identity Mnemosyne matches on, so a VM can be renamed (`name:`) without being recreated. |
-| managed / unmanaged | A domain is managed when it carries `managedBy: mnemosyne` metadata. Anything else is unmanaged and never touched unless adopted with `--join`. |
+| managed / unmanaged | A domain is managed when it carries `managedBy: mnemosyne` metadata. Anything else is unmanaged and never touched unless adopted with `--join`. A [sandbox VM](#sandbox-vms) is never adopted. |
 | init marker | `<mnem:init state="pending\|finished\|adopted">` — whether a managed VM's one-off cloud-init is known to have finished. See [cloud-init](cloud-init.md#initialization-marker). |
 | Plan | The diff between the inventory and the live domains: `create`, `update`, `delete`, plus `pending`, `blocked` and `note` entries. |
 | Extra disk | An additional blank disk declared under `extraDisks`. See [disks](disks.md). |
@@ -129,7 +129,7 @@ flowchart TD
 | `~` update | Managed, and vCPU, RAM, power state or autostart differ, an extra disk is missing, or a disk is smaller than asked | Changed in place |
 | `-` delete | Managed, no longer in the inventory | Destroyed with its volumes; suppressed by `--no-delete` |
 | `!` pending | Managed, in the inventory, `<mnem:init state="pending">` | Shown, never updated; the run exits `1` |
-| `!` blocked | A prerequisite is missing, a disk would shrink, a volume is attached elsewhere, or the init marker is missing/unknown | Nothing is applied in **any** group |
+| `!` blocked | A prerequisite is missing, a disk would shrink, a volume is attached elsewhere, the init marker is missing/unknown, or the VM would claim a [sandbox](#sandbox-vms) name | Nothing is applied in **any** group |
 | `i` note | Disk facts Mnemosyne will not act on | Printed only |
 | `>` unmanaged | Everything else | Never touched; listed under `--join` |
 
@@ -150,7 +150,8 @@ printed, so a plan that cannot work is never started:
 
 Each pool, image and network is looked up once per distinct value, and a group with nothing to
 create is not queried at all. A VM that fails any check is listed as `blocked` with the reason,
-and one blocked VM stops the whole run. `--join` creates nothing and is not checked.
+and one blocked VM stops the whole run. `--join` creates nothing; it is only checked for
+[sandbox](#sandbox-vms) adoption conflicts.
 
 ## Applying
 
@@ -196,6 +197,21 @@ the pool's I/O while base images are being cloned.
 unmanaged domains; for each one whose name matches an inventory entry Mnemosyne writes the
 `mnemosyne` metadata onto the live domain, with `<mnem:init state="adopted">`. Nothing is created,
 changed or deleted. Subsequent ordinary runs see those VMs as managed.
+
+## Sandbox VMs
+
+Temporary lab VMs carry `<mnem:managedBy>mnemosyne-sandbox</mnem:managedBy>`. They are
+unmanaged: never updated, deleted or adopted. The names `sb-<32 lowercase hex>` and the volumes
+`sb-<32 hex>.qcow2` and `sb-<32 hex>-seed.iso` are reserved for them.
+
+An ordinary run blocks creation or renaming into a reserved name, and creation using a
+reserved volume as a base image or target. An existing managed VM with a reserved name
+keeps its identity. Its own disks can still grow unless shared with a sandbox. A reserved
+volume the inventory did not create cannot grow and survives even `--purge-disks`.
+
+For an existing adoption candidate, both the ordinary plan and `--join` block a reserved
+name, sandbox ownership metadata or a reserved disk. The `--join` command only checks
+adoptions. It ignores requests to create new VMs.
 
 ## Project layout
 
