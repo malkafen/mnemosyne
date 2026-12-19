@@ -1,14 +1,62 @@
-# Mnemosyne
+# Mnemosyne · KVM sandbox for AI coding agents and CI
 
-Declarative provisioning of libvirt/KVM virtual machines. One YAML inventory describes the VMs
-that should exist on a set of hypervisors; every run reads what actually exists, prints the
-difference and applies it.
+[![Release](https://img.shields.io/github/v/release/malkafen/mnemosyne)](https://github.com/malkafen/mnemosyne/releases/latest)
+[![CI](https://github.com/malkafen/mnemosyne/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/malkafen/mnemosyne/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-For temporary test VMs, use the [sandbox CLI](docs/sandbox.md). It uses a separate profile,
-checks SSH and cloud-init, and returns JSON. Configure scheduled cleanup for expired leases.
-The inventory commands below still reconcile all ordinary managed guests on each listed host.
+Mnemosyne is a self-hosted CLI for disposable Linux virtual machines on **libvirt and KVM**.
+Start a clean VM, run an integration test over SSH, and get the test's exit code.
+Each VM boots from a fresh QCOW2 overlay with a cloud-init seed. You can also manage
+long-lived VMs declaratively from a YAML inventory.
 
-## What it does
+[Download the JAR](https://github.com/malkafen/mnemosyne/releases/latest) ·
+[Sandbox setup](docs/sandbox.md) · [Inventory quick start](#quick-start) ·
+[Release notes](CHANGELOG.md)
+
+## Run a test in a disposable VM
+
+With Java 17+ and the release JAR, explore the CLI without a hypervisor or credentials.
+
+```bash
+sandbox() { java -jar mnemosyne-0.5.0.jar sandbox "$@"; }
+sandbox --help
+sandbox run --help
+```
+
+Before provisioning, have an operator configure a [sandbox profile](docs/sandbox-profile.md)
+for a dedicated lab network, an immutable cloud image and a reserved IP range.
+Start from [sandbox.example.yml](configs/sandbox.example.yml). Then point the runner
+at the configured file.
+
+```bash
+export MNEM_SANDBOX_FILE=/etc/mnemosyne/sandbox.yml
+sandbox capabilities | jq '.images, .limits, .commands.run'
+sandbox create --os debian-13 --ttl 30m --dry-run
+sandbox run --os debian-13 --ttl 30m -- bash -s < test.sh
+```
+
+`run` waits for cloud-init and SSH, streams the test's input and output, and removes
+the VM on exit. Add `--keep-on-failure` before `--` to retain a failed guest for inspection.
+**Schedule [expiry cleanup](docs/sandbox.md#expiry)** to reclaim retained VMs and
+leases left by interrupted runners. The TTL alone does not delete a VM.
+
+| Task | Commands |
+| --- | --- |
+| Discover supported options and image aliases | `sandbox capabilities` returns JSON without contacting the host |
+| Reuse a guest across test steps | `create`, `wait`, `copy`, `exec`, `inspect`, `list` |
+| Repeat a test from a known state | `snapshot`, `snapshots`, `restore`, `reset` |
+| Preview cleanup | `destroy ID --dry-run`, `gc` |
+
+Management commands return JSON. Use [the agent workflow](docs/sandbox.md#agent-workflow)
+for IDs, timeouts and cleanup. The sandbox CLI does not prompt. Keep the profile and
+hypervisor credentials under operator control. A profile limits cooperative clients,
+and does not restrict what a holder of unrestricted libvirt credentials can do.
+
+## Declarative VM provisioning
+
+Inventory commands compare the desired state in YAML with the actual domains on each
+hypervisor. Review `--plan` first. Omitting a managed VM from a listed host can delete it.
+The inventory and [sandbox leases](docs/sandbox-leases.md) have separate ownership rules.
 
 - **Plans before it acts.** Each run diffs the [inventory](docs/configuration.md) against the live
   domains and prints `create` / `update` / `delete`, then checks that the host has every pool,
@@ -117,6 +165,10 @@ A plan looks like this ([more output examples](docs/output.md)):
 
 | Document | What is in it |
 | --- | --- |
+| [Agent sandbox](docs/sandbox.md) | Test runs, JSON discovery, VM lifecycle and scheduled cleanup |
+| [Profiles](docs/sandbox-profile.md) | Image aliases, IP ranges, resource limits and TTL |
+| [Guest access](docs/sandbox-guest.md) | SSH pinning, uploads and exit codes |
+| [Snapshots](docs/sandbox-snapshots.md) | Checkpoints, restore and storage rules |
 | [How it works](docs/how-it-works.md) | Architecture, the run step by step, state model, plan, preflight, `--join`, parallelism |
 | [Cloud-init](docs/cloud-init.md) | Seed delivery, which template fields are filled from the inventory, `phone_home`, the `<mnem:init>` marker |
 | [Configuration](docs/configuration.md) | Inventory format, command-line flags, exit codes, templates |
