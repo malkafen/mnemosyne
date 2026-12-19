@@ -6,27 +6,32 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
+### Upgrading from 0.4.0
+
+- Verify each hypervisor SSH key in the runner's `known_hosts`. Verification now defaults to on.
+- Review empty inventory groups before applying. A listed host with no servers targets
+  all its managed inventory VMs for deletion. Use `--plan` to inspect the changes.
+- Reserve names matching `sb-<32 lowercase hex>` for temporary guests. Rename any
+  unmanaged inventory entry using that pattern before creating or adopting the VM.
+
 ### Added
 
-- Discover sandbox command parameters and output formats with `capabilities` or subcommand help.
-
-- Save and restore internal sandbox snapshots with lease and disk verification.
-
-- Run tests in temporary guests, stream commands, upload files and reset a sandbox.
-
-- Create, inspect and remove temporary test VMs with the [sandbox CLI](docs/sandbox.md), including grouped requests and opt-in expiry cleanup.
-
-- Reserve `sb-<32 lowercase hex>` names and sandbox volumes. Inventory runs block
-  conflicting creations, renames, disk growth and adoptions, including `--join`.
-  Even `--purge-disks` keeps reserved volumes the inventory did not create. Choose
-  another name for any unmanaged inventory VM using this pattern.
-
+- [Disposable KVM sandboxes](docs/sandbox.md) for coding agents and CI. Discover
+  14 commands and their arguments as JSON with `sandbox capabilities`. Use a
+  [profile](docs/sandbox-profile.md) to set image aliases, addresses and resource limits.
+- Run tests with `sandbox run`, upload files and execute commands over SSH with
+  per-guest host key pinning. Each guest uses a fresh QCOW2 overlay and NoCloud seed.
+- Save and restore internal snapshots, reset a guest or collect expired leases.
+  Cleanup verifies UUID, ownership and disk references. Scheduled cleanup is opt-in.
+- Inventory runs block conflicting names, adoptions and disk growth. Even
+  `--purge-disks` keeps reserved volumes the inventory did not create.
 - Change a managed VM's `name` with its inventory key unchanged to rename the domain in place.
   The plan warns before a running VM is shut down for the rename and shows whether it will restart.
   Apply a rename and growth of an existing disk in separate runs.
   A shutdown timeout cancels the rename without forcing power off. Duplicate managed server IDs block planning.
 
-- Store sandbox leases in libvirt and verify ownership and disk references before cleanup.
 - A group may hold no VMs: `servers` can be left out or written empty, where an inventory used to
   be refused with "Server list must not be empty". The group still describes the connection, and
   the run brings that hypervisor down to zero managed domains. Until now the only way to empty a
@@ -38,15 +43,12 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   `MNEM_HTTP_PORT`, `MNEM_PARALLEL`, `MNEM_INIT_TIMEOUT`, `MNEM_NO_VERIFY`. A flag wins over its variable; an empty
   variable counts as not set. `--plan`, `--join`, `--no-delete`, `--purge-disks` and `--verbose`
   stay command-line only.
-- [Sandbox profiles](docs/sandbox-profile.md) define allowed images, reserved addresses and resource limits for temporary VMs.
 - `--key` / `MNEM_KEY`: the SSH key of every group without a `key` of its own.
-- Sandbox provisioning supports sparse qcow2 overlays and per-guest NoCloud seed images.
 - `--http-port` / `MNEM_HTTP_PORT`: the seed server's port, until now fixed at 8080.
 - `--init-timeout` / `MNEM_INIT_TIMEOUT`: minutes to wait for new guests to phone home, until now
   fixed at 5. A user-data that upgrades packages on a fresh image easily runs longer, and the VM
   was then left `pending` and the run exited `1` although cloud-init went on to finish.
 - `compose.yml` and `.env.example` for running with Docker Compose; `.env` is git-ignored.
-- Add sandbox SSH readiness checks, streamed commands and recursive uploads with per-VM host key pinning.
 
 ### Changed
 
@@ -302,7 +304,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 Initial tracked release.
 
-[Unreleased]: https://github.com/malkafen/mnemosyne/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/malkafen/mnemosyne/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/malkafen/mnemosyne/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/malkafen/mnemosyne/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/malkafen/mnemosyne/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/malkafen/mnemosyne/compare/v0.1.2...v0.2.0
