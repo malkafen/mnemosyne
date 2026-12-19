@@ -23,6 +23,12 @@ difference and applies it.
 - **Remembers unfinished work.** A VM whose cloud-init never finished stays `pending` instead of
   quietly becoming "no changes" ([initialization](docs/cloud-init.md#initialization-marker)).
 
+> [!WARNING]
+> **Renaming a running VM causes downtime.** Keep its inventory key and change `name`.
+> On apply, Mnemosyne requests a graceful guest shutdown. If the VM is still running after
+> 60 seconds, the rename fails without forcing the VM off. A pending guest shutdown can still finish later. Once renamed, the VM starts again with `launch: true`
+> and stays off with `launch: false`. Review the per-VM warning with `--plan`.
+
 ## Quick start
 
 > Prebuilt releases are published too: the jar on

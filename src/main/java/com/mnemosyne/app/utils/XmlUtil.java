@@ -23,6 +23,7 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -46,6 +47,15 @@ public class XmlUtil {
   private static Element firstNS(Document doc, String ns, String localName) {
     NodeList nodes = doc.getElementsByTagNameNS(ns, localName);
     return nodes.getLength() == 0 ? null : (Element) nodes.item(0);
+  }
+
+  private static String domainUuid(Document doc) {
+    for (Node node = doc.getDocumentElement().getFirstChild();
+        node != null;
+        node = node.getNextSibling()) {
+      if ("uuid".equals(node.getNodeName())) return clean(node.getTextContent());
+    }
+    return null;
   }
 
   private static String firstText(Document doc, String tag) {
@@ -116,7 +126,8 @@ public class XmlUtil {
           false,
           detached,
           List.copyOf(reused),
-          init(meta));
+          init(meta),
+          domainUuid(doc));
     } catch (ParserConfigurationException | SAXException | IOException e) {
       throw new XmlParseException("Failed to parse domain XML", e);
     }

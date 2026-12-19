@@ -4,10 +4,12 @@ import com.mnemosyne.app.model.DomainState;
 import com.mnemosyne.app.utils.XmlUtil;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
+import org.libvirt.DomainRename;
 import org.libvirt.Error;
 import org.libvirt.LibvirtException;
 import org.slf4j.Logger;
@@ -29,8 +31,15 @@ class DomainOps {
 
   private final Connect connect;
 
+  private final DomainState planned;
+
   public DomainOps(Connect connect) {
+    this(connect, null);
+  }
+
+  private DomainOps(Connect connect, DomainState planned) {
     this.connect = connect;
+    this.planned = planned;
   }
 
   record DomainSpec(String name, String domainXml, boolean isLaunch, Boolean autostart) {}
@@ -80,9 +89,88 @@ class DomainOps {
     }
   }
 
+  @FunctionalInterface
+  interface OfflineUpdate {
+    void apply(DomainOps pinned) throws LibvirtException;
+  }
+
+  private Domain lookupForUpdate(String name) throws LibvirtException {
+    if (planned == null) return connect.domainLookupByName(name);
+    Domain domain = connect.domainLookupByUUIDString(planned.uuid());
+    try {
+      DomainState state = XmlUtil.getShortState(domain.getXMLDesc(Domain.XMLFlags.INACTIVE));
+      if (!name.equals(state.name())
+          || !state.managed()
+          || !planned.serverId().equals(state.serverId())
+          || !Objects.equals(planned.init(), state.init()))
+        throw new IllegalStateException(
+            "Identity or initialization of '" + name + "' changed - run --plan again");
+      return domain;
+    } catch (RuntimeException | LibvirtException e) {
+      freeDomainQuietly(domain);
+      throw e;
+    }
+  }
+
+  void renameDomain(DomainState expected, String target, boolean launch, OfflineUpdate update)
+      throws LibvirtException {
+    if (expected.uuid() == null || expected.uuid().isBlank())
+      throw new IllegalStateException("Missing planned UUID for '" + expected.name() + "'");
+    DomainOps pinned = new DomainOps(connect, expected);
+    String name = expected.name();
+    Domain domain = pinned.lookupForUpdate(name);
+    try {
+      if (isDefined(target))
+        throw new IllegalStateException("Domain name '" + target + "' is already in use");
+      if (domain.isPersistent() != 1)
+        throw new IllegalStateException("Cannot rename transient domain '" + name + "'");
+      boolean running = domain.isActive() == 1;
+      if (running && !expected.active())
+        throw new IllegalStateException(
+            "Domain '" + name + "' has started since planning - run --plan again");
+      verifyConfig(domain, expected);
+      if (running) shutdownForRename(domain, name, SHUTDOWN_TIMEOUT_MS);
+      String currentName = name;
+      try {
+        if (running) verifyConfig(domain, expected);
+        DomainRename.rename(domain, target);
+        currentName = target;
+        update.apply(pinned);
+      } catch (LibvirtException | RuntimeException e) {
+        if (running && launch) {
+          try {
+            pinned.startDomain(currentName);
+          } catch (LibvirtException | RuntimeException restartFailure) {
+            e.addSuppressed(restartFailure);
+            log.error("Could not restart VM {}: {}", expected.uuid(), restartFailure.getMessage());
+          }
+        }
+        throw e;
+      }
+      if (launch) pinned.startDomain(target);
+    } finally {
+      freeDomainQuietly(domain);
+    }
+  }
+
+  private static void verifyConfig(Domain domain, DomainState planned) throws LibvirtException {
+    DomainState current =
+        XmlUtil.getShortState(domain.getXMLDesc(Domain.XMLFlags.INACTIVE))
+            .withRuntime(planned.active(), domain.getAutostart());
+    // Capacities come from the storage pool and are absent from the persistent domain XML.
+    DomainState xmlSnapshot =
+        planned.withDisks(
+            planned.disks().stream()
+                .map(d -> d.withCapacity(DomainState.CAPACITY_UNKNOWN))
+                .toList());
+    if (!current.equals(xmlSnapshot))
+      throw new IllegalStateException(
+          "Configuration of '" + planned.name() + "' changed - run --plan again");
+  }
+
   /** Boots an already defined domain. */
   void startDomain(String name) throws LibvirtException {
-    Domain d = connect.domainLookupByName(name);
+    Domain d = lookupForUpdate(name);
     try {
       createDomain(d, name);
     } finally {
@@ -97,32 +185,35 @@ class DomainOps {
   void shutdownDomain(String name) throws LibvirtException {
     Domain d = connect.domainLookupByName(name);
     try {
-      if (d.isActive() == 0) {
-        log.debug("Domain '{}' is already shut off", name);
-        return;
-      }
-      log.debug("Domain '{}': requesting shutdown...", name);
-      d.shutdown();
-
-      long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(SHUTDOWN_TIMEOUT_MS);
-      while (d.isActive() == 1) {
-        if (System.nanoTime() >= deadline) {
-          log.debug(
-              "Domain '{}' still running after {}s, destroying", name, SHUTDOWN_TIMEOUT_MS / 1000);
-          d.destroy();
-          return;
-        }
-        Thread.sleep(SHUTDOWN_POLL_MS);
-      }
-      log.debug("Domain '{}' shut down successfully", name);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      log.debug("Interrupted while waiting for domain '{}' to shut down", name);
-    } catch (LibvirtException e) {
-      log.debug("Failed to shut down domain '{}'", name, e);
-      throw e;
+      if (!requestShutdown(d, name, SHUTDOWN_TIMEOUT_MS)) d.destroy();
     } finally {
       freeDomainQuietly(d);
+    }
+  }
+
+  static void shutdownForRename(Domain domain, String name, long timeoutMs)
+      throws LibvirtException {
+    if (!requestShutdown(domain, name, timeoutMs))
+      throw new IllegalStateException(
+          "Timed out waiting for '" + name + "' to shut down - rename cancelled");
+  }
+
+  private static boolean requestShutdown(Domain d, String name, long timeoutMs)
+      throws LibvirtException {
+    try {
+      if (d.isActive() == 0) return true;
+      log.debug("Domain '{}': requesting shutdown...", name);
+      d.shutdown();
+      long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+      while (d.isActive() == 1) {
+        if (System.nanoTime() >= deadline) return false;
+        Thread.sleep(SHUTDOWN_POLL_MS);
+      }
+      return true;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(
+          "Interrupted while waiting for '" + name + "' to shut down", e);
     }
   }
 
@@ -143,7 +234,7 @@ class DomainOps {
    * the config disappears on the next reboot, after the guest has been told to use it.
    */
   boolean attachDisk(String name, String diskXml, boolean live) throws LibvirtException {
-    Domain d = connect.domainLookupByName(name);
+    Domain d = lookupForUpdate(name);
     try {
       log.trace("Disk XML attached to domain '{}': {}", name, diskXml);
       d.attachDeviceFlags(diskXml, Domain.DeviceModifyFlags.CONFIG);
@@ -175,7 +266,7 @@ class DomainOps {
    * disk over it.
    */
   Set<String> usedDiskTargets(String name) throws LibvirtException {
-    Domain d = connect.domainLookupByName(name);
+    Domain d = lookupForUpdate(name);
     try {
       return XmlUtil.usedDiskTargets(d.getXMLDesc(0));
     } finally {
@@ -197,7 +288,7 @@ class DomainOps {
    * touching either, so the flag is not optional.
    */
   void blockResize(String name, String target, long targetGiB) throws LibvirtException {
-    Domain d = connect.domainLookupByName(name);
+    Domain d = lookupForUpdate(name);
     try {
       long bytes = targetGiB * BYTES_PER_GIB;
       log.debug("Domain '{}': resizing '{}' to {} bytes ({} GiB)", name, target, bytes, targetGiB);
@@ -211,7 +302,7 @@ class DomainOps {
   }
 
   void updateAutostart(String name, boolean autostart) throws LibvirtException {
-    Domain d = connect.domainLookupByName(name);
+    Domain d = lookupForUpdate(name);
     try {
       setAutostart(d, name, autostart);
     } finally {
@@ -314,7 +405,7 @@ class DomainOps {
    * Replaces the domain's {@code <mnem:mnemosyne>} element, in the live definition too if running.
    */
   void writeMetadata(String name, String metadata) throws LibvirtException {
-    Domain d = connect.domainLookupByName(name);
+    Domain d = lookupForUpdate(name);
     try {
       int flags =
           (d.isActive() == 1)
@@ -347,7 +438,7 @@ class DomainOps {
   }
 
   boolean updateRam(String name, long ramMiB) throws LibvirtException {
-    Domain d = connect.domainLookupByName(name);
+    Domain d = lookupForUpdate(name);
     try {
       log.debug("Domain '{}': setting memory to {} MiB (config only)", name, ramMiB);
       // libvirt-java has no setMemoryFlags, so the persistent config is redefined instead.
@@ -365,7 +456,7 @@ class DomainOps {
   }
 
   boolean updateCpu(String name, int cpu) throws LibvirtException {
-    Domain d = connect.domainLookupByName(name);
+    Domain d = lookupForUpdate(name);
     try {
       log.debug("Domain '{}': setting vcpus to {} (config only)", name, cpu);
       d.setVcpusFlags(cpu, Domain.VcpuFlags.CONFIG | Domain.VcpuFlags.MAXIMUM);

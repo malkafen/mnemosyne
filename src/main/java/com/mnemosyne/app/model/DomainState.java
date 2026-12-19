@@ -34,7 +34,37 @@ public record DomainState(
     boolean autostart,
     List<String> detachedOwned,
     List<String> reusedPaths,
-    InitMarker init) {
+    InitMarker init,
+    String uuid) {
+
+  public DomainState(
+      String name,
+      int cpu,
+      long ram,
+      String serverId,
+      String specVersion,
+      String managedBy,
+      List<Disk> disks,
+      boolean active,
+      boolean autostart,
+      List<String> detachedOwned,
+      List<String> reusedPaths,
+      InitMarker init) {
+    this(
+        name,
+        cpu,
+        ram,
+        serverId,
+        specVersion,
+        managedBy,
+        disks,
+        active,
+        autostart,
+        detachedOwned,
+        reusedPaths,
+        init,
+        null);
+  }
 
   /** A snapshot whose initialization is not in question. */
   public DomainState(
@@ -225,7 +255,8 @@ public record DomainState(
         autostart,
         detachedOwned,
         reusedPaths,
-        init);
+        init,
+        uuid);
   }
 
   /** The same snapshot carrying a different disk list, used to attach the capacities. */
@@ -242,6 +273,7 @@ public record DomainState(
         autostart,
         detachedOwned,
         reusedPaths,
-        init);
+        init,
+        uuid);
   }
 }
