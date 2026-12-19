@@ -25,6 +25,18 @@ Never use an empty inventory to clean up sandboxes.
    Independent state directories do not coordinate IP or quota allocation. Containers
    must mount this directory. Do not race the CLI with out-of-band libvirt changes.
 
+## Discovering commands
+
+Use `sandbox --help` and `sandbox create --help` without a profile. Agents can
+read `sandbox capabilities` with a profile to discover commands, arguments,
+options and output formats. For example, filter the JSON with
+`jq '.commands.run'` to see the required options, positional arguments, command
+tail and whether the output is JSON or a guest stream. Neither discovery path
+contacts the hypervisor.
+A container needs the profile and keys mounted read-only at the configured paths
+and a writable state directory shared with the collector. The local file
+`configs/sandbox.yml` is excluded from both Git and the Docker build context.
+
 ## Agent workflow
 
 ```bash
@@ -36,8 +48,6 @@ vm=$(sandbox create --os debian-13 --ttl 30m) || exit 1
 id=$(printf '%s' "$vm" | jq -er .id) || exit 1
 sandbox inspect "$id"
 sandbox list
-sandbox destroy "$id" --dry-run
-sandbox destroy "$id"
 ```
 
 Use `-f FILE` or `--profile FILE` to override the profile location. The default is
@@ -49,7 +59,7 @@ from stderr and use `list` before retrying.
 
 | Command | Contract |
 | --- | --- |
-| `capabilities` | Local policy, OS aliases, defaults and limits. Does not connect to libvirt. |
+| `capabilities` | Command metadata, OS aliases, defaults and limits. Does not connect to libvirt. |
 | `create --os ALIAS` | Optional `--cpu`, `--ram` (MiB), `--disk` (GiB), `--ttl` and `--count N`. One guest returns an object. A group returns an array sharing a session ID. |
 | `create ... --dry-run` | Check resource headroom, slots, addresses, network, image and key inputs. IDs and addresses are proposals without a reservation. |
 | `list`, `inspect ID` | Current profile's leases. Running means the domain is active. Use `wait ID` to verify guest readiness. |
@@ -80,7 +90,8 @@ With the shell function above, run a one-shot test or work with a ready ID.
 sandbox run --os debian-13 --keep-on-failure -- bash -s < test.sh
 sandbox copy ./project "$id":/tmp/project
 sandbox exec "$id" -- sh -c 'cd /tmp/project && ./test.sh'
-sandbox reset "$id"
+vm=$(sandbox reset "$id") || exit 1
+id=$(printf '%s' "$vm" | jq -er .id) || exit 1
 ```
 
 Use a literal `--` before the command. Arguments after it belong to the guest and
@@ -108,3 +119,13 @@ sandbox restore "$id" baseline
 Use a running sandbox. Restore discards later guest changes. The ID and expiry stay
 the same. Destroy, reset and expiry collection remove verified internal snapshots.
 [Snapshot storage and safety](sandbox-snapshots.md) describes ownership checks.
+
+
+## Teardown
+
+Use the latest ID, especially after reset. Review the preview before deletion.
+
+```bash
+sandbox destroy "$id" --dry-run
+sandbox destroy "$id"
+```

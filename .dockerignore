@@ -9,6 +9,7 @@ dependency-reduced-pom.xml
 .claude
 
 configs/servers.yml
+configs/sandbox.yml
 configs/servers_prod.yml
 configs/servers_dev.yml
 templates/*-dev.yml

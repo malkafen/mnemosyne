@@ -1,6 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mnemosyne.app.config.Config;
 import java.nio.file.Path;
 import java.time.*;
 import java.util.*;
@@ -9,22 +10,52 @@ import picocli.CommandLine.*;
 
 @Command(
     name = "sandbox",
-    mixinStandardHelpOptions = true,
+    versionProvider = Config.PomVersionProvider.class,
     description = "Disposable libvirt guests. JSON by default.")
 public final class SandboxCli {
   private static final ObjectMapper JSON = new ObjectMapper();
 
+  private static final Set<String> STREAM = Set.of("exec", "run");
+  private static final String TAIL = "-- COMMAND [ARG...]";
+  private static final String COMMAND_HELP =
+      "Append "
+          + TAIL
+          + ". Arguments after -- are literal, including @file and --help. Streams guest stdout and stderr and returns its exit code.";
+
+  @Spec CommandLine.Model.CommandSpec spec;
+
+  @Option(
+      names = {"-h", "--help"},
+      usageHelp = true,
+      scope = ScopeType.INHERIT,
+      description = "Show this help and exit.")
+  boolean help;
+
+  @Option(
+      names = {"-V", "--version"},
+      versionHelp = true,
+      description = "Show version and exit.")
+  boolean version;
+
   @Option(
       names = {"-f", "--profile"},
+      paramLabel = "FILE",
       scope = ScopeType.INHERIT,
       description = "Sandbox YAML (MNEM_SANDBOX_FILE)")
   Path file =
       Path.of(System.getenv().getOrDefault("MNEM_SANDBOX_FILE", "/etc/mnemosyne/sandbox.yml"));
 
-  @Option(names = "--timeout", scope = ScopeType.INHERIT)
+  @Option(
+      names = "--timeout",
+      scope = ScopeType.INHERIT,
+      paramLabel = "DURATION",
+      description = "Guest operation timeout (default 3m, maximum 7d).")
   String timeout = "3m";
 
-  @Option(names = "--json", scope = ScopeType.INHERIT)
+  @Option(
+      names = "--json",
+      scope = ScopeType.INHERIT,
+      description = "JSON output (default). exec and run stream guest output.")
   boolean json;
 
   private List<String> command = List.of();
@@ -53,7 +84,7 @@ public final class SandboxCli {
             throw new ParameterException(cmd, "Specify a sandbox command");
           if (split >= 0
               && (!parsed.hasSubcommand()
-                  || !Set.of("exec", "run").contains(parsed.subcommand().commandSpec().name())))
+                  || !STREAM.contains(parsed.subcommand().commandSpec().name())))
             throw new ParameterException(cmd, "Only exec and run accept -- COMMAND");
           return new RunLast().execute(parsed);
         });
@@ -137,7 +168,45 @@ public final class SandboxCli {
     return service(SandboxProfile.load(file));
   }
 
-  @Command(name = "capabilities")
+  private Map<String, Object> commands() {
+    var result = new TreeMap<String, Object>();
+    spec.subcommands()
+        .forEach(
+            (name, sub) -> {
+              var c = sub.getCommandSpec();
+              var details = new LinkedHashMap<String, Object>();
+              details.put("description", String.join(" ", c.usageMessage().description()));
+              details.put("output", STREAM.contains(name) ? "stream" : "json");
+              details.put(
+                  "parameters",
+                  c.positionalParameters().stream()
+                      .map(a -> Map.of("label", a.paramLabel(), "required", a.required()))
+                      .toList());
+              details.put(
+                  "options",
+                  c.options().stream()
+                      .filter(o -> !o.usageHelp() && !o.versionHelp())
+                      .map(
+                          o ->
+                              Map.of(
+                                  "names",
+                                  o.names(),
+                                  "required",
+                                  o.required(),
+                                  "value",
+                                  o.arity().max() == 0 ? "" : o.paramLabel(),
+                                  "description",
+                                  String.join(" ", o.description())))
+                      .toList());
+              if (STREAM.contains(name)) details.put("requiredTail", TAIL);
+              result.put(name, details);
+            });
+    return result;
+  }
+
+  @Command(
+      name = "capabilities",
+      description = "Show commands, image aliases and profile limits without connecting.")
   int capabilities() throws Exception {
     var p = SandboxProfile.load(file);
     var d = p.defaults();
@@ -146,6 +215,8 @@ public final class SandboxCli {
         Map.of(
             "apiVersion",
             1,
+            "commands",
+            commands(),
             "images",
             new TreeSet<>(p.images().keySet()),
             "owner",
@@ -174,34 +245,41 @@ public final class SandboxCli {
                 m.maxTtl().toSeconds())));
   }
 
-  @Command(name = "list")
+  @Command(name = "list", description = "List sandboxes owned by this profile.")
   int list() throws Exception {
     try (var s = service()) {
       return print(s.list().stream().map(SandboxCli::view).toList());
     }
   }
 
-  @Command(name = "inspect")
-  int inspect(@Parameters(index = "0") String id) throws Exception {
+  @Command(name = "inspect", description = "Show a sandbox and its expiry.")
+  int inspect(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     try (var s = service()) {
       return print(view(s.find(id)));
     }
   }
 
   static class Shape {
-    @Option(names = "--os", required = true)
+    @Option(
+        names = "--os",
+        description = "Image alias from capabilities.",
+        paramLabel = "ALIAS",
+        required = true)
     String os;
 
-    @Option(names = "--cpu")
+    @Option(names = "--cpu", description = "Virtual CPUs.", paramLabel = "N")
     Integer cpu;
 
-    @Option(names = "--ram")
+    @Option(names = "--ram", description = "Memory in MiB.", paramLabel = "MiB")
     Integer ram;
 
-    @Option(names = "--disk")
+    @Option(names = "--disk", description = "Root disk capacity in GiB.", paramLabel = "GiB")
     Integer disk;
 
-    @Option(names = "--ttl")
+    @Option(
+        names = "--ttl",
+        description = "Lease duration, e.g. 30m or 2h.",
+        paramLabel = "DURATION")
     String ttl;
 
     SandboxProfile.Specs resolve(SandboxProfile p) {
@@ -209,11 +287,16 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "create")
+  @Command(name = "create", description = "Provision guests and wait for SSH and cloud-init.")
   int create(
       @Mixin Shape shape,
-      @Option(names = "--count", defaultValue = "1") int count,
-      @Option(names = "--dry-run") boolean dry)
+      @Option(
+              names = "--count",
+              description = "Number of guests (default 1).",
+              paramLabel = "N",
+              defaultValue = "1")
+          int count,
+      @Option(names = "--dry-run", description = "Preview only.") boolean dry)
       throws Exception {
     var p = SandboxProfile.load(file);
     var spec = shape.resolve(p);
@@ -233,8 +316,10 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "destroy")
-  int destroy(@Parameters(index = "0") String id, @Option(names = "--dry-run") boolean dry)
+  @Command(name = "destroy", description = "Delete a sandbox and its owned volumes and snapshots.")
+  int destroy(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Option(names = "--dry-run", description = "Preview only.") boolean dry)
       throws Exception {
     try (var s = service()) {
       return s.lock(
@@ -247,8 +332,9 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "gc")
-  int gc(@Option(names = "--apply") boolean apply) throws Exception {
+  @Command(name = "gc", description = "Preview expired sandboxes. Use --apply to delete them.")
+  int gc(@Option(names = "--apply", description = "Delete expired sandboxes.") boolean apply)
+      throws Exception {
     try (var s = service()) {
       return s.lock(
           () -> {
@@ -280,8 +366,8 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "wait")
-  int waitReady(@Parameters(index = "0") String id) throws Exception {
+  @Command(name = "wait", description = "Wait for SSH, cloud-init and a matching sandbox ID.")
+  int waitReady(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     try (var s = service()) {
       var l = s.usable(id);
       s.ready(l);
@@ -294,8 +380,8 @@ public final class SandboxCli {
       throw new IllegalArgumentException("Pass -- COMMAND [ARG...]");
   }
 
-  @Command(name = "exec")
-  int exec(@Parameters(index = "0") String id) throws Exception {
+  @Command(name = "exec", description = "Run a command on a sandbox.", footer = COMMAND_HELP)
+  int exec(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     requireCommand();
     try (var s = service()) {
       var l = s.usable(id);
@@ -303,8 +389,10 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "copy")
-  int copy(@Parameters(index = "0") String source, @Parameters(index = "1") String target)
+  @Command(name = "copy", description = "Upload a local file or directory to a sandbox.")
+  int copy(
+      @Parameters(index = "0", paramLabel = "SOURCE") String source,
+      @Parameters(index = "1", paramLabel = "ID:/absolute/path") String target)
       throws Exception {
     int colon = target.indexOf(':');
     if (colon < 1 || !target.substring(colon + 1).startsWith("/"))
@@ -316,8 +404,17 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "run")
-  int run(@Mixin Shape shape, @Option(names = "--keep-on-failure") boolean keep) throws Exception {
+  @Command(
+      name = "run",
+      description = "Provision one guest, run a command and clean up.",
+      footer = COMMAND_HELP)
+  int run(
+      @Mixin Shape shape,
+      @Option(
+              names = "--keep-on-failure",
+              description = "Retain the guest on failure until expiry and garbage collection.")
+          boolean keep)
+      throws Exception {
     requireCommand();
     var p = SandboxProfile.load(file);
     var spec = shape.resolve(p);
@@ -342,8 +439,8 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "reset")
-  int reset(@Parameters(index = "0") String id) throws Exception {
+  @Command(name = "reset", description = "Replace a sandbox with a clean guest and a new ID.")
+  int reset(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     try (var s = service()) {
       var replacement = s.lock(() -> s.reset(id));
       s.ready(replacement);
@@ -351,8 +448,10 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "snapshot")
-  int snapshot(@Parameters(index = "0") String id, @Parameters(index = "1") String name)
+  @Command(name = "snapshot", description = "Save the running guest memory and disk.")
+  int snapshot(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(index = "1", paramLabel = "NAME") String name)
       throws Exception {
     try (var s = service()) {
       return s.lock(
@@ -365,8 +464,8 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "snapshots")
-  int snapshots(@Parameters(index = "0") String id) throws Exception {
+  @Command(name = "snapshots", description = "List saved snapshots for a sandbox.")
+  int snapshots(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     try (var s = service()) {
       var l = s.find(id).lease();
       s.store.checked(l, d -> print(Snapshots.list(d, l)));
@@ -374,8 +473,12 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "restore")
-  int restore(@Parameters(index = "0") String id, @Parameters(index = "1") String name)
+  @Command(
+      name = "restore",
+      description = "Revert a sandbox to a saved snapshot and wait for readiness.")
+  int restore(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(index = "1", paramLabel = "NAME") String name)
       throws Exception {
     try (var s = service()) {
       return s.lock(
