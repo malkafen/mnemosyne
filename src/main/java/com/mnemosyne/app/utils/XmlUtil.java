@@ -30,7 +30,8 @@ import org.xml.sax.SAXException;
 
 public class XmlUtil {
 
-  private static Document parse(String xml)
+  /** Parses namespace-aware XML with DTDs and external schemas disabled. */
+  public static Document parse(String xml)
       throws ParserConfigurationException, SAXException, IOException {
     DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
     // Harden against XXE: domain XML is trusted, but disabling DTDs is cheap and correct.

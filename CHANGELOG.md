@@ -31,6 +31,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   stay command-line only.
 - [Sandbox profiles](docs/sandbox-profile.md) define allowed images, reserved addresses and resource limits for temporary VMs.
 - `--key` / `MNEM_KEY`: the SSH key of every group without a `key` of its own.
+- Sandbox provisioning supports sparse qcow2 overlays and per-guest NoCloud seed images.
 - `--http-port` / `MNEM_HTTP_PORT`: the seed server's port, until now fixed at 8080.
 - `--init-timeout` / `MNEM_INIT_TIMEOUT`: minutes to wait for new guests to phone home, until now
   fixed at 5. A user-data that upgrades packages on a fresh image easily runs longer, and the VM
