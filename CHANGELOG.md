@@ -18,6 +18,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   Apply a rename and growth of an existing disk in separate runs.
   A shutdown timeout cancels the rename without forcing power off. Duplicate managed server IDs block planning.
 
+- Store sandbox leases in libvirt and verify ownership and disk references before cleanup.
 - A group may hold no VMs: `servers` can be left out or written empty, where an inventory used to
   be refused with "Server list must not be empty". The group still describes the connection, and
   the run brings that hypervisor down to zero managed domains. Until now the only way to empty a

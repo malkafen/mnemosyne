@@ -1,0 +1,150 @@
+package com.mnemosyne.app.sandbox;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.mnemosyne.app.utils.XmlUtil;
+import java.time.Instant;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.libvirt.*;
+
+class SandboxStoreTest {
+  final Lease lease =
+      new Lease(
+          "sb-" + "a".repeat(32),
+          "ci",
+          "run",
+          "lab",
+          "lab-net",
+          "debian",
+          "192.0.2.10/24",
+          1,
+          1024,
+          10,
+          10,
+          100);
+  final Connect connection = mock(Connect.class);
+  final SandboxStore store = new SandboxStore(connection, "ci", "lab", "lab-net");
+  final Domain d = mock(Domain.class);
+  final StoragePool pool = mock(StoragePool.class);
+  final StorageVol root = mock(StorageVol.class), seed = mock(StorageVol.class);
+  final String xml =
+      "<domain><name>"
+          + lease.id()
+          + "</name><uuid>"
+          + lease.uuid()
+          + "</uuid>"
+          + lease.metadata()
+          + "<devices><disk type='file'><source file='/pool/"
+          + lease.root()
+          + "'/></disk><disk type='file'><source file='/pool/"
+          + lease.seed()
+          + "'/></disk><interface><source network='lab-net'/></interface></devices></domain>";
+
+  @BeforeEach
+  void setup() throws Exception {
+    when(connection.domainLookupByUUIDString(lease.uuid())).thenReturn(d);
+    when(connection.storagePoolLookupByName("lab")).thenReturn(pool);
+    when(pool.storageVolLookupByName(lease.root())).thenReturn(root);
+    when(pool.storageVolLookupByName(lease.seed())).thenReturn(seed);
+    when(root.getName()).thenReturn(lease.root());
+    when(seed.getName()).thenReturn(lease.seed());
+    when(root.getPath()).thenReturn("/pool/" + lease.root());
+    when(seed.getPath()).thenReturn("/pool/" + lease.seed());
+    when(d.getName()).thenReturn(lease.id());
+    when(d.getUUIDString()).thenReturn(lease.uuid());
+    when(d.isPersistent()).thenReturn(1);
+    when(d.isActive()).thenReturn(1);
+    when(d.getXMLDesc(anyInt())).thenReturn(xml);
+    when(connection.listAllDomains(0)).thenReturn(new Domain[] {d});
+  }
+
+  @Test
+  void identityAndExpiry() throws Exception {
+    assertEquals(lease, Lease.parse(XmlUtil.parse(xml).getDocumentElement()).orElseThrow());
+    assertFalse(lease.expired(Instant.ofEpochSecond(99)));
+    assertTrue(lease.expired(Instant.ofEpochSecond(100)));
+    assertEquals(1, store.all().size());
+    assertThrows(IllegalArgumentException.class, () -> Lease.uuid("production"));
+  }
+
+  @Test
+  void cannotTargetOtherOwners() throws Exception {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new SandboxStore(connection, "other", "lab", "lab-net").destroy(lease));
+    verify(connection, never()).domainLookupByUUIDString(anyString());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "mnemosyne-sandbox",
+        "/pool/",
+        "lab-net",
+        "owner=",
+        "<uuid>",
+        "<name>",
+        "<m:lease",
+        "<disk",
+        "<metadata"
+      })
+  void alteredActiveDefinitionBlocksDestroy(String part) throws Exception {
+    when(d.getXMLDesc(0)).thenReturn(xml.replace(part, part + "Z"));
+    assertThrows(Exception.class, () -> store.destroy(lease));
+    verify(d, never()).destroy();
+    verify(d, never()).undefine();
+    verify(root, never()).delete(0);
+  }
+
+  @Test
+  void ignoresProductionAndRejectsSplitOwnership() throws Exception {
+    when(d.getXMLDesc(anyInt())).thenReturn(xml.replace("mnemosyne-sandbox", "mnemosyne"));
+    assertTrue(store.all().isEmpty());
+    when(d.getXMLDesc(0)).thenReturn(xml);
+    assertThrows(IllegalStateException.class, store::all);
+  }
+
+  @Test
+  void backingFileOnAnotherActiveGuestStopsDeletion() throws Exception {
+    var other = mock(Domain.class);
+    when(other.isActive()).thenReturn(1);
+    when(other.getXMLDesc(0))
+        .thenReturn(
+            "<domain><devices><disk><backingStore><source file='/pool/"
+                + lease.root()
+                + "'/></backingStore></disk></devices></domain>");
+    when(connection.listAllDomains(0)).thenReturn(new Domain[] {d, other});
+    assertThrows(IllegalStateException.class, () -> store.destroy(lease));
+    verify(d, never()).destroy();
+  }
+
+  @Test
+  void neverDeletesAfterFailedUndefineOrReplacement() throws Exception {
+    when(d.isActive()).thenReturn(0);
+    assertThrows(IllegalStateException.class, () -> store.destroy(lease));
+    verify(d).undefine();
+    verify(root, never()).delete(0);
+    verify(seed, never()).delete(0);
+  }
+
+  @Test
+  void destroysInOrderOnlyAfterRechecking() throws Exception {
+    when(connection.listAllDomains(0)).thenReturn(new Domain[] {d}).thenReturn(new Domain[0]);
+    doAnswer(
+            i -> {
+              when(d.isActive()).thenReturn(0);
+              return null;
+            })
+        .when(d)
+        .destroy();
+    store.destroy(lease);
+    var order = inOrder(d, root, seed);
+    order.verify(d).destroy();
+    order.verify(d).undefine();
+    order.verify(root).delete(0);
+    order.verify(seed).delete(0);
+  }
+}
