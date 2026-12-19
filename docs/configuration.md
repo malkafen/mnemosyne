@@ -54,7 +54,7 @@ are git-ignored.
 | Field | Level | Default | Notes |
 | --- | --- | --- | --- |
 | `group` | group | required | Label only. |
-| `host`, `port`, `user`, `key` | group | required; `key` may come from `--key` / `MNEM_KEY` | SSH target of libvirt. `host` is a host name or IPv4 address, `user` a user name (letters, digits, `_`, `.`, `-`); anything else is refused, since both go into the libvirt URI. The hypervisor's host key must be in `known_hosts` ([requirements](#requirements)). Two groups with the same `host:port` are rejected. |
+| `host`, `port`, `user`, `key` | group | required; `key` may come from `--key` / `MNEM_KEY` | SSH target of libvirt. `host` is a host name or IPv4 address, `user` a user name (letters, digits, `_`, `.`, `-`); anything else is refused, since both go into the libvirt URI. The SSH port uses ASCII digits in the connection URI regardless of the JVM locale. The hypervisor's host key must be in `known_hosts` ([requirements](#requirements)). Two groups with the same `host:port` are rejected. |
 | `volLookup` | group / server | `noble-server-cloudimg-amd64.img` | Base cloud image; must exist in the VM's `pool`. |
 | `metaUrl` | group / server | `http://127.0.0.1:80/files/` — **set it** | Base URL of the [seed server](cloud-init.md#the-seed-server), `http://<this host>:8080/cloud-init/` (the port is `--http-port`). |
 | `templates` | group / server | `/app/templates/*` | Merged key by key over the defaults, see [templates](#templates). |
