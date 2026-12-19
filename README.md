@@ -9,11 +9,17 @@ Start a clean VM, run an integration test over SSH, and get the test's exit code
 Each VM boots from a fresh QCOW2 overlay with a cloud-init seed. You can also manage
 long-lived VMs declaratively from a YAML inventory.
 
-[Download the JAR](https://github.com/malkafen/mnemosyne/releases/latest) ·
+[JAR](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0.jar) ·
+[Docker image (Linux amd64)](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0-linux-amd64.tar.gz) ·
+[Agent commands (JSON)](https://github.com/malkafen/mnemosyne/releases/latest/download/sandbox-capabilities.json) ·
 [Sandbox setup](docs/sandbox.md) · [Inventory quick start](#quick-start) ·
 [Release notes](CHANGELOG.md)
 
 ## Run a test in a disposable VM
+
+Agents can read the [command catalog](https://github.com/malkafen/mnemosyne/releases/latest/download/sandbox-capabilities.json)
+before installing anything. It lists the arguments, options and output format for each command.
+The image aliases and limits come from the example profile. Query the runner for its actual policy.
 
 With Java 17+ and the release JAR, explore the CLI without a hypervisor or credentials.
 
@@ -85,10 +91,17 @@ The inventory and [sandbox leases](docs/sandbox-leases.md) have separate ownersh
 
 ## Quick start
 
-> Prebuilt releases are published too: the jar on
-> [Releases](https://github.com/malkafen/mnemosyne/releases) and the Docker image
-> [`ghcr.io/malkafen/mnemosyne:latest`](https://github.com/malkafen/mnemosyne/pkgs/container/mnemosyne)
-> — use them instead of building from source.
+Download the JAR or the Linux amd64 Docker archive and its checksum from
+[Releases](https://github.com/malkafen/mnemosyne/releases/latest). To use the archived
+image for sandbox commands, verify and load it first.
+
+```bash
+sha256sum -c mnemosyne-0.5.0-linux-amd64.tar.gz.sha256
+docker load -i mnemosyne-0.5.0-linux-amd64.tar.gz
+docker run --rm mnemosyne:0.5.0 sandbox run --help
+```
+
+### Build from source and manage an inventory
 
 Requirements — here: Java 17+, Maven, the libvirt client libraries (`libvirt0`,
 `libvirt-clients`, `libvirt-dev`), an SSH key the hypervisors accept and their host keys in
