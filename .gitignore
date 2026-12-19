@@ -12,6 +12,7 @@ dependency-reduced-pom.xml
 configs/servers.yml
 configs/servers_prod.yml
 configs/servers_dev.yml
+configs/sandbox.yml
 
 
 !**/*Dev*.java

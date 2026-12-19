@@ -24,6 +24,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   `MNEM_HTTP_PORT`, `MNEM_PARALLEL`, `MNEM_INIT_TIMEOUT`, `MNEM_NO_VERIFY`. A flag wins over its variable; an empty
   variable counts as not set. `--plan`, `--join`, `--no-delete`, `--purge-disks` and `--verbose`
   stay command-line only.
+- [Sandbox profiles](docs/sandbox-profile.md) define allowed images, reserved addresses and resource limits for temporary VMs.
 - `--key` / `MNEM_KEY`: the SSH key of every group without a `key` of its own.
 - `--http-port` / `MNEM_HTTP_PORT`: the seed server's port, until now fixed at 8080.
 - `--init-timeout` / `MNEM_INIT_TIMEOUT`: minutes to wait for new guests to phone home, until now

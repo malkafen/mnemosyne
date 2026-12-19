@@ -1,0 +1,23 @@
+host: hv.example.com
+port: 22
+user: deploy
+key: /keys/hypervisor
+pool: lab-images
+network: lab-net
+ipRange: 192.0.2.10-192.0.2.19/24
+gateway: 192.0.2.1
+guestKey: /keys/guest
+owner: ci-lab
+images:
+  debian-13: debian-13-genericcloud-amd64.qcow2
+defaults:
+  cpu: 1
+  ram: 1024
+  disk: 10
+  ttl: 30m
+limits:
+  maxVMs: 2
+  maxCpu: 4
+  maxRam: 4096
+  maxDisk: 40
+  maxTtl: 2h
