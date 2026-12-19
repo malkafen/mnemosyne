@@ -28,6 +28,8 @@ difference and applies it.
 > On apply, Mnemosyne requests a graceful guest shutdown. If the VM is still running after
 > 60 seconds, the rename fails without forcing the VM off. A pending guest shutdown can still finish later. Once renamed, the VM starts again with `launch: true`
 > and stays off with `launch: false`. Review the per-VM warning with `--plan`.
+> To rename a VM and grow an existing disk, keep its current disk sizes for the rename.
+> Apply the new sizes in a second run.
 
 ## Quick start
 

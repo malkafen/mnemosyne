@@ -129,11 +129,12 @@ class DomainOps {
         throw new IllegalStateException(
             "Domain '" + name + "' has started since planning - run --plan again");
       verifyConfig(domain, expected);
+      DomainRename rename = DomainRename.prepare();
       if (running) shutdownForRename(domain, name, SHUTDOWN_TIMEOUT_MS);
       String currentName = name;
       try {
         if (running) verifyConfig(domain, expected);
-        DomainRename.rename(domain, target);
+        rename.apply(domain, target);
         currentName = target;
         update.apply(pinned);
       } catch (LibvirtException | RuntimeException e) {
@@ -195,7 +196,9 @@ class DomainOps {
       throws LibvirtException {
     if (!requestShutdown(domain, name, timeoutMs))
       throw new IllegalStateException(
-          "Timed out waiting for '" + name + "' to shut down - rename cancelled");
+          "Timed out waiting for '"
+              + name
+              + "' to shut down - rename cancelled. The guest may still shut down later; check its power state before retrying");
   }
 
   private static boolean requestShutdown(Domain d, String name, long timeoutMs)
