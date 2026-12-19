@@ -141,7 +141,8 @@ printed, so a plan that cannot work is never started:
 
 - every storage pool exists and is running;
 - the pool of a VM being created holds the base image `volLookup` (looked up in libvirt's cache
-  first, and the pool refreshed only if it is missing, so a freshly copied image is found);
+  first, and the pool refreshed only if it is missing, so a freshly copied image is found).
+  This check also runs for active pools without a local target path;
 - the libvirt `network` exists and is running;
 - the template files are readable on the machine running Mnemosyne;
 - no volume Mnemosyne is about to write to is already attached to a different domain.

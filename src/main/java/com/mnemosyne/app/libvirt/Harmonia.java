@@ -244,17 +244,21 @@ public class Harmonia implements AutoCloseable {
     }
 
     Map<String, String> poolPaths = new LinkedHashMap<>();
+    Set<String> availablePools = new LinkedHashSet<>();
     byPool.forEach(
         (pool, needed) -> {
           PoolCheck check = storageOps.checkPool(pool);
-          check.problem().ifPresent(p -> preflight.add(p, ids(needed)));
+          if (check.problem().isPresent()) {
+            preflight.add(check.problem().get(), ids(needed));
+          } else {
+            availablePools.add(pool);
+          }
           if (check.targetPath() != null) poolPaths.put(pool, check.targetPath());
         });
 
     for (List<Server> needed : byImage.values()) {
       Server first = needed.get(0);
-      // A pool that is already reported as a problem cannot be searched for an image in it.
-      if (poolPaths.containsKey(first.getPool()) || preflight.blockers(first.getId()).isEmpty()) {
+      if (availablePools.contains(first.getPool())) {
         storageOps
             .checkBaseImage(first.getPool(), first.getVolLookup())
             .ifPresent(p -> preflight.add(p, ids(needed)));

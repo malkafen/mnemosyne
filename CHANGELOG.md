@@ -42,6 +42,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   VMs as absent from the inventory. After connecting, the hypervisors are now told apart by their
   host name and host UUID together, and a run where two groups reached the same one stops before
   the plan.
+- Report a missing base image on an active pool without a local path even when another
+  prerequisite for the VM is missing.
 
 ### Security
 
