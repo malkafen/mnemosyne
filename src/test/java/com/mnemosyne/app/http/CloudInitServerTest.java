@@ -125,6 +125,16 @@ public class CloudInitServerTest {
   }
 
   @Test
+  void theWaitHonorsATimeoutShorterThanThePollInterval() throws Exception {
+    CloudInitServer.register(seed(), () -> {});
+    long start = System.nanoTime();
+
+    assertThat(CloudInitServer.pollCloudInit(Duration.ofMillis(100), 5000)).isFalse();
+    assertThat(Duration.ofNanos(System.nanoTime() - start))
+        .isBetween(Duration.ofMillis(100), Duration.ofSeconds(2));
+  }
+
+  @Test
   void theWaitEndsAtOnce_whenEveryGuestPhonedHome() throws Exception {
     // Arrange
     CloudInitServer.register(seed(), () -> {});

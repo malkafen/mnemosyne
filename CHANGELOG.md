@@ -33,6 +33,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Fixed
 
+- Limit the final cloud-init poll to the time left before the `--init-timeout` deadline.
+
 - Two groups holding a server of the same name — `web-01` on two hypervisors — overwrote each
   other's cloud-init seed: the seed server kept one seed per name, so the first guest was refused
   its seed with `404`, never phoned home, and the run waited out the full five minutes and exited
