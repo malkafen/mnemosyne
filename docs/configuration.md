@@ -74,6 +74,9 @@ are git-ignored.
 `ip`, `gateway`, `name` in `user-data` and everything else rendered into cloud-init only matters on
 the first boot: changing them later does not reconfigure an existing guest.
 
+Each group, server and entry in `extraDisks` must be a mapping. A null entry is invalid,
+even though the entire `servers` or `extraDisks` collection may be empty.
+
 When running in Docker, `key` and template paths are paths **inside the container**.
 
 ### A group of no VMs

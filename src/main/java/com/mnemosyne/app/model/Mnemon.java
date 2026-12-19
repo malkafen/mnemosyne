@@ -101,7 +101,13 @@ public class Mnemon {
 
     log.debug("Loaded {} groups", mnemones.size());
 
-    for (Mnemon m : mnemones) {
+    for (int index = 0; index < mnemones.size(); index++) {
+      Mnemon m = mnemones.get(index);
+      if (m == null) {
+        throw new IllegalArgumentException(
+            "Inventory group at index " + index + " is null - provide a group or remove the entry");
+      }
+
       if (m.getKey() == null || m.getKey().isBlank()) {
         m.setKey(config.getKey());
         log.debug("Group '{}' uses the default SSH key {}", m.getGroup(), config.getKey());
@@ -121,6 +127,11 @@ public class Mnemon {
       m.getServers()
           .forEach(
               (key, s) -> {
+                String location = "Server '" + key + "' in group '" + m.getGroup() + "'";
+                if (s == null) {
+                  throw new IllegalArgumentException(
+                      location + " is null - provide server settings or remove the entry");
+                }
                 s.setId(key);
                 Templates override = s.getTemplates();
                 s.setTemplates(override == null ? groupTmpl : override.resolveOver(groupTmpl));
@@ -128,11 +139,16 @@ public class Mnemon {
                 if (s.getVolLookup() == null) s.setVolLookup(m.getVolLookup());
                 if (s.getMetaUrl() == null) s.setMetaUrl(m.getMetaUrl());
 
-                // An extra disk without a pool of its own lives where the VM's root disk lives.
-                // Filled in here rather than read lazily, so validation and the plan see one value.
-                s.getExtraDisks().stream()
-                    .filter(d -> d.getPool() == null || d.getPool().isBlank())
-                    .forEach(d -> d.setPool(s.getPool()));
+                for (ExtraDisk disk : s.getExtraDisks()) {
+                  if (disk == null) {
+                    throw new IllegalArgumentException(
+                        location
+                            + " has a null entry in extraDisks - provide disk settings or remove the entry");
+                  }
+                  if (disk.getPool() == null || disk.getPool().isBlank()) {
+                    disk.setPool(s.getPool());
+                  }
+                }
               });
     }
     return mnemones;

@@ -31,6 +31,10 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   was then left `pending` and the run exited `1` although cloud-init went on to finish.
 - `compose.yml` and `.env.example` for running with Docker Compose; `.env` is git-ignored.
 
+### Changed
+
+- Inventory errors now identify null groups, servers and extra disks before connecting.
+
 ### Fixed
 
 - Limit the final cloud-init poll to the time left before the `--init-timeout` deadline.
