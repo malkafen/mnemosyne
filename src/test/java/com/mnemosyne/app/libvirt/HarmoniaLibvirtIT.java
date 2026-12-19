@@ -191,6 +191,15 @@ public class HarmoniaLibvirtIT {
     }
   }
 
+  private long capacityBytes(String path) throws LibvirtException {
+    StorageVol volume = connect.storageVolLookupByPath(path);
+    try {
+      return volume.getInfo().capacity;
+    } finally {
+      volume.free();
+    }
+  }
+
   private boolean volumeExists(String path) {
     try {
       StorageVol v = connect.storageVolLookupByPath(path);
@@ -435,6 +444,169 @@ public class HarmoniaLibvirtIT {
     assertThat(h.failures()).isOne();
     assertThat(state("web-01")).isEqualTo(before);
     assertThat(out.toString(StandardCharsets.UTF_8)).contains("changed - run --plan again");
+  }
+
+  @Test
+  void nameTakenAfterPreflightLeavesBothDomainsUntouched() throws Exception {
+    Server web = server("web-01");
+    createAndInitialize(web);
+    web.setName("renamed");
+    web.setRam(1536);
+    web.setLaunch(false);
+    Harmonia h = new Harmonia("it", connect);
+    h.plan(inventory(web), false);
+    assertThat(h.preflight().ok()).isTrue();
+    connect
+        .domainDefineXML(
+            "<domain type='test'><name>renamed</name><memory>262144</memory><vcpu>1</vcpu><os><type>hvm</type></os></domain>")
+        .free();
+    DomainState source = state("web-01");
+    DomainState occupant = state("renamed");
+
+    h.reconcile(1);
+
+    assertThat(h.failures()).isOne();
+    assertThat(out.toString(StandardCharsets.UTF_8)).contains("already in use");
+    assertThat(state("web-01")).isEqualTo(source);
+    assertThat(state("renamed")).isEqualTo(occupant);
+  }
+
+  @Test
+  void offlineUpdateAndRecoveryCannotFollowAReusedTargetName() throws Exception {
+    createAndInitialize(server("web-01"));
+    DomainState original = state("web-01");
+    assertThat(original.active()).isTrue();
+    String replacementUuid = java.util.UUID.randomUUID().toString();
+    DomainOps domains = new DomainOps(connect);
+    assertThatThrownBy(
+            () ->
+                domains.renameDomain(
+                    original,
+                    "renamed",
+                    true,
+                    pinned -> {
+                      Domain renamed = connect.domainLookupByUUIDString(original.uuid());
+                      try {
+                        String xml =
+                            renamed
+                                .getXMLDesc(Domain.XMLFlags.INACTIVE)
+                                .replace(original.uuid(), replacementUuid);
+                        renamed.undefine();
+                        connect.domainDefineXML(xml).free();
+                      } finally {
+                        renamed.free();
+                      }
+                      pinned.updateCpu("renamed", 3);
+                    }))
+        .isInstanceOfSatisfying(
+            LibvirtException.class,
+            e -> {
+              assertThat(e.getError().getCode())
+                  .isEqualTo(org.libvirt.Error.ErrorNumber.VIR_ERR_NO_DOMAIN);
+              assertThat(e.getSuppressed()).hasSize(1);
+              assertThat(e.getSuppressed()[0])
+                  .isInstanceOfSatisfying(
+                      LibvirtException.class,
+                      restart ->
+                          assertThat(restart.getError().getCode())
+                              .isEqualTo(org.libvirt.Error.ErrorNumber.VIR_ERR_NO_DOMAIN));
+            });
+    DomainState replacement = state("renamed");
+    assertThat(replacement.uuid()).isEqualTo(replacementUuid);
+    assertThat(replacement.cpu()).isEqualTo(original.cpu());
+    assertThat(replacement.active()).isFalse();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"false,true", "true,false", "false,false"})
+  void offlineUpdateFailureDoesNotStartAVmUnlessRestoringService(boolean running, boolean launch)
+      throws Exception {
+    createAndInitialize(server("web-01"));
+    DomainOps domains = new DomainOps(connect);
+    if (!running) domains.shutdownDomain("web-01");
+    DomainState original = state("web-01");
+    assertThatThrownBy(
+            () ->
+                domains.renameDomain(
+                    original,
+                    "renamed",
+                    launch,
+                    pinned -> {
+                      throw new IllegalStateException("offline update failed");
+                    }))
+        .hasMessage("offline update failed");
+    DomainState renamed = state("renamed");
+    assertThat(renamed.uuid()).isEqualTo(original.uuid());
+    assertThat(renamed.active()).isFalse();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"root,true", "data,false"})
+  void renameAndDiskGrowthAreBlockedEvenIfTheGuestStartsOrTheDiskChanges(
+      String disk, boolean startGuest) throws Exception {
+    Server web = server("web-01");
+    web.setExtraDisks(List.of(extraDisk("data", 5)));
+    createAndInitialize(web);
+    DomainOps domains = new DomainOps(connect);
+    domains.shutdownDomain("web-01");
+    web.setLaunch(false);
+    web.setName("renamed");
+    if (disk.equals("root")) web.setDisk(30);
+    else web.setExtraDisks(List.of(extraDisk("data", 10)));
+    Harmonia h = new Harmonia("it", connect);
+    Plan plan = h.plan(inventory(web), false);
+    assertThat(plan.getToUpdate().get(web.getId()).toGrow()).hasSize(1);
+    Preflight preflight = h.preflight();
+    assertThat(preflight.blockers(web.getId()).toString()).contains("separate runs");
+    plan.print("it", false, preflight);
+    assertThat(out.toString(StandardCharsets.UTF_8)).contains("blocked", "separate runs");
+
+    String plannedVolume = plan.getToUpdate().get(web.getId()).toGrow().get(0).path();
+    long capacityBefore = capacityBytes(plannedVolume);
+    String replacementVolume = IMAGES + "web-02.qcow2";
+    long replacementCapacityBefore = capacityBytes(replacementVolume);
+    if (startGuest) domains.startDomain("web-01");
+    else {
+      Domain source = connect.domainLookupByName("web-01");
+      try {
+        String xml = source.getXMLDesc(Domain.XMLFlags.INACTIVE);
+        String oldPath = IMAGES + "web-01-data.qcow2";
+        assertThat(xml).contains("file='" + oldPath + "'");
+        connect
+            .domainDefineXML(
+                xml.replace("file='" + oldPath + "'", "file='" + replacementVolume + "'"))
+            .free();
+      } finally {
+        source.free();
+      }
+    }
+
+    DomainState before = state("web-01");
+    if (!startGuest)
+      assertThat(before.diskPaths()).contains(replacementVolume).doesNotContain(plannedVolume);
+    out.reset();
+    h.reconcile(1);
+    assertThat(h.failures()).isOne();
+    assertThat(out.toString(StandardCharsets.UTF_8)).contains("separate runs");
+    assertThat(state("web-01")).isEqualTo(before);
+    assertThat(domains.isDefined("renamed")).isFalse();
+    assertThat(capacityBytes(plannedVolume)).isEqualTo(capacityBefore);
+    assertThat(capacityBytes(replacementVolume)).isEqualTo(replacementCapacityBefore);
+  }
+
+  @Test
+  void missingNativeRenameSupportIsReportedBeforeGuestShutdown() throws Exception {
+    createAndInitialize(server("web-01"));
+    DomainState before = state("web-01");
+    try (var binding = org.mockito.Mockito.mockStatic(org.libvirt.DomainRename.class)) {
+      binding
+          .when(org.libvirt.DomainRename::prepare)
+          .thenThrow(new IllegalStateException("missing native symbol"));
+      assertThatThrownBy(
+              () -> new DomainOps(connect).renameDomain(before, "renamed", false, pinned -> {}))
+          .hasMessage("missing native symbol");
+    }
+    assertThat(state("web-01")).isEqualTo(before);
   }
 
   @Test

@@ -275,12 +275,16 @@ public class Harmonia implements AutoCloseable {
     return preflight;
   }
 
+  private static final String RENAME_WITH_DISK_GROWTH =
+      "Apply the VM rename and disk growth in separate runs; keep existing disk sizes for the rename";
+
   private void checkRenames(Preflight preflight) {
     for (Plan.Update u : plan.getToUpdate().values()) {
       if (!u.nameChanged()) continue;
       String target = u.server().getName();
       String id = u.server().getId();
       String field = "name of '" + id + "'";
+      if (u.growChanged()) preflight.add(new Preflight.Problem(field, RENAME_WITH_DISK_GROWTH), id);
       if (actual.stream().anyMatch(d -> target.equals(d.name())))
         preflight.add(
             new Preflight.Problem(field, "'" + target + "' is already in use - choose a free name"),
@@ -544,6 +548,7 @@ public class Harmonia implements AutoCloseable {
     try {
       List<String> diskLines = new ArrayList<>();
       if (u.nameChanged()) {
+        if (u.growChanged()) throw new IllegalStateException(RENAME_WITH_DISK_GROWTH);
         domainOps.renameDomain(
             u.actual(),
             s.getName(),
