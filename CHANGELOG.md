@@ -8,6 +8,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Discover sandbox command parameters and output formats with `capabilities` or subcommand help.
+
 - Save and restore internal sandbox snapshots with lease and disk verification.
 
 - Run tests in temporary guests, stream commands, upload files and reset a sandbox.

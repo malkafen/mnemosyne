@@ -20,6 +20,7 @@ import picocli.CommandLine.Option;
     versionProvider = Config.PomVersionProvider.class,
     description = "Declarative libvirt/KVM VM provisioner.",
     footer = {
+      "For disposable test guests, run mnemosyne sandbox --help.",
       "",
       "A setting given on the command line wins over its MNEM_* variable, which wins over the"
           + " default. An empty variable counts as not set. A group's own `key` in the inventory"
@@ -43,7 +44,7 @@ public class Config {
           "--no-verify", "MNEM_NO_VERIFY");
 
   /** Reads the version from mnemosyne.properties, filled in by Maven at build time. */
-  static class PomVersionProvider implements IVersionProvider {
+  public static class PomVersionProvider implements IVersionProvider {
 
     @Override
     public String[] getVersion() throws Exception {
