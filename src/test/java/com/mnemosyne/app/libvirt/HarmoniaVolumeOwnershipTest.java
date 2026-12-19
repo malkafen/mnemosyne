@@ -159,6 +159,40 @@ public class HarmoniaVolumeOwnershipTest {
   }
 
   @Test
+  void activePoolWithoutTargetReportsMissingImageAlongsideMissingTemplates() throws Exception {
+    emptyHost();
+    when(pool.isActive()).thenReturn(1);
+    when(pool.getXMLDesc(0)).thenReturn("<pool type='rbd'/>");
+    LibvirtException missingImage = notFound(Error.ErrorNumber.VIR_ERR_NO_STORAGE_VOL);
+    when(pool.storageVolLookupByName(BASE)).thenThrow(missingImage);
+    LibvirtException missingNetwork = notFound(Error.ErrorNumber.VIR_ERR_NO_NETWORK);
+    when(connect.networkLookupByName("host-bridge")).thenThrow(missingNetwork);
+
+    Server server = server(null);
+    Harmonia harmonia = new Harmonia("hv01", connect);
+    harmonia.plan(Map.of(server.getId(), server), false);
+
+    assertThat(harmonia.preflight().blockers(server.getId()))
+        .contains("templates not configured", "image '" + BASE + "' not found in pool 'default'");
+  }
+
+  @Test
+  void inactiveRootPoolIsReportedWithoutLookingUpTheBaseImage() throws Exception {
+    emptyHost();
+    LibvirtException missingNetwork = notFound(Error.ErrorNumber.VIR_ERR_NO_NETWORK);
+    when(connect.networkLookupByName("host-bridge")).thenThrow(missingNetwork);
+
+    Server server = server(fixtures());
+    Harmonia harmonia = new Harmonia("hv01", connect);
+    harmonia.plan(Map.of(server.getId(), server), false);
+
+    assertThat(harmonia.preflight().blockers(server.getId()))
+        .contains("pool 'default' not running; start it with virsh pool-start");
+    verify(connect).storagePoolLookupByName("default");
+    verify(pool, never()).storageVolLookupByName(anyString());
+  }
+
+  @Test
   void aRootVolumeFoundInThePool_isAttachedButRecordedAsReused_andTheReportSaysSo()
       throws Exception {
     // Arrange
