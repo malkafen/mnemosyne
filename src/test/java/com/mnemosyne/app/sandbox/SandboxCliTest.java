@@ -89,4 +89,48 @@ class SandboxCliTest {
       verify(mocked.constructed().get(1)).remove(L);
     }
   }
+
+  @Test
+  void previewFailureCannotEnterRollback(@org.junit.jupiter.api.io.TempDir Path dir)
+      throws Exception {
+    var key = Files.createFile(dir.resolve("identity"));
+    Files.writeString(dir.resolve("identity.pub"), "ssh-ed25519 AQID");
+    Path config =
+        Files.writeString(
+            dir.resolve("lab.yml"),
+            Files.readString(Path.of(FILE)).replace("/keys/guest", key.toString()));
+    var profile = SandboxProfile.load(config);
+    var conn = mock(org.libvirt.Connect.class);
+    var pool = mock(org.libvirt.StoragePool.class);
+    var info = mock(org.libvirt.StoragePoolInfo.class);
+    info.available = 100L << 30;
+    when(conn.listAllDomains(0)).thenReturn(new org.libvirt.Domain[0]);
+    when(conn.getFreeMemory()).thenReturn(8L << 30);
+    when(conn.storagePoolLookupByName(anyString())).thenReturn(pool);
+    when(pool.getInfo()).thenReturn(info);
+    try (var hypervisor = mockStatic(com.mnemosyne.app.libvirt.Hypervisor.class);
+        var provisioners =
+            mockConstruction(
+                Provisioner.class,
+                (p, c) -> {
+                  if (c.getCount() == 2)
+                    doThrow(new IllegalStateException("conflict"))
+                        .when(p)
+                        .preflight(anyString(), anyString(), anyString(), anyInt());
+                })) {
+      hypervisor
+          .when(
+              () ->
+                  com.mnemosyne.app.libvirt.Hypervisor.connect(
+                      anyString(), anyString(), anyString(), anyInt(), eq(false)))
+          .thenReturn(conn);
+      try (var service = new SandboxService(profile, dir, Duration.ofMinutes(1))) {
+        assertThrows(
+            IllegalStateException.class,
+            () -> service.provision("debian-13", profile.defaults(), 2, true));
+        assertEquals(2, provisioners.constructed().size());
+        verify(conn, never()).domainLookupByUUIDString(anyString());
+      }
+    }
+  }
 }

@@ -153,6 +153,7 @@ final class SandboxService implements AutoCloseable {
       }
       return created;
     } catch (Exception failure) {
+      if (dryRun) throw failure;
       for (var l : created)
         try {
           remove(l);
