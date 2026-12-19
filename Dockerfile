@@ -7,7 +7,7 @@ FROM sapmachine:17.0.17-jre-ubuntu-24.04
 WORKDIR /app
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        ca-certificates libvirt0 libvirt-clients openssh-client && \
+        ca-certificates libvirt0 libvirt-clients openssh-client genisoimage && \
     update-ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 

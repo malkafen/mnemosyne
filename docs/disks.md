@@ -135,3 +135,20 @@ A [sandbox](how-it-works.md#sandbox-vms) volume (`sb-<32 hex>.qcow2`, `sb-<32 he
 that Mnemosyne did not create is kept even with `--purge-disks`.
 A volume Mnemosyne created but somebody detached from the VM is kept as well. The plan lists every
 volume by path before the confirmation window, so nothing disappears unannounced.
+
+## Sandbox storage
+
+Sandbox provisioning needs an active libvirt directory pool with a **dedicated immutable
+qcow2 cloud image**. Keep the base at the same path and never edit or replace it while
+overlays exist. To update an image, publish it under a new filename. Use a guest image
+that already includes cloud-init, sudo, OpenSSH and virtio drivers.
+
+Each sandbox boots from a new sparse qcow2 overlay on `vda`. A separate read-only
+`vdb` holds its NoCloud ISO, with the admin public key and static network configuration.
+The local runner needs `genisoimage` (included in the container). Seed delivery runs over
+the existing libvirt connection and requires no HTTP listener.
+
+Provisioning refuses existing names, UUIDs and volumes. It also rejects direct use of a
+guest disk as a base. Use a separate pool for sandbox images and reserve storage for
+overlay growth. If a remote failure leaves domain ownership uncertain, the provisioner
+retains the volumes for inspection.
