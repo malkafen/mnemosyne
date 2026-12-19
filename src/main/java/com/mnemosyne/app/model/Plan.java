@@ -524,6 +524,13 @@ public final class Plan {
         (id, u) -> {
           if (blocked(report, preflight, id)) return;
           report.add("update", "~", id, u.diff());
+          if (u.nameChanged() && u.actual().active())
+            report.sub(
+                List.of(
+                    "WARNING: Renaming will shut down this VM (forced power-off after 60s). "
+                        + (u.server().isLaunch()
+                            ? "It will restart under the new name."
+                            : "It will remain off.")));
           report.sub(notes.getOrDefault(id, List.of()));
         });
     pendingInit.forEach(

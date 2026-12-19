@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
 import org.libvirt.LibvirtException;
@@ -285,8 +287,10 @@ public class HarmoniaLibvirtIT {
     assertThat(out.toString(StandardCharsets.UTF_8)).contains("cloud-init did not finish");
   }
 
-  @Test
-  void renamePreservesIdentityAndDisksAndConverges() throws Exception {
+  @ParameterizedTest
+  @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+  void renamePreservesIdentityAndDisksAndConverges(boolean running, boolean launch)
+      throws Exception {
     Server web = server("web-01");
     web.setAutostart(true);
     web.setExtraDisks(List.of(extraDisk("data", 5)));
@@ -295,12 +299,24 @@ public class HarmoniaLibvirtIT {
     String uuid;
     try {
       uuid = original.getUUIDString();
-      original.destroy();
+      if (!running) original.destroy();
     } finally {
       original.free();
     }
     DomainState before = state("web-01");
     web.setName("renamed");
+    web.setLaunch(launch);
+    Harmonia preview = new Harmonia("it", connect);
+    Plan plan = preview.plan(inventory(web), false);
+    plan.print("it", false, preview.preflight());
+    String printed = out.toString(StandardCharsets.UTF_8);
+    if (running)
+      assertThat(printed)
+          .contains(
+              "WARNING: Renaming will shut down this VM",
+              launch ? "restart under the new name" : "remain off");
+    else assertThat(printed).doesNotContain("WARNING: Renaming");
+    assertThat(state("web-01").active()).isEqualTo(running);
     Harmonia h = apply(inventory(web), 1);
     assertThat(h.failures()).isZero();
     Domain renamed = connect.domainLookupByUUIDString(uuid);
@@ -314,19 +330,38 @@ public class HarmoniaLibvirtIT {
     assertThat(after.ownedPaths()).isEqualTo(before.ownedPaths());
     assertThat(after.serverId()).isEqualTo(web.getId());
     assertThat(after.autostart()).isTrue();
-    assertThat(after.active()).isTrue();
+    assertThat(after.active()).isEqualTo(launch);
     assertThat(h.plan(inventory(web), false).getToUpdate()).isEmpty();
   }
 
   @Test
-  void activeDomainAndOccupiedNameBlockRename() throws Exception {
+  void failedRenameRestartsTheOriginalVmWhenLaunchIsTrue() throws Exception {
+    createAndInitialize(server("web-01"), server("web-02"));
+    DomainOps domains = new DomainOps(connect);
+    assertThatThrownBy(() -> domains.renameDomain("web-01", "web-02", "web-01", true, true))
+        .isInstanceOf(LibvirtException.class);
+    assertThat(state("web-01").active()).isTrue();
+    assertThat(state("web-02").serverId()).isEqualTo("web-02");
+  }
+
+  @Test
+  void aVmStartedAfterPlanningIsNotShutDownWithoutTheWarning() throws Exception {
+    createAndInitialize(server("web-01"));
+    DomainOps domains = new DomainOps(connect);
+    assertThatThrownBy(() -> domains.renameDomain("web-01", "renamed", "web-01", false, true))
+        .hasMessageContaining("started since planning");
+    assertThat(state("web-01").active()).isTrue();
+  }
+
+  @Test
+  void occupiedNameBlocksRename() throws Exception {
     Server web = server("web-01");
     createAndInitialize(web, server("web-02"));
     web.setName("web-02");
     Harmonia h = new Harmonia("it", connect);
     Plan plan = h.plan(inventory(web), false);
     assertThat(plan.getToUpdate().get("web-01").diff()).contains("name web-01->web-02");
-    assertThat(h.preflight().blockers("web-01").toString()).contains("shut down", "already in use");
+    assertThat(h.preflight().blockers("web-01").toString()).contains("already in use");
   }
 
   @Test

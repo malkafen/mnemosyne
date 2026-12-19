@@ -281,11 +281,6 @@ public class Harmonia implements AutoCloseable {
       String target = u.server().getName();
       String id = u.server().getId();
       String field = "name of '" + id + "'";
-      if (u.actual().active())
-        preflight.add(
-            new Preflight.Problem(
-                field, "shut down '" + u.actual().name() + "' before renaming it"),
-            id);
       if (actual.stream().anyMatch(d -> target.equals(d.name())))
         preflight.add(
             new Preflight.Problem(field, "'" + target + "' is already in use - choose a free name"),
@@ -547,10 +542,6 @@ public class Harmonia implements AutoCloseable {
     Server s = u.server();
     String name = u.actual().name();
     try {
-      if (u.nameChanged()) {
-        domainOps.renameDomain(name, s.getName(), s.getId());
-        name = s.getName();
-      }
       // Disks first, and always before the power state: a disk written into the persistent
       // config before a shutdown or a start is already there when the guest comes up, so the
       // same run does not have to both add it and restart for it. Growing comes after adding,
@@ -561,7 +552,9 @@ public class Harmonia implements AutoCloseable {
       if (u.cpuChanged()) domainOps.updateCpu(name, s.getCpu());
       if (u.ramChanged()) domainOps.updateRam(name, s.getRam());
       if (u.autostartChanged()) domainOps.updateAutostart(name, s.getAutostart());
-      if (u.powerChanged()) {
+      if (u.nameChanged()) {
+        domainOps.renameDomain(name, s.getName(), s.getId(), u.actual().active(), s.isLaunch());
+      } else if (u.powerChanged()) {
         // Every managed VM has been through cloud-init at creation, so a start needs no seed.
         if (s.isLaunch()) domainOps.startDomain(name);
         else domainOps.shutdownDomain(name);
@@ -715,7 +708,7 @@ public class Harmonia implements AutoCloseable {
    * shut down in the same pass, because the new values are then already in effect on its next boot.
    */
   private static String restartNote(Plan.Update u) {
-    boolean staysUp = u.actual().active() && u.server().isLaunch();
+    boolean staysUp = !u.nameChanged() && u.actual().active() && u.server().isLaunch();
     return (u.cpuChanged() || u.ramChanged()) && staysUp ? ", applies after restart" : "";
   }
 

@@ -81,14 +81,37 @@ class DomainOps {
     }
   }
 
-  void renameDomain(String name, String target, String serverId) throws LibvirtException {
+  void renameDomain(
+      String name, String target, String serverId, boolean plannedShutdown, boolean launch)
+      throws LibvirtException {
     Domain domain = connect.domainLookupByName(name);
     try {
       DomainState state = XmlUtil.getShortState(domain.getXMLDesc(Domain.XMLFlags.INACTIVE));
       if (!state.managed() || !serverId.equals(state.serverId()))
         throw new IllegalStateException(
             "Domain '" + name + "' no longer belongs to '" + serverId + "' - run --plan again");
-      DomainRename.rename(domain, target);
+      boolean running = domain.isActive() == 1;
+      if (running && !plannedShutdown)
+        throw new IllegalStateException(
+            "Domain '" + name + "' has started since planning - run --plan again");
+      if (running) shutdownDomain(domain, name);
+      try {
+        DomainRename.rename(domain, target);
+      } catch (LibvirtException e) {
+        if (running && launch) {
+          try {
+            createDomain(domain, name);
+          } catch (LibvirtException restartFailure) {
+            e.addSuppressed(restartFailure);
+            log.error(
+                "Could not restart '{}' after rename failed: {}",
+                name,
+                restartFailure.getMessage());
+          }
+        }
+        throw e;
+      }
+      if (launch) startDomain(target);
     } finally {
       freeDomainQuietly(domain);
     }
@@ -111,6 +134,14 @@ class DomainOps {
   void shutdownDomain(String name) throws LibvirtException {
     Domain d = connect.domainLookupByName(name);
     try {
+      shutdownDomain(d, name);
+    } finally {
+      freeDomainQuietly(d);
+    }
+  }
+
+  private void shutdownDomain(Domain d, String name) throws LibvirtException {
+    try {
       if (d.isActive() == 0) {
         log.debug("Domain '{}' is already shut off", name);
         return;
@@ -131,12 +162,8 @@ class DomainOps {
       log.debug("Domain '{}' shut down successfully", name);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      log.debug("Interrupted while waiting for domain '{}' to shut down", name);
-    } catch (LibvirtException e) {
-      log.debug("Failed to shut down domain '{}'", name, e);
-      throw e;
-    } finally {
-      freeDomainQuietly(d);
+      throw new IllegalStateException(
+          "Interrupted while waiting for '" + name + "' to shut down", e);
     }
   }
 
