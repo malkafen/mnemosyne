@@ -31,6 +31,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   fixed at 5. A user-data that upgrades packages on a fresh image easily runs longer, and the VM
   was then left `pending` and the run exited `1` although cloud-init went on to finish.
 - `compose.yml` and `.env.example` for running with Docker Compose; `.env` is git-ignored.
+- Add sandbox SSH readiness checks, streamed commands and recursive uploads with per-VM host key pinning.
 
 ### Changed
 
