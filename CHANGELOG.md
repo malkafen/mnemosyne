@@ -8,6 +8,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Run tests in temporary guests, stream commands, upload files and reset a sandbox.
+
 - Create, inspect and remove temporary test VMs with the [sandbox CLI](docs/sandbox.md), including grouped requests and opt-in expiry cleanup.
 
 - Reserve `sb-<32 lowercase hex>` names and sandbox volumes. Inventory runs block

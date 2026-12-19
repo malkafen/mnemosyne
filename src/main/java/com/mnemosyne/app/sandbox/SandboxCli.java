@@ -27,11 +27,16 @@ public final class SandboxCli {
   @Option(names = "--json", scope = ScopeType.INHERIT)
   boolean json;
 
+  private List<String> command = List.of();
+
   /** Runs the sandbox CLI without consulting the ordinary inventory. */
   public static int execute(String... args) {
     var cli = new SandboxCli();
     int split = Arrays.asList(args).indexOf("--");
-    if (split >= 0) return error("usage", new IllegalArgumentException("Unexpected --"), 2);
+    if (split >= 0) {
+      cli.command = List.of(Arrays.copyOfRange(args, split + 1, args.length));
+      args = Arrays.copyOf(args, split);
+    }
     var cmd = new CommandLine(cli).setExpandAtFiles(false);
     cmd.setParameterExceptionHandler((ex, a) -> error("usage", ex, 2));
     cmd.setExecutionExceptionHandler(
@@ -46,6 +51,10 @@ public final class SandboxCli {
               && !parsed.isUsageHelpRequested()
               && !parsed.isVersionHelpRequested())
             throw new ParameterException(cmd, "Specify a sandbox command");
+          if (split >= 0
+              && (!parsed.hasSubcommand()
+                  || !Set.of("exec", "run").contains(parsed.subcommand().commandSpec().name())))
+            throw new ParameterException(cmd, "Only exec and run accept -- COMMAND");
           return new RunLast().execute(parsed);
         });
     return cmd.execute(args);
@@ -277,6 +286,68 @@ public final class SandboxCli {
       var l = s.usable(id);
       s.ready(l);
       return print(view(l, "ready"));
+    }
+  }
+
+  private void requireCommand() {
+    if (command.isEmpty() || command.get(0).isEmpty())
+      throw new IllegalArgumentException("Pass -- COMMAND [ARG...]");
+  }
+
+  @Command(name = "exec")
+  int exec(@Parameters(index = "0") String id) throws Exception {
+    requireCommand();
+    try (var s = service()) {
+      var l = s.usable(id);
+      return s.guest(l).exec(command, s.remaining(l));
+    }
+  }
+
+  @Command(name = "copy")
+  int copy(@Parameters(index = "0") String source, @Parameters(index = "1") String target)
+      throws Exception {
+    int colon = target.indexOf(':');
+    if (colon < 1 || !target.substring(colon + 1).startsWith("/"))
+      throw new IllegalArgumentException("Use ID:/absolute/guest/path");
+    try (var s = service()) {
+      var l = s.usable(target.substring(0, colon));
+      int status = s.guest(l).copy(source, target.substring(colon + 1), s.remaining(l));
+      return status == 0 ? print(Map.of("id", l.id(), "status", "copied")) : status;
+    }
+  }
+
+  @Command(name = "run")
+  int run(@Mixin Shape shape, @Option(names = "--keep-on-failure") boolean keep) throws Exception {
+    requireCommand();
+    var p = SandboxProfile.load(file);
+    var spec = shape.resolve(p);
+    try (var s = service(p)) {
+      var l = s.lock(() -> s.provision(shape.os, spec, 1, false).get(0));
+      boolean success = false;
+      try {
+        s.ready(l);
+        event("ready", l);
+        int code = s.guest(l).exec(command, s.remaining(l));
+        success = code == 0;
+        return code;
+      } finally {
+        if (success || !keep)
+          s.lock(
+              () -> {
+                s.remove(l);
+                return null;
+              });
+        else event("retained", l);
+      }
+    }
+  }
+
+  @Command(name = "reset")
+  int reset(@Parameters(index = "0") String id) throws Exception {
+    try (var s = service()) {
+      var replacement = s.lock(() -> s.reset(id));
+      s.ready(replacement);
+      return print(view(replacement, "ready"));
     }
   }
 }

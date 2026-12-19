@@ -71,3 +71,28 @@ and [timer](../contrib/systemd/mnemosyne-sandbox-gc.timer) to the runner account
 Preview `sandbox gc` and review the targets before enabling the timer. The example runs
 once a minute. Nothing is installed automatically. Monitor nonzero exits and inspect
 leftover resources after connection failures. Cleanup never sweeps disks by prefix.
+
+## Running tests
+
+With the shell function above, run a one-shot test or work with a ready ID.
+
+```bash
+sandbox run --os debian-13 --keep-on-failure -- bash -s < test.sh
+sandbox copy ./project "$id":/tmp/project
+sandbox exec "$id" -- sh -c 'cd /tmp/project && ./test.sh'
+sandbox reset "$id"
+```
+
+Use a literal `--` before the command. Arguments after it belong to the guest and
+are never interpreted by the CLI. `exec` and `run` stream stdin, stdout and stderr,
+returning the guest command status. Lifecycle events on stderr include the VM ID.
+`copy` uploads a local file or directory, refusing symlinks. See [SSH access](sandbox-guest.md).
+Readiness and each transfer or command have separate timeouts bounded by lease expiry.
+
+`run` creates a guest, runs the command and cleans up, including on a nonzero exit.
+With `--keep-on-failure`, an unsuccessful guest remains until explicitly destroyed
+or collected. A killed runner cannot guarantee cleanup. Schedule the collector.
+
+`reset` is destructive. It checks the replacement prerequisites, deletes the old VM
+and boots a clean guest with a new ID and the original expiration time. The IP may
+change. Provisioning can fail after deletion. Save any required artifacts first.

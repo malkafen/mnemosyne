@@ -99,7 +99,23 @@ final class SandboxService implements AutoCloseable {
 
   List<Lease> provision(String os, SandboxProfile.Specs specs, int count, boolean dryRun)
       throws Exception {
-    var addresses = allocate(profile, store.all(), count);
+    return provision(os, specs, count, dryRun, null);
+  }
+
+  Lease reset(String id) throws Exception {
+    var old = find(id).lease();
+    remaining(old);
+    var spec =
+        profile.resolve(
+            old.os(), old.cpu(), old.ram(), old.disk(), (old.expires() - old.created()) + "s");
+    return provision(old.os(), spec, 1, false, old).get(0);
+  }
+
+  private List<Lease> provision(
+      String os, SandboxProfile.Specs specs, int count, boolean dryRun, Lease replacement)
+      throws Exception {
+    var entries = store.all().stream().filter(e -> !e.lease().equals(replacement)).toList();
+    var addresses = allocate(profile, entries, count);
     var pool = connection.storagePoolLookupByName(profile.pool());
     try {
       if (pool.getInfo().available / (1L << 30) - 1 < (long) specs.disk() * count)
@@ -130,12 +146,19 @@ final class SandboxService implements AutoCloseable {
                 specs.ram(),
                 specs.disk(),
                 now.getEpochSecond(),
-                now.plus(specs.ttl()).getEpochSecond());
-        if (dryRun) {
+                replacement == null
+                    ? now.plus(specs.ttl()).getEpochSecond()
+                    : replacement.expires());
+        if (dryRun || replacement != null) {
           new Seed(l.id(), l.cidr(), profile.gateway(), publicKey);
           new Provisioner(connection, l.pool(), l.network())
               .preflight(l.id(), l.uuid(), profile.images().get(os), l.disk());
-        } else {
+        }
+        if (!dryRun) {
+          if (replacement != null) {
+            remaining(replacement);
+            remove(replacement);
+          }
           SandboxCli.event("creating", l);
           new Provisioner(connection, l.pool(), l.network())
               .create(
