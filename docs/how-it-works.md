@@ -105,7 +105,8 @@ flowchart TD
    connection instead of prompting. `--no-verify` adds `no_verify=1` and turns
    the check off. Two groups that turn out to reach the same hypervisor — told apart by host
    name and host UUID, whatever address the inventory used — stop the run here, for the same reason
-   as two groups on one `host:port`.
+   as two groups on one `host:port`. The check covers every connection, even when groups
+   share the same display label.
 3. **Snapshot.** Every domain on the host is read: name, vCPU, RAM, power state, autostart,
    metadata, disks and their capacities.
 4. **Plan** — see [below](#the-plan).

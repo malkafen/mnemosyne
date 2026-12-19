@@ -124,28 +124,28 @@ public class Harmonia implements AutoCloseable {
   }
 
   /**
-   * Refuses two groups that reached the same hypervisor, keyed by group in inventory order.
+   * Refuses two groups that reached the same hypervisor, even if they share a display label.
    *
    * <p>The inventory check compares {@code host:port} as written, so {@code 192.0.2.10} and {@code
    * hv01.lan} pass it while naming one machine. Deletion is scoped to the host, so each group would
    * delete the other's VMs as absent from the inventory. Only the connected hosts can say whether
    * they are the same one.
    */
-  public static void refuseSharedHypervisors(Map<String, String> identityByGroup) {
+  public static void refuseSharedHypervisors(List<Harmonia> groups) throws LibvirtException {
     Map<String, String> seen = new LinkedHashMap<>();
-    identityByGroup.forEach(
-        (group, identity) -> {
-          String other = seen.putIfAbsent(identity, group);
-          if (other != null)
-            throw new IllegalArgumentException(
-                "Groups '"
-                    + other
-                    + "' and '"
-                    + group
-                    + "' reach the same hypervisor ("
-                    + identity
-                    + "); each would delete the other's VMs. Merge them into one group.");
-        });
+    for (Harmonia h : groups) {
+      String identity = h.hostIdentity();
+      String other = seen.putIfAbsent(identity, h.group);
+      if (other != null)
+        throw new IllegalArgumentException(
+            "Groups '"
+                + other
+                + "' and '"
+                + h.group
+                + "' reach the same hypervisor ("
+                + identity
+                + "); each would delete the other's VMs. Merge them into one group.");
+    }
   }
 
   public Plan plan(Map<String, Server> servers, boolean deleteDisable) throws LibvirtException {
