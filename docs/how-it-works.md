@@ -221,3 +221,12 @@ src/main/java/com/mnemosyne/app/
 configs/                      inventory example
 templates/                    domain and volume XML, cloud-init YAML
 ```
+
+
+### Renaming a VM
+
+Keep the inventory map key and change the server's `name:`. Shut the VM down before
+applying the rename and choose an unused domain name on that hypervisor. Run with
+`--plan` to see the old and new names. Applying renames the existing libvirt domain,
+preserves its UUID and attached volumes, and starts it if `launch: true`.
+Disk filenames and the hostname inside the guest keep their existing values.

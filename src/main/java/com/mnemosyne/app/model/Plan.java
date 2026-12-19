@@ -60,6 +60,10 @@ public final class Plan {
       this(server, actual, List.of(), List.of(), List.of(), List.of());
     }
 
+    public boolean nameChanged() {
+      return !actual.name().equals(server.getName());
+    }
+
     public boolean cpuChanged() {
       return server.getCpu() != actual.cpu();
     }
@@ -94,7 +98,8 @@ public final class Plan {
      * counting it here would put the server on the list of things to do.
      */
     boolean actionable() {
-      return cpuChanged()
+      return nameChanged()
+          || cpuChanged()
           || ramChanged()
           || autostartChanged()
           || powerChanged()
@@ -104,6 +109,7 @@ public final class Plan {
 
     public String diff() {
       StringBuilder sb = new StringBuilder();
+      if (nameChanged()) sb.append(String.format(", name %s->%s", actual.name(), server.getName()));
       if (cpuChanged()) sb.append(String.format(", cpu %d->%d", actual.cpu(), server.getCpu()));
       if (ramChanged()) sb.append(String.format(", ram %d->%d", actual.ram(), server.getRam()));
       if (autostartChanged())
@@ -217,6 +223,13 @@ public final class Plan {
       else unmanagedD.put(d.name(), d);
     }
 
+    Set<String> requestedNames = new LinkedHashSet<>();
+    for (Server server : servers.values()) {
+      if (!requestedNames.add(server.getName()))
+        throw new IllegalArgumentException(
+            "Duplicate server name '" + server.getName() + "' - choose a unique name");
+    }
+
     this.toCreate =
         servers.entrySet().stream()
             .filter(e -> !managedD.containsKey(e.getKey()))
@@ -316,6 +329,7 @@ public final class Plan {
 
     this.toAdopt =
         servers.entrySet().stream()
+            .filter(e -> !managedD.containsKey(e.getKey()))
             .filter(e -> unmanagedD.containsKey(e.getValue().getName()))
             .collect(
                 Collectors.toMap(e -> e.getKey(), e -> e.getValue(), (a, b) -> a, TreeMap::new));

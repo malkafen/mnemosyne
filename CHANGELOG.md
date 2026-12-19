@@ -8,6 +8,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Change a managed VM's `name` with its inventory key unchanged to rename the shut-off domain in place.
+
 - A group may hold no VMs: `servers` can be left out or written empty, where an inventory used to
   be refused with "Server list must not be empty". The group still describes the connection, and
   the run brings that hypervisor down to zero managed domains. Until now the only way to empty a

@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
+import org.libvirt.DomainRename;
 import org.libvirt.Error;
 import org.libvirt.LibvirtException;
 import org.slf4j.Logger;
@@ -77,6 +78,19 @@ class DomainOps {
     } catch (LibvirtException e) {
       log.debug("Failed to create domain '{}': {}.", name, e.getMessage(), e);
       throw e;
+    }
+  }
+
+  void renameDomain(String name, String target, String serverId) throws LibvirtException {
+    Domain domain = connect.domainLookupByName(name);
+    try {
+      DomainState state = XmlUtil.getShortState(domain.getXMLDesc(Domain.XMLFlags.INACTIVE));
+      if (!state.managed() || !serverId.equals(state.serverId()))
+        throw new IllegalStateException(
+            "Domain '" + name + "' no longer belongs to '" + serverId + "' - run --plan again");
+      DomainRename.rename(domain, target);
+    } finally {
+      freeDomainQuietly(domain);
     }
   }
 

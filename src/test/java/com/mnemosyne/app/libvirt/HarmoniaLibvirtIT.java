@@ -286,6 +286,50 @@ public class HarmoniaLibvirtIT {
   }
 
   @Test
+  void renamePreservesIdentityAndDisksAndConverges() throws Exception {
+    Server web = server("web-01");
+    web.setAutostart(true);
+    web.setExtraDisks(List.of(extraDisk("data", 5)));
+    createAndInitialize(web);
+    Domain original = connect.domainLookupByName("web-01");
+    String uuid;
+    try {
+      uuid = original.getUUIDString();
+      original.destroy();
+    } finally {
+      original.free();
+    }
+    DomainState before = state("web-01");
+    web.setName("renamed");
+    Harmonia h = apply(inventory(web), 1);
+    assertThat(h.failures()).isZero();
+    Domain renamed = connect.domainLookupByUUIDString(uuid);
+    try {
+      assertThat(renamed.getName()).isEqualTo("renamed");
+    } finally {
+      renamed.free();
+    }
+    DomainState after = state("renamed");
+    assertThat(after.diskPaths()).isEqualTo(before.diskPaths());
+    assertThat(after.ownedPaths()).isEqualTo(before.ownedPaths());
+    assertThat(after.serverId()).isEqualTo(web.getId());
+    assertThat(after.autostart()).isTrue();
+    assertThat(after.active()).isTrue();
+    assertThat(h.plan(inventory(web), false).getToUpdate()).isEmpty();
+  }
+
+  @Test
+  void activeDomainAndOccupiedNameBlockRename() throws Exception {
+    Server web = server("web-01");
+    createAndInitialize(web, server("web-02"));
+    web.setName("web-02");
+    Harmonia h = new Harmonia("it", connect);
+    Plan plan = h.plan(inventory(web), false);
+    assertThat(plan.getToUpdate().get("web-01").diff()).contains("name web-01->web-02");
+    assertThat(h.preflight().blockers("web-01").toString()).contains("shut down", "already in use");
+  }
+
+  @Test
   void anUpdate_changesCpuRamAutostartAndPower_inThePersistentConfig() throws Exception {
     // Arrange
     createAndInitialize(server("web-01"));

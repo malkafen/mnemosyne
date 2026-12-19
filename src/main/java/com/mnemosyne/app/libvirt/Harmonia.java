@@ -208,6 +208,7 @@ public class Harmonia implements AutoCloseable {
       log.debug("[ {} ] nothing to check (no plan)", group);
       return preflight;
     }
+    checkRenames(preflight);
     refuseShrinks(preflight);
     refuseUnknownInit(preflight);
 
@@ -272,6 +273,32 @@ public class Harmonia implements AutoCloseable {
 
     log.debug("[ {} ] preflight found {} problem(s)", group, preflight.getProblems().size());
     return preflight;
+  }
+
+  private void checkRenames(Preflight preflight) {
+    for (Plan.Update u : plan.getToUpdate().values()) {
+      if (!u.nameChanged()) continue;
+      String target = u.server().getName();
+      String id = u.server().getId();
+      String field = "name of '" + id + "'";
+      if (u.actual().active())
+        preflight.add(
+            new Preflight.Problem(
+                field, "shut down '" + u.actual().name() + "' before renaming it"),
+            id);
+      if (actual.stream().anyMatch(d -> target.equals(d.name())))
+        preflight.add(
+            new Preflight.Problem(field, "'" + target + "' is already in use - choose a free name"),
+            id);
+      for (ExtraDisk disk : u.server().getExtraDisks()) {
+        if (u.actual().diskFor(disk, u.actual().name()).isPresent()
+            && u.actual().diskFor(disk, target).isEmpty())
+          preflight.add(
+              new Preflight.Problem(
+                  field, "set disk serial '" + disk.getName() + "' before renaming"),
+              id);
+      }
+    }
   }
 
   /**
@@ -520,13 +547,17 @@ public class Harmonia implements AutoCloseable {
     Server s = u.server();
     String name = u.actual().name();
     try {
+      if (u.nameChanged()) {
+        domainOps.renameDomain(name, s.getName(), s.getId());
+        name = s.getName();
+      }
       // Disks first, and always before the power state: a disk written into the persistent
       // config before a shutdown or a start is already there when the guest comes up, so the
       // same run does not have to both add it and restart for it. Growing comes after adding,
       // for the same reason in reverse: a disk that was just created already has its final size,
       // so there is never anything to grow among the ones this run added.
-      List<String> diskLines = new ArrayList<>(attachDisks(u));
-      diskLines.addAll(growDisks(u));
+      List<String> diskLines = new ArrayList<>(attachDisks(u, name));
+      diskLines.addAll(growDisks(u, name));
       if (u.cpuChanged()) domainOps.updateCpu(name, s.getCpu());
       if (u.ramChanged()) domainOps.updateRam(name, s.getRam());
       if (u.autostartChanged()) domainOps.updateAutostart(name, s.getAutostart());
@@ -555,11 +586,10 @@ public class Harmonia implements AutoCloseable {
    * it. Deleting it to "clean up" is the one step that could destroy data somebody wanted, and
    * retrying costs nothing.
    */
-  private List<String> attachDisks(Plan.Update u) throws LibvirtException {
+  private List<String> attachDisks(Plan.Update u, String name) throws LibvirtException {
     if (!u.disksChanged()) return List.of();
 
     Server s = u.server();
-    String name = u.actual().name();
     boolean live = u.actual().active();
 
     Set<String> used = new LinkedHashSet<>(domainOps.usedDiskTargets(name));
@@ -631,10 +661,9 @@ public class Harmonia implements AutoCloseable {
    * filesystem on it belong to whoever administers that server, and a run that grew them would be
    * guessing at a layout it has never seen.
    */
-  private List<String> growDisks(Plan.Update u) throws LibvirtException {
+  private List<String> growDisks(Plan.Update u, String name) throws LibvirtException {
     if (!u.growChanged()) return List.of();
 
-    String name = u.actual().name();
     boolean live = u.actual().active();
 
     List<String> lines = new ArrayList<>();
