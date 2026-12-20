@@ -10,7 +10,8 @@ Each VM boots from a fresh QCOW2 overlay with a cloud-init seed. You can also ma
 long-lived VMs declaratively from a YAML inventory.
 
 [JAR](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0.jar) ·
-[Docker image (Linux amd64)](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0-linux-amd64.tar.gz) ·
+[Docker image](https://github.com/malkafen/mnemosyne/pkgs/container/mnemosyne) ·
+[Offline archive (Linux amd64)](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0-linux-amd64.tar.gz) ·
 [Agent commands (JSON)](https://github.com/malkafen/mnemosyne/releases/latest/download/sandbox-capabilities.json) ·
 [Sandbox setup](docs/sandbox.md) · [Inventory quick start](#quick-start) ·
 [Release notes](CHANGELOG.md)
@@ -91,7 +92,13 @@ The inventory and [sandbox leases](docs/sandbox-leases.md) have separate ownersh
 
 ## Quick start
 
-Download the JAR or the Linux amd64 Docker archive and its checksum from
+Run the CLI on Linux amd64 or arm64 without a GitHub login or a hypervisor connection.
+
+```bash
+docker run --rm ghcr.io/malkafen/mnemosyne:0.5.0 sandbox run --help
+```
+
+For offline use, download the JAR or the Linux amd64 Docker archive and its checksum from
 [Releases](https://github.com/malkafen/mnemosyne/releases/latest). To use the archived
 image for sandbox commands, verify and load it first.
 
