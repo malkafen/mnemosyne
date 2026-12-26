@@ -18,12 +18,14 @@ record Lease(
     int ram,
     int disk,
     long created,
-    long expires) {
+    long expires,
+    String name) {
   static final String MANAGER = "mnemosyne-sandbox";
   static final String NS = XmlUtil.MNEM_NS;
 
   Lease {
     uuid(id);
+    if (name != null) SandboxProfile.checkName("lease name", name);
     for (String value : List.of(owner, session, pool, network, os))
       if (!value.matches("[A-Za-z0-9_][A-Za-z0-9._-]{0,127}"))
         throw new IllegalArgumentException("Invalid sandbox identifier");
@@ -63,16 +65,30 @@ record Lease(
   }
 
   String metadata() {
+    String nameAttribute = name == null ? "" : " name=\"" + name + "\"";
     return """
       <metadata><m:mnemosyne xmlns:m="%s">
         <m:managedBy>%s</m:managedBy><m:serverId>%s</m:serverId>
         <m:lease version="1" owner="%s" session="%s" pool="%s" network="%s" os="%s" cidr="%s"
-          cpu="%s" ram="%s" disk="%s" created="%s" expires="%s"/>
+          cpu="%s" ram="%s" disk="%s" created="%s" expires="%s"%s/>
       </m:mnemosyne></metadata>
       """
         .formatted(
-            NS, MANAGER, id, owner, session, pool, network, os, cidr, cpu, ram, disk, created,
-            expires);
+            NS,
+            MANAGER,
+            id,
+            owner,
+            session,
+            pool,
+            network,
+            os,
+            cidr,
+            cpu,
+            ram,
+            disk,
+            created,
+            expires,
+            nameAttribute);
   }
 
   static List<Element> children(Element e, String ns, String name) {
@@ -123,6 +139,7 @@ record Lease(
             Integer.parseInt(tag.getAttribute("ram")),
             Integer.parseInt(tag.getAttribute("disk")),
             Long.parseLong(tag.getAttribute("created")),
-            Long.parseLong(tag.getAttribute("expires"))));
+            Long.parseLong(tag.getAttribute("expires")),
+            tag.hasAttribute("name") ? tag.getAttribute("name") : null));
   }
 }

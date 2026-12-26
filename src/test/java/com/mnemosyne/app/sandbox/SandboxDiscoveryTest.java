@@ -58,7 +58,7 @@ class SandboxDiscoveryTest {
     assertThat(commands.at("/copy/parameters/1/label").asText()).isEqualTo("ID:/absolute/path");
     assertThat(commands.at("/destroy/parameters/0/required").asBoolean()).isTrue();
     var options = commands.at("/create/options");
-    assertThat(options.toString()).contains("--profile", "--dry-run", "--timeout");
+    assertThat(options.toString()).contains("--profile", "--dry-run", "--timeout", "--name");
     assertThat(options)
         .anySatisfy(
             o -> {

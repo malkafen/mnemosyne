@@ -160,7 +160,7 @@ public record SandboxProfile(
         field + " must be an absolute SSH key path without traversal, spaces or shell syntax");
   }
 
-  private static void checkName(String field, String value) {
+  static void checkName(String field, String value) {
     require(
         value != null && value.matches(NAME),
         field + " must start with a letter or digit and use letters, digits, '.', '_' or '-'");

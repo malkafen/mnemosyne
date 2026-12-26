@@ -3,12 +3,16 @@ package com.mnemosyne.app.sandbox;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.mnemosyne.app.libvirt.Hypervisor;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.libvirt.Connect;
+import org.libvirt.Domain;
+import org.mockito.MockedStatic;
 
 class SandboxCliTest {
   static final String FILE = "configs/sandbox.example.yml";
@@ -25,7 +29,8 @@ class SandboxCliTest {
           1024,
           10,
           10,
-          70);
+          70,
+          null);
 
   @Test
   void allocationRespectsOtherOwnersAndPrefixChanges() throws Exception {
@@ -63,6 +68,9 @@ class SandboxCliTest {
         "create --os debian-13 --cpu 512",
         "gc --purge-disks",
         "create --os unknown",
+        "create --os debian-13 --name client --count 2",
+        "create --os debian-13 --name bad<name",
+        "create --os debian-13 --name=",
         "list --timeout 0s",
         "capabilities extra"
       })
@@ -90,25 +98,65 @@ class SandboxCliTest {
     }
   }
 
-  @Test
-  void previewFailureCannotEnterRollback(@org.junit.jupiter.api.io.TempDir Path dir)
-      throws Exception {
+  private static SandboxProfile profile(Path dir) throws Exception {
     var key = Files.createFile(dir.resolve("identity"));
     Files.writeString(dir.resolve("identity.pub"), "ssh-ed25519 AQID");
     Path config =
         Files.writeString(
             dir.resolve("lab.yml"),
             Files.readString(Path.of(FILE)).replace("/keys/guest", key.toString()));
-    var profile = SandboxProfile.load(config);
-    var conn = mock(org.libvirt.Connect.class);
+    return SandboxProfile.load(config);
+  }
+
+  private static Connect connect(MockedStatic<Hypervisor> hypervisor) throws Exception {
+    var conn = mock(Connect.class);
     var pool = mock(org.libvirt.StoragePool.class);
     var info = mock(org.libvirt.StoragePoolInfo.class);
     info.available = 100L << 30;
-    when(conn.listAllDomains(0)).thenReturn(new org.libvirt.Domain[0]);
+    when(conn.listAllDomains(0)).thenReturn(new Domain[0]);
     when(conn.getFreeMemory()).thenReturn(8L << 30);
     when(conn.storagePoolLookupByName(anyString())).thenReturn(pool);
     when(pool.getInfo()).thenReturn(info);
-    try (var hypervisor = mockStatic(com.mnemosyne.app.libvirt.Hypervisor.class);
+    hypervisor
+        .when(() -> Hypervisor.connect(anyString(), anyString(), anyString(), anyInt(), eq(false)))
+        .thenReturn(conn);
+    return conn;
+  }
+
+  @Test
+  void nameSurvivesLookupAndReset(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+    var profile = profile(dir);
+    var request = new SandboxService.Request("debian-13", profile.defaults(), 1, "client");
+    try (var hypervisor = mockStatic(Hypervisor.class);
+        var provisioners = mockConstruction(Provisioner.class)) {
+      var conn = connect(hypervisor);
+      try (var service = spy(new SandboxService(profile, dir, Duration.ofMinutes(1)))) {
+        var created = service.provision(request, false).get(0);
+        assertEquals("client", SandboxCli.view(created, "ready").get("name"));
+        var domain = mock(Domain.class);
+        when(domain.getUUIDString()).thenReturn(created.uuid());
+        when(domain.isPersistent()).thenReturn(1);
+        when(domain.getXMLDesc(anyInt()))
+            .thenReturn(
+                "<domain><name>%s</name><uuid>%s</uuid>%s</domain>"
+                    .formatted(created.id(), created.uuid(), created.metadata()));
+        when(conn.listAllDomains(0)).thenReturn(new Domain[] {domain});
+        assertEquals("client", SandboxCli.view(service.list().get(0)).get("name"));
+        assertEquals("client", SandboxCli.view(service.find(created.id())).get("name"));
+        doNothing().when(service).remove(created);
+        var replacement = service.reset(created.id());
+        assertNotEquals(created.id(), replacement.id());
+        assertEquals("client", replacement.name());
+        assertEquals(created.expires(), replacement.expires());
+      }
+    }
+  }
+
+  @Test
+  void previewFailureCannotEnterRollback(@org.junit.jupiter.api.io.TempDir Path dir)
+      throws Exception {
+    var profile = profile(dir);
+    try (var hypervisor = mockStatic(Hypervisor.class);
         var provisioners =
             mockConstruction(
                 Provisioner.class,
@@ -118,16 +166,13 @@ class SandboxCliTest {
                         .when(p)
                         .preflight(anyString(), anyString(), anyString(), anyInt());
                 })) {
-      hypervisor
-          .when(
-              () ->
-                  com.mnemosyne.app.libvirt.Hypervisor.connect(
-                      anyString(), anyString(), anyString(), anyInt(), eq(false)))
-          .thenReturn(conn);
+      var conn = connect(hypervisor);
       try (var service = new SandboxService(profile, dir, Duration.ofMinutes(1))) {
         assertThrows(
             IllegalStateException.class,
-            () -> service.provision("debian-13", profile.defaults(), 2, true));
+            () ->
+                service.provision(
+                    new SandboxService.Request("debian-13", profile.defaults(), 2, null), true));
         assertEquals(2, provisioners.constructed().size());
         verify(conn, never()).domainLookupByUUIDString(anyString());
       }
