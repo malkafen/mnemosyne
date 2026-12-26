@@ -1,13 +1,8 @@
 package com.mnemosyne.app.model;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.mnemosyne.app.exception.TemplateException;
 import com.mnemosyne.app.utils.Sha256Util;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
-import java.io.File;
-import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -157,12 +152,7 @@ public class Server {
       String name, String token, String metaData, String userData, String networkConfig) {}
 
   public Seed buildSeed() {
-    return new Seed(
-        getName(),
-        requireInit().token(),
-        buildMetaData(),
-        buildUserDataYaml(),
-        buildNetworkConfigYaml());
+    return new ServerCloudInit(this).buildSeed();
   }
 
   /**
@@ -263,90 +253,12 @@ public class Server {
 
   // YAML builders
 
-  private String buildMetaData() {
-    try {
-      Map<String, Object> yaml = loadYamlTemplate(this.templates.getMetaDataTmpl());
-      yaml.put("instance-id", getId());
-      yaml.put("local-hostname", getName());
-      return yamlMapper().writeValueAsString(yaml);
-    } catch (IOException e) {
-      throw new TemplateException("Failed to build meta-data YAML for '" + getName() + "'", e);
-    }
-  }
-
   public String buildUserDataYaml() {
-    Map<String, Object> phoneHome = new LinkedHashMap<>();
-    phoneHome.put("url", seedUrl() + "phone-home");
-    phoneHome.put("post", List.of("instance_id", "hostname", "fqdn"));
-    phoneHome.put("tries", 10);
-
-    try {
-      Map<String, Object> yaml = loadYamlTemplate(this.templates.getUserDataTmpl());
-      yaml.put("hostname", getName());
-      yaml.put("fqdn", getName());
-      yaml.put("phone_home", phoneHome);
-
-      /* Map<String, Object> network = (Map<String, Object>) yaml.get("network");
-      Map<String, Object> ethernets = (Map<String, Object>) network.get("ethernets");
-      Map<String, Object> enp1s0 = (Map<String, Object>) ethernets.get("enp1s0");
-      enp1s0.put("addresses", List.of(this.ip));
-      enp1s0.put("gateway4", this.gateway); */
-      return "#cloud-config\n" + yamlMapper().writeValueAsString(yaml);
-    } catch (IOException e) {
-      throw new TemplateException("Failed to build user-data YAML for '" + getName() + "'", e);
-    }
+    return new ServerCloudInit(this).buildUserDataYaml();
   }
 
   public String buildNetworkConfigYaml() {
-    String tmpl = this.templates.getNetworkConfigTmpl();
-    try {
-      Map<String, Object> yaml = loadYamlTemplate(tmpl);
-      Map<String, Object> ethernets = requireMap(yaml, "ethernets", tmpl);
-      Map<String, Object> vif0 = requireMap(ethernets, "vif0", tmpl);
-      vif0.put("addresses", List.of(this.ip));
-      if (this.gateway == null) vif0.remove("gateway4");
-      else vif0.put("gateway4", this.gateway);
-      return yamlMapper().writeValueAsString(yaml);
-    } catch (IOException e) {
-      throw new TemplateException("Failed to build network-config YAML for '" + getName() + "'", e);
-    }
-  }
-
-  @SuppressWarnings("unchecked")
-  private Map<String, Object> requireMap(Map<String, Object> parent, String key, String tmpl) {
-    Object value = parent.get(key);
-    if (value == null) {
-      throw new TemplateException(
-          "Malformed network-config template '"
-              + tmpl
-              + "': missing '"
-              + key
-              + "' for '"
-              + getName()
-              + "'");
-    }
-    if (!(value instanceof Map)) {
-      throw new TemplateException(
-          "Malformed network-config template '"
-              + tmpl
-              + "': '"
-              + key
-              + "' must be a mapping for '"
-              + getName()
-              + "'");
-    }
-    return (Map<String, Object>) value;
-  }
-
-  // YAML helpers
-
-  private static ObjectMapper yamlMapper() {
-    return new ObjectMapper(new YAMLFactory());
-  }
-
-  @SuppressWarnings("unchecked")
-  private Map<String, Object> loadYamlTemplate(String path) throws IOException {
-    return yamlMapper().readValue(new File(path), Map.class);
+    return new ServerCloudInit(this).buildNetworkConfigYaml();
   }
 
   // Jackson binds setters of any visibility, so these three count as inventory properties: without
