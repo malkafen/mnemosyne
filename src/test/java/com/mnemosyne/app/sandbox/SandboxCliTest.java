@@ -148,6 +148,31 @@ class SandboxCliTest {
         assertNotEquals(created.id(), replacement.id());
         assertEquals("client", replacement.name());
         assertEquals(created.expires(), replacement.expires());
+        assertEquals(created.session(), replacement.session());
+      }
+    }
+  }
+
+  @Test
+  void destroySessionIgnoresAnotherOwner(@org.junit.jupiter.api.io.TempDir Path dir)
+      throws Exception {
+    var profile = profile(dir);
+    try (var hypervisor = mockStatic(Hypervisor.class)) {
+      var conn = connect(hypervisor);
+      var foreign = mock(Domain.class);
+      when(foreign.getUUIDString()).thenReturn(L.uuid());
+      when(foreign.isPersistent()).thenReturn(1);
+      var metadata = L.metadata().replace("pool=\"images\"", "pool=\"" + profile.pool() + "\"");
+      when(foreign.getXMLDesc(anyInt()))
+          .thenReturn(
+              "<domain><name>%s</name><uuid>%s</uuid>%s</domain>"
+                  .formatted(L.id(), L.uuid(), metadata));
+      when(conn.listAllDomains(0)).thenReturn(new Domain[] {foreign});
+      try (var service = new SandboxService(profile, dir, Duration.ofMinutes(1))) {
+        assertEquals(1, service.store.all().size());
+        var selection = new SandboxCleanup.Targets(List.of(), L.session());
+        assertEquals(0, new SandboxCleanup(service).destroy(selection, false));
+        verify(conn, never()).domainLookupByUUIDString(anyString());
       }
     }
   }

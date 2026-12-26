@@ -146,7 +146,7 @@ from stderr and use `list` before retrying.
 | `create ... --dry-run` | Check resource headroom, slots, addresses, network, image and key inputs. IDs and addresses are proposals without a reservation. |
 | `list`, `inspect ID` | Current profile's leases. Running means the domain is active. Use `wait ID` to verify guest readiness. |
 | `wait ID` | Check cloud-init completion, SSH and the guest identity. A failed readiness check retains the lease for diagnosis. |
-| `destroy ID` | Force-stop this verified guest and delete its overlay and seed. Preview with `--dry-run`. |
+| `destroy ID [ID...]`, `destroy --session SESSION` | Force-stop the selected guests and delete their verified snapshots, overlays and seeds. Preview with `--dry-run`. |
 | `gc` | Preview expired leases. Only `gc --apply` removes them. A failed cleanup is reported separately and makes the operation exit 1. |
 
 The sandbox count limit includes other owners and stopped or expired sandboxes on the host.
@@ -187,7 +187,7 @@ With `--keep-on-failure`, an unsuccessful guest remains until explicitly destroy
 or collected. A killed runner cannot guarantee cleanup. Schedule the collector.
 
 `reset` is destructive. It checks the replacement prerequisites, deletes the old VM
-and boots a clean guest with a new ID. It keeps the label and expiration time.
+and boots a clean guest with a new ID. It keeps the label, session and expiration time.
 The IP may change. Provisioning can fail after deletion. Save any required artifacts first.
 
 ## Checkpoints
@@ -211,3 +211,20 @@ Use the latest ID, especially after reset. Review the preview before deletion.
 sandbox destroy "$id" --dry-run
 sandbox destroy "$id"
 ```
+
+To remove several guests, pass distinct IDs or the session returned by
+`create --count N`. Each command uses one connection and one allocation lock.
+
+```bash
+sandbox destroy "$first" "$second" --dry-run
+sandbox destroy --session "$session" --dry-run
+sandbox destroy --session "$session"
+```
+
+One explicit ID returns an object. Multiple IDs return an array in request order.
+A session always returns an array, empty if no matching guests remain in this
+profile. Selection is limited to the profile's owner, pool and network.
+A preview checks each guest and reports `would_destroy`. A successful deletion
+reports `destroyed`. An unknown ID, a failed check or a failed deletion reports
+`cleanup_failed` with a message. Processing continues and the command exits 1
+if any guest failed. Invalid arguments stop the entire request before deletion.

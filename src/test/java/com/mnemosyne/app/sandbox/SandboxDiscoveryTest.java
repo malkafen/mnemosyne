@@ -56,7 +56,9 @@ class SandboxDiscoveryTest {
     assertThat(commands.at("/exec/output").asText()).isEqualTo("stream");
     assertThat(commands.at("/create/output").asText()).isEqualTo("json");
     assertThat(commands.at("/copy/parameters/1/label").asText()).isEqualTo("ID:/absolute/path");
-    assertThat(commands.at("/destroy/parameters/0/required").asBoolean()).isTrue();
+    assertThat(commands.at("/destroy/parameters/0/required").isBoolean()).isTrue();
+    assertThat(commands.at("/destroy/parameters/0/required").asBoolean()).isFalse();
+    assertThat(commands.at("/destroy/options").toString()).contains("--session", "--dry-run");
     var options = commands.at("/create/options");
     assertThat(options.toString()).contains("--profile", "--dry-run", "--timeout", "--name");
     assertThat(options)

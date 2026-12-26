@@ -322,19 +322,23 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "destroy", description = "Delete a sandbox and its owned volumes and snapshots.")
+  @Command(name = "destroy", description = "Delete guests by ID or by session.")
   int destroy(
-      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(
+              arity = "0..*",
+              paramLabel = "ID",
+              description = "One or more sandbox IDs instead of --session.")
+          List<String> ids,
+      @Option(
+              names = "--session",
+              paramLabel = "SESSION",
+              description = "Delete this profile's guests in the session instead of passing IDs.")
+          String session,
       @Option(names = "--dry-run", description = "Preview only.") boolean dry)
       throws Exception {
+    var targets = new SandboxCleanup.Targets(ids, session);
     try (var s = service()) {
-      return s.lock(
-          () -> {
-            var l = s.find(id).lease();
-            if (!dry) s.remove(l);
-            else s.store.checked(l, d -> {});
-            return print(view(l, dry ? "would_destroy" : "destroyed"));
-          });
+      return s.lock(() -> new SandboxCleanup(s).destroy(targets, dry));
     }
   }
 
@@ -342,33 +346,7 @@ public final class SandboxCli {
   int gc(@Option(names = "--apply", description = "Delete expired sandboxes.") boolean apply)
       throws Exception {
     try (var s = service()) {
-      return s.lock(
-          () -> {
-            var now = Instant.now();
-            var expired =
-                s.list().stream()
-                    .map(SandboxStore.Entry::lease)
-                    .filter(l -> l.expired(now))
-                    .toList();
-            if (apply) {
-              List<Map<String, Object>> results = new ArrayList<>();
-              int status = 0;
-              for (var l : expired) {
-                try {
-                  s.remove(l);
-                  results.add(view(l, "destroyed"));
-                } catch (Exception failure) {
-                  var result = view(l, "cleanup_failed");
-                  result.put("message", failure.getMessage());
-                  results.add(result);
-                  status = 1;
-                }
-              }
-              print(results);
-              return status;
-            }
-            return print(expired.stream().map(l -> view(l, "would_destroy")).toList());
-          });
+      return s.lock(() -> new SandboxCleanup(s).collect(apply));
     }
   }
 
