@@ -1,0 +1,14 @@
+#cloud-config
+---
+preserve_hostname: false
+fqdn: "web-01"
+timezone: "UTC"
+final_message: "Ready ✓"
+hostname: "web-01"
+phone_home:
+  url: "https://example.com/seed/web-01/0123456789abcdef0123456789abcdef/phone-home"
+  post:
+  - "instance_id"
+  - "hostname"
+  - "fqdn"
+  tries: 10

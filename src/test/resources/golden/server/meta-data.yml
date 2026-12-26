@@ -1,0 +1,4 @@
+---
+instance-id: "node-17"
+local-hostname: "web-01"
+cloud-name: "mnemosyne"

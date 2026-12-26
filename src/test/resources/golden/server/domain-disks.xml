@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<domain type="kvm">
+    <name>web-01</name>
+    <metadata>
+        <mnem:mnemosyne xmlns:mnem="https://mnemosyne.dev/schema/v1">
+            <mnem:managedBy>mnemosyne</mnem:managedBy>
+            <mnem:serverId>node-17</mnem:serverId>
+            <mnem:specVersion>1</mnem:specVersion>
+            <mnem:disks>
+                <mnem:disk path="/images/web-01-logs.qcow2"/>
+                <mnem:disk path="/images/web-01-cache.qcow2"/>
+            </mnem:disks>
+            <mnem:reused-disks>
+                <mnem:volume path="/images/web-01-data.qcow2"/>
+                <mnem:volume path="/images/web-01.qcow2"/>
+            </mnem:reused-disks>
+            <mnem:init created="2026-09-25T10:00:00Z" state="pending" token="0123456789abcdef0123456789abcdef"/>
+        </mnem:mnemosyne>
+    </metadata>
+    <memory unit="KiB">3145728</memory>
+    <vcpu placement="static">4</vcpu>
+    <sysinfo type="smbios">
+        <system>
+            <entry name="manufacturer">Example</entry>
+            <entry name="serial">ds=nocloud;s=https://example.com/seed/web-01/0123456789abcdef0123456789abcdef/</entry>
+        </system>
+    </sysinfo>
+    <devices>
+        <disk device="cdrom" type="file">
+            <source file="/images/tools.iso"/>
+            <target bus="scsi" dev="sdc"/>
+            <readonly/>
+        </disk>
+        <disk device="disk" type="file">
+            <driver cache="none" discard="unmap" io="native" name="qemu" type="qcow2"/>
+            <source file="/images/web-01.qcow2"/>
+            <backingStore type="file">
+                <format type="qcow2"/>
+                <source file="/images/base.qcow2"/>
+            </backingStore>
+            <target bus="scsi" dev="sda"/>
+            <boot order="1"/>
+            <address bus="0" controller="0" target="0" type="drive" unit="0"/>
+            <serial>root</serial>
+        </disk>
+        <interface type="network">
+            <source network="guest-network"/>
+            <model type="virtio"/>
+        </interface>
+        <disk device="disk" type="file">
+            <driver cache="none" discard="unmap" io="native" name="qemu" type="qcow2"/>
+            <source file="/images/web-01-logs.qcow2"/>
+            <target bus="scsi" dev="sdb"/>
+            <serial>logs</serial>
+        </disk>
+        <disk device="disk" type="file">
+            <driver cache="none" discard="unmap" io="native" name="qemu" type="qcow2"/>
+            <source file="/images/web-01-data.qcow2"/>
+            <target bus="scsi" dev="sdd"/>
+            <serial>data</serial>
+        </disk>
+        <disk device="disk" type="file">
+            <driver cache="none" discard="unmap" io="native" name="qemu" type="qcow2"/>
+            <source file="/images/web-01-cache.qcow2"/>
+            <target bus="scsi" dev="sde"/>
+            <serial>cache</serial>
+        </disk>
+    </devices>
+</domain>

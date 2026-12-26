@@ -1,0 +1,6 @@
+<disk device="disk" type="file">
+    <driver cache="none" discard="unmap" io="native" name="qemu" type="qcow2"/>
+    <source file="/images/web-01-data.qcow2"/>
+    <target bus="scsi" dev="sdg"/>
+    <serial>data</serial>
+</disk>
