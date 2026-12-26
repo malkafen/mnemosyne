@@ -8,7 +8,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.Getter;
 
 @Getter
@@ -339,46 +338,8 @@ public final class Plan {
         deleteDisable
             ? List.of()
             : managedD.values().stream().filter(d -> !servers.containsKey(d.serverId())).toList();
-    this.toDelete =
-        gone.stream()
-            .collect(
-                Collectors.toMap(
-                    d -> d.name(),
-                    d ->
-                        d.disks().stream()
-                            .filter(disk -> PlanDeletion.deletable(d, disk, actual, purgeDisks))
-                            .map(DomainState.Disk::path)
-                            .toList(),
-                    (a, b) -> a,
-                    TreeMap::new));
-    this.kept =
-        gone.stream()
-            .collect(
-                Collectors.toMap(
-                    d -> d.name(),
-                    d ->
-                        Stream.concat(
-                                d.disks().stream()
-                                    .filter(
-                                        disk ->
-                                            !PlanDeletion.deletable(d, disk, actual, purgeDisks))
-                                    .map(disk -> PlanDeletion.keptLine(d, disk, actual)),
-                                Stream.concat(
-                                    d.detachedOwned().stream()
-                                        .map(
-                                            p ->
-                                                p
-                                                    + " - created by mnemosyne but no longer"
-                                                    + " attached, left as is"),
-                                    d.detachedReused().stream()
-                                        .map(
-                                            p ->
-                                                p
-                                                    + " - reused by mnemosyne, no longer"
-                                                    + " attached, left as is")))
-                            .toList(),
-                    (a, b) -> a,
-                    TreeMap::new));
+    this.toDelete = PlanDeletion.toDelete(gone, actual, purgeDisks);
+    this.kept = PlanDeletion.kept(gone, actual, purgeDisks);
 
     this.toAdopt =
         servers.entrySet().stream()

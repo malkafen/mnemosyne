@@ -1,12 +1,53 @@
 package com.mnemosyne.app.model;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Determines which volumes to delete and explains which ones to keep. */
 final class PlanDeletion {
 
   private PlanDeletion() {}
+
+  static Map<String, List<String>> toDelete(
+      List<DomainState> gone, List<DomainState> actual, boolean purgeDisks) {
+    return gone.stream()
+        .collect(
+            Collectors.toMap(
+                d -> d.name(),
+                d ->
+                    d.disks().stream()
+                        .filter(disk -> deletable(d, disk, actual, purgeDisks))
+                        .map(DomainState.Disk::path)
+                        .toList(),
+                (a, b) -> a,
+                TreeMap::new));
+  }
+
+  static Map<String, List<String>> kept(
+      List<DomainState> gone, List<DomainState> actual, boolean purgeDisks) {
+    return gone.stream()
+        .collect(
+            Collectors.toMap(
+                d -> d.name(), d -> keptLines(d, actual, purgeDisks), (a, b) -> a, TreeMap::new));
+  }
+
+  private static List<String> keptLines(
+      DomainState d, List<DomainState> actual, boolean purgeDisks) {
+    return Stream.concat(
+            d.disks().stream()
+                .filter(disk -> !deletable(d, disk, actual, purgeDisks))
+                .map(disk -> keptLine(d, disk, actual)),
+            Stream.concat(
+                d.detachedOwned().stream()
+                    .map(p -> p + " - created by mnemosyne but no longer attached, left as is"),
+                d.detachedReused().stream()
+                    .map(p -> p + " - reused by mnemosyne, no longer attached, left as is")))
+        .toList();
+  }
 
   static boolean deletable(
       DomainState d, DomainState.Disk disk, List<DomainState> actual, boolean purgeDisks) {
