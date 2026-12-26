@@ -3,6 +3,7 @@ package com.mnemosyne.app.sandbox;
 import static com.mnemosyne.app.sandbox.Lease.*;
 
 import com.mnemosyne.app.utils.XmlUtil;
+import java.time.Instant;
 import java.util.*;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
@@ -56,13 +57,41 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
     return XmlUtil.parse(d.getXMLDesc(flags)).getDocumentElement();
   }
 
-  private void verify(Element domain, Lease l, String root, String seed) {
+  Lease runningGuest(String id) throws Exception {
+    Domain d = connection.domainLookupByUUIDString(Lease.uuid(id));
+    try {
+      if (d.isPersistent() != 1 || d.isActive() != 1)
+        throw new IllegalStateException("Sandbox is transient or stopped");
+      var active = xml(d, 0);
+      var l =
+          Lease.parse(active)
+              .filter(this::owns)
+              .filter(lease -> lease.id().equals(id))
+              .orElseThrow(() -> new IllegalArgumentException("Sandbox not found in this profile"));
+      if (l.expired(Instant.now())) throw new IllegalStateException("Sandbox lease expired");
+      verifyNetwork(active);
+      verifyIdentity(xml(d, Domain.XMLFlags.INACTIVE), l);
+      return l;
+    } finally {
+      d.free();
+    }
+  }
+
+  private void verifyIdentity(Element domain, Lease l) {
     if (!Lease.parse(domain).filter(l::equals).isPresent())
       throw new IllegalStateException("Sandbox ownership changed");
+    verifyNetwork(domain);
+  }
+
+  private void verifyNetwork(Element domain) {
     var dev = one(domain, "devices");
     if (!one(one(dev, "interface"), "source").getAttribute("network").equals(network))
       throw new IllegalStateException("Sandbox network changed");
-    var disks = children(dev, null, "disk");
+  }
+
+  private void verify(Element domain, Lease l, String root, String seed) {
+    verifyIdentity(domain, l);
+    var disks = children(one(domain, "devices"), null, "disk");
     Set<String> expected = new HashSet<>(List.of(root, seed));
     if (disks.size() != 2) throw new IllegalStateException("Unexpected sandbox disk count");
     for (var disk : disks) {

@@ -390,7 +390,7 @@ public final class SandboxCli {
   int exec(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     requireCommand();
     try (var s = service()) {
-      var l = s.usable(id);
+      var l = s.store.runningGuest(id);
       return s.guest(l).exec(command, s.remaining(l));
     }
   }
@@ -404,7 +404,7 @@ public final class SandboxCli {
     if (colon < 1 || !target.substring(colon + 1).startsWith("/"))
       throw new IllegalArgumentException("Use ID:/absolute/guest/path");
     try (var s = service()) {
-      var l = s.usable(target.substring(0, colon));
+      var l = s.store.runningGuest(target.substring(0, colon));
       int status = s.guest(l).copy(source, target.substring(colon + 1), s.remaining(l));
       return status == 0 ? print(Map.of("id", l.id(), "status", "copied")) : status;
     }
