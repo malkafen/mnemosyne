@@ -2,7 +2,6 @@ package com.mnemosyne.app.libvirt;
 
 import com.mnemosyne.app.http.CloudInitServer;
 import com.mnemosyne.app.libvirt.DomainOps.DomainSpec;
-import com.mnemosyne.app.libvirt.StorageOps.PoolCheck;
 import com.mnemosyne.app.libvirt.StorageOps.Provisioned;
 import com.mnemosyne.app.libvirt.StorageOps.VolumeSpec;
 import com.mnemosyne.app.model.DomainState;
@@ -203,143 +202,12 @@ public class Harmonia implements AutoCloseable {
    * writing into the same disk image.
    */
   public Preflight preflight() {
-    Preflight preflight = new Preflight();
-    if (this.plan == null) {
-      log.debug("[ {} ] nothing to check (no plan)", group);
-      return preflight;
-    }
-    checkRenames(preflight);
-    refuseShrinks(preflight);
-    refuseUnknownInit(preflight);
-    this.plan.getReserved().forEach((id, r) -> preflight.add(r.problem(), id));
-
-    List<Server> creating = List.copyOf(this.plan.getToCreate().values());
-    List<Plan.Update> attaching =
-        this.plan.getToUpdate().values().stream().filter(Plan.Update::disksChanged).toList();
-
-    if (creating.isEmpty() && attaching.isEmpty()) {
-      log.debug("[ {} ] nothing to check (no VM to create, no disk to attach)", group);
-      return preflight;
-    }
-
-    List<Server> servers = new ArrayList<>(creating);
-    attaching.forEach(u -> servers.add(u.server()));
-
-    // Grouped by the value first, so a pool, an image or a network shared by twenty VMs is looked
-    // up once and reported once, against all the servers that need it.
-    Map<String, List<Server>> byPool = new LinkedHashMap<>();
-    Map<String, List<Server>> byImage = new LinkedHashMap<>();
-    Map<String, List<Server>> byNetwork = new LinkedHashMap<>();
-
-    for (Server s : servers) {
-      byPool.computeIfAbsent(s.getPool(), k -> new ArrayList<>()).add(s);
-      for (ExtraDisk d : s.getExtraDisks())
-        byPool.computeIfAbsent(d.getPool(), k -> new ArrayList<>()).add(s);
-    }
-    for (Server s : creating) {
-      byImage
-          .computeIfAbsent(s.getPool() + "\u001f" + s.getVolLookup(), k -> new ArrayList<>())
-          .add(s);
-      byNetwork.computeIfAbsent(s.getNetwork(), k -> new ArrayList<>()).add(s);
-      preflight.checkTemplates(s);
-    }
-
-    Map<String, String> poolPaths = new LinkedHashMap<>();
-    Set<String> availablePools = new LinkedHashSet<>();
-    byPool.forEach(
-        (pool, needed) -> {
-          PoolCheck check = storageOps.checkPool(pool);
-          if (check.problem().isPresent()) {
-            preflight.add(check.problem().get(), ids(needed));
-          } else {
-            availablePools.add(pool);
-          }
-          if (check.targetPath() != null) poolPaths.put(pool, check.targetPath());
-        });
-
-    for (List<Server> needed : byImage.values()) {
-      Server first = needed.get(0);
-      if (availablePools.contains(first.getPool())) {
-        storageOps
-            .checkBaseImage(first.getPool(), first.getVolLookup())
-            .ifPresent(p -> preflight.add(p, ids(needed)));
-      }
-    }
-    for (List<Server> needed : byNetwork.values()) {
-      networkOps
-          .checkNetwork(needed.get(0).getNetwork())
-          .ifPresent(p -> preflight.add(p, ids(needed)));
-    }
-
-    preflight.checkVolumeCollisions(servers, poolPaths);
-    for (Server s : creating) preflight.checkVolumeOwnership(s, this.actual, poolPaths, null);
-    for (Plan.Update u : attaching)
-      preflight.checkVolumeOwnership(u.server(), this.actual, poolPaths, u.actual().name());
-
-    log.debug("[ {} ] preflight found {} problem(s)", group, preflight.getProblems().size());
-    return preflight;
+    return new HarmoniaPreflight(group, plan, actual, storageOps, networkOps).preflight();
   }
 
   /** Checks adoption candidates against reserved sandbox names, metadata and disks. */
   public Preflight joinPreflight() {
-    Preflight preflight = new Preflight();
-    if (this.plan == null) return preflight;
-    this.plan
-        .getReserved()
-        .forEach(
-            (id, r) -> {
-              if (this.plan.getUnmanaged().contains(r.name())) preflight.add(r.problem(), id);
-            });
-    return preflight;
-  }
-
-  private static final String RENAME_WITH_DISK_GROWTH =
-      "Apply the VM rename and disk growth in separate runs; keep existing disk sizes for the rename";
-
-  private void checkRenames(Preflight preflight) {
-    for (Plan.Update u : plan.getToUpdate().values()) {
-      if (!u.nameChanged()) continue;
-      String target = u.server().getName();
-      String id = u.server().getId();
-      String field = "name of '" + id + "'";
-      if (u.growChanged()) preflight.add(new Preflight.Problem(field, RENAME_WITH_DISK_GROWTH), id);
-      if (actual.stream().anyMatch(d -> target.equals(d.name())))
-        preflight.add(
-            new Preflight.Problem(field, "'" + target + "' is already in use - choose a free name"),
-            id);
-      for (ExtraDisk disk : u.server().getExtraDisks()) {
-        var original = u.actual().diskFor(disk, u.actual().name());
-        if (!original.equals(u.actual().diskFor(disk, target)))
-          preflight.add(
-              new Preflight.Problem(
-                  field, "set disk serial '" + disk.getName() + "' before renaming"),
-              id);
-      }
-    }
-  }
-
-  /**
-   * Turns every disk the inventory wants smaller into a preflight problem, which stops the run.
-   *
-   * <p>It goes through preflight rather than through a mechanism of its own because preflight is
-   * already what halts a run, and because the operator then reads one list of reasons instead of
-   * two. It is added before preflight's early return: a group with nothing to create and no disk to
-   * attach still has to stop if one of its disks is over size.
-   *
-   * <p>Costs nothing over the wire. The sizes were read when the snapshot was taken, and the
-   * comparison was done by the plan.
-   */
-  /** A managed VM whose initialization cannot be told stops the run; nothing is guessed. */
-  private void refuseUnknownInit(Preflight preflight) {
-    this.plan
-        .getUnknownInit()
-        .forEach(
-            (id, reason) ->
-                preflight.add(
-                    new Preflight.Problem(
-                        "domain '" + id + "'",
-                        reason + " - fix it with 'virsh metadata' or remove the domain by hand"),
-                    id));
+    return new HarmoniaPreflight(group, plan, actual, storageOps, networkOps).joinPreflight();
   }
 
   /** Inventory VMs whose initialization never finished; each one makes the run incomplete. */
@@ -350,27 +218,6 @@ public class Harmonia implements AutoCloseable {
   /** Inventory servers whose name an unmanaged domain holds; each one makes the run incomplete. */
   public List<String> unjoined() {
     return this.plan == null ? List.of() : List.copyOf(this.plan.getToAdopt().keySet());
-  }
-
-  private void refuseShrinks(Preflight preflight) {
-    this.plan
-        .getShrinks()
-        .forEach(
-            (id, disks) ->
-                disks.forEach(
-                    d ->
-                        preflight.add(
-                            new Preflight.Problem(
-                                d.label() + " of '" + id + "'",
-                                String.format(
-                                    "%dG on the host, %dG in the inventory; a disk is never shrunk"
-                                        + " - put %dG back in the inventory",
-                                    d.actualGiB(), d.wantedGiB(), d.actualGiB())),
-                            id)));
-  }
-
-  private static List<String> ids(List<Server> servers) {
-    return servers.stream().map(Server::getId).toList();
   }
 
   public void join(int parallel) {
@@ -566,7 +413,8 @@ public class Harmonia implements AutoCloseable {
     try {
       List<String> diskLines = new ArrayList<>();
       if (u.nameChanged()) {
-        if (u.growChanged()) throw new IllegalStateException(RENAME_WITH_DISK_GROWTH);
+        if (u.growChanged())
+          throw new IllegalStateException(HarmoniaPreflight.RENAME_WITH_DISK_GROWTH);
         domainOps.renameDomain(
             u.actual(),
             s.getName(),
