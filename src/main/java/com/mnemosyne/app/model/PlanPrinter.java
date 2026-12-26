@@ -21,24 +21,40 @@ final class PlanPrinter {
     Report report = new Report();
 
     if (isJoin) {
-      Map<String, String> adoptByName =
-          plan.getToAdopt().entrySet().stream()
-              .collect(Collectors.toMap(e -> e.getValue().getName(), Map.Entry::getKey));
-      Map<String, String> reservedByName =
-          plan.getReserved().entrySet().stream()
-              .collect(Collectors.toMap(e -> e.getValue().name(), Map.Entry::getKey, (a, b) -> a));
-
-      for (String n : plan.getUnmanaged()) {
-        String id = adoptByName.get(n);
-        String refused = reservedByName.get(n);
-        if (id != null) report.add("adopt", "+", n, "as '" + id + "'");
-        else if (refused == null || !blocked(report, preflight, refused))
-          report.add("unmanaged", ">", n, "");
-      }
+      addJoinEntries(report, preflight);
       report.print(group, "no unmanaged domains");
       return;
     }
 
+    addDeletions(report);
+    addUpdates(report, preflight);
+    addPendingInit(report);
+    addUnjoined(report);
+    addCreations(report, preflight);
+    addNotes(report, preflight);
+    addRemainingBlockers(report, preflight);
+
+    report.print(group, "no changes");
+  }
+
+  private void addJoinEntries(Report report, Preflight preflight) {
+    Map<String, String> adoptByName =
+        plan.getToAdopt().entrySet().stream()
+            .collect(Collectors.toMap(e -> e.getValue().getName(), Map.Entry::getKey));
+    Map<String, String> reservedByName =
+        plan.getReserved().entrySet().stream()
+            .collect(Collectors.toMap(e -> e.getValue().name(), Map.Entry::getKey, (a, b) -> a));
+
+    for (String n : plan.getUnmanaged()) {
+      String id = adoptByName.get(n);
+      String refused = reservedByName.get(n);
+      if (id != null) report.add("adopt", "+", n, "as '" + id + "'");
+      else if (refused == null || !blocked(report, preflight, refused))
+        report.add("unmanaged", ">", n, "");
+    }
+  }
+
+  private void addDeletions(Report report) {
     plan.getToDelete()
         .forEach(
             (n, disks) -> {
@@ -50,6 +66,9 @@ final class PlanPrinter {
               report.sub(disks);
               report.sub(plan.getKept().get(n));
             });
+  }
+
+  private void addUpdates(Report report, Preflight preflight) {
     plan.getToUpdate()
         .forEach(
             (id, u) -> {
@@ -64,6 +83,9 @@ final class PlanPrinter {
                                 : "It will remain off.")));
               report.sub(plan.getNotes().getOrDefault(id, List.of()));
             });
+  }
+
+  private void addPendingInit(Report report) {
     plan.getPendingInit()
         .forEach(
             (id, d) ->
@@ -74,6 +96,9 @@ final class PlanPrinter {
                     "init pending"
                         + (d.init().created() == null ? "" : " since " + d.init().created())
                         + ": cloud-init never confirmed it finished - left as is"));
+  }
+
+  private void addUnjoined(Report report) {
     // An inventory server whose name an unmanaged domain already holds is neither created nor
     // updated, and a plan that said nothing about it would read as "no changes" while the
     // domain on the host is somebody else's.
@@ -87,6 +112,9 @@ final class PlanPrinter {
                     "name '"
                         + s.getName()
                         + "' is taken by an unmanaged domain - adopt it with --join"));
+  }
+
+  private void addCreations(Report report, Preflight preflight) {
     plan.getToCreate()
         .forEach(
             (id, s) -> {
@@ -94,7 +122,9 @@ final class PlanPrinter {
               report.add("create", "+", id, s.isLaunch() ? "" : "off after init");
               report.sub(createDiskLines(s));
             });
+  }
 
+  private void addNotes(Report report, Preflight preflight) {
     // Servers with something to report but nothing to do. They are not a change, so they are
     // counted separately: an operator reading "update: 0, note: 1" knows nothing will be touched.
     plan.getNotes()
@@ -105,7 +135,9 @@ final class PlanPrinter {
               report.add("note", "i", id, "");
               report.sub(lines);
             });
+  }
 
+  private void addRemainingBlockers(Report report, Preflight preflight) {
     // A server whose only finding is a disk that must not shrink has neither work nor a note, and
     // would otherwise vanish from the plan that is about to stop because of it.
     // The same goes for a domain whose init state cannot be told and that has no drift either,
@@ -119,8 +151,6 @@ final class PlanPrinter {
               if (plan.getToUpdate().containsKey(id) || plan.getNotes().containsKey(id)) return;
               blocked(report, preflight, id);
             });
-
-    report.print(group, "no changes");
   }
 
   /** Prints an entry as blocked when preflight refused it, and reports whether it did. */
