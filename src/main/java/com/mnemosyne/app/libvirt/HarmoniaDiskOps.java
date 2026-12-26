@@ -48,12 +48,7 @@ final class HarmoniaDiskOps {
 
     Server s = u.server();
 
-    Set<String> used = new LinkedHashSet<>(ops.usedDiskTargets(name));
-    u.actual().disks().stream()
-        .map(DomainState.Disk::target)
-        .filter(Objects::nonNull)
-        .forEach(used::add);
-
+    Set<String> used = collectUsedTargets(u, ops, name);
     String prefix =
         TargetDev.prefix(u.actual().disks().isEmpty() ? null : u.actual().disks().get(0).target());
 
@@ -75,17 +70,13 @@ final class HarmoniaDiskOps {
       }
       String target = free.get(0);
 
-      Provisioned volume =
-          storageOps.provisionBlankVolume(
-              VolumeSpec.blank(
-                  disk.volName(s.getName()), disk.getPool(), s.buildExtraVolumeXml(disk)));
+      Provisioned volume = provisionExtraVolume(s, disk);
 
       // Recorded before the attach: a failed attach is retried with this same volume next run,
       // and a volume that was never recorded would be left behind when the VM is deleted. A volume
       // already on either list keeps its place: the retry finds the volume this VM created last
       // time, and that one is still its own.
-      if (!owned.contains(volume.path()) && !reused.contains(volume.path())) {
-        (volume.reused() ? reused : owned).add(volume.path());
+      if (recordVolumeIfNew(volume, owned, reused)) {
         ops.writeMetadata(name, s.buildMnemosyneMetadataXml(owned, reused, u.actual().init()));
       }
 
@@ -96,6 +87,30 @@ final class HarmoniaDiskOps {
       lines.add(diskLine(disk, target, volume, live && !hotPlugged));
     }
     return lines;
+  }
+
+  private static Set<String> collectUsedTargets(Plan.Update u, DomainOps ops, String name)
+      throws LibvirtException {
+    Set<String> used = new LinkedHashSet<>(ops.usedDiskTargets(name));
+    u.actual().disks().stream()
+        .map(DomainState.Disk::target)
+        .filter(Objects::nonNull)
+        .forEach(used::add);
+    return used;
+  }
+
+  private Provisioned provisionExtraVolume(Server s, ExtraDisk disk) throws LibvirtException {
+    return storageOps.provisionBlankVolume(
+        VolumeSpec.blank(disk.volName(s.getName()), disk.getPool(), s.buildExtraVolumeXml(disk)));
+  }
+
+  private static boolean recordVolumeIfNew(
+      Provisioned volume, List<String> owned, List<String> reused) {
+    if (!owned.contains(volume.path()) && !reused.contains(volume.path())) {
+      (volume.reused() ? reused : owned).add(volume.path());
+      return true;
+    }
+    return false;
   }
 
   /**
