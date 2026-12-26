@@ -138,7 +138,7 @@ final class SandboxService implements AutoCloseable {
     if (!Files.isRegularFile(Path.of(profile.guestKey())))
       throw new IllegalArgumentException("Missing guestKey");
     String publicKey = Files.readString(Path.of(profile.guestKey() + ".pub"));
-    String session = UUID.randomUUID().toString();
+    String session = replacement == null ? UUID.randomUUID().toString() : replacement.session();
     List<Lease> created = new ArrayList<>();
     try {
       for (String address : addresses) {
@@ -202,6 +202,10 @@ final class SandboxService implements AutoCloseable {
     if (left.isNegative() || left.isZero())
       throw new IllegalStateException("Sandbox lease expired");
     return left.compareTo(timeout) < 0 ? left : timeout;
+  }
+
+  void previewRemoval(Lease l) throws Exception {
+    store.checked(l, d -> {});
   }
 
   void remove(Lease l) throws Exception {
