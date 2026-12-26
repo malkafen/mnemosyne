@@ -1,0 +1,5 @@
+#cloud-config
+preserve_hostname: false
+fqdn: placeholder.example.com
+timezone: UTC
+final_message: "Ready ✓"

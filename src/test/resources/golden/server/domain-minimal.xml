@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<domain type="kvm">
+    <name>node-17</name>
+    <metadata>
+        <mnem:mnemosyne xmlns:mnem="https://mnemosyne.dev/schema/v1">
+            <mnem:managedBy>mnemosyne</mnem:managedBy>
+            <mnem:serverId>node-17</mnem:serverId>
+            <mnem:specVersion>1</mnem:specVersion>
+            <mnem:disks>
+                <mnem:disk path="/images/node-17.qcow2"/>
+            </mnem:disks>
+            <mnem:reused-disks/>
+            <mnem:init state="pending" token="0123456789abcdef0123456789abcdef"/>
+        </mnem:mnemosyne>
+    </metadata>
+    <memory unit="KiB">3145728</memory>
+    <vcpu>4</vcpu>
+    <sysinfo type="smbios">
+        <system>
+            <entry name="serial">ds=nocloud;s=https://example.com/seed/node-17/0123456789abcdef0123456789abcdef/</entry>
+        </system>
+    </sysinfo>
+    <devices>
+        <disk device="disk" type="file">
+            <driver name="qemu" type="qcow2"/>
+            <source file="/images/node-17.qcow2"/>
+            <target bus="virtio" dev="vda"/>
+        </disk>
+        <interface type="network">
+            <source network="guest-network"/>
+            <model type="virtio"/>
+        </interface>
+    </devices>
+</domain>

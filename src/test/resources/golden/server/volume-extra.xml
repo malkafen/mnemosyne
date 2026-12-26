@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<volume>
+    <name>web-01-data.qcow2</name>
+    <capacity unit="GiB">80</capacity>
+    <allocation unit="bytes">0</allocation>
+    <target>
+        <format type="qcow2"/>
+    </target>
+</volume>

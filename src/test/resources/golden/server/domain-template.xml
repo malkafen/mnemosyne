@@ -1,0 +1,45 @@
+<domain type='kvm'>
+  <name/>
+  <metadata>
+    <mnem:mnemosyne xmlns:mnem='https://mnemosyne.dev/schema/v1'>
+      <mnem:managedBy>mnemosyne</mnem:managedBy>
+      <mnem:serverId/>
+      <mnem:specVersion>1</mnem:specVersion>
+    </mnem:mnemosyne>
+  </metadata>
+  <memory unit='KiB'/>
+  <vcpu placement='static'/>
+  <sysinfo type='smbios'>
+    <system>
+      <entry name='manufacturer'>Example</entry>
+      <entry name='serial'>placeholder</entry>
+    </system>
+  </sysinfo>
+
+  <devices>
+    <!-- Reserve sdc for removable media. -->
+    <disk type='file' device='cdrom'>
+      <source file='/images/tools.iso'/>
+      <target dev='sdc' bus='scsi'/>
+      <readonly/>
+    </disk>
+
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2' cache='none' io='native' discard='unmap'/>
+      <source file='placeholder'/>
+      <backingStore type='file'>
+        <format type='qcow2'/>
+        <source file='/images/base.qcow2'/>
+      </backingStore>
+      <target dev='sda' bus='scsi'/>
+      <!-- Only this disk is bootable. -->
+      <boot order='1'/>
+      <address type='drive' controller='0' bus='0' target='0' unit='0'/>
+      <serial>root</serial>
+    </disk>
+    <interface type='network'>
+      <source network='placeholder'/>
+      <model type='virtio'/>
+    </interface>
+  </devices>
+</domain>
