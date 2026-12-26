@@ -11,7 +11,8 @@ Never use an empty inventory to clean up sandboxes.
    and a dedicated active libvirt network reachable from the host. Reserve a static IPv4
    range outside DHCP. The CLI refuses a network used by an ordinary domain and a base
    directly attached to another VM. It cannot detect external address assignments or
-   storage aliases. See [storage](disks.md#sandbox-storage).
+   storage aliases. See [storage](disks.md#sandbox-storage) and the
+   [lab setup example](#prepare-a-lab-pool-and-nat-network).
 2. Install Java 17, libvirt client libraries, OpenSSH 9+ and genisoimage on the runner.
    Verify the hypervisor SSH host key in known_hosts. Allow SSH forwarding from the
    hypervisor to port 22 on the guest network. The guest needs cloud-init with NoCloud,
@@ -24,6 +25,81 @@ Never use an empty inventory to clean up sandboxes.
    is `~/.local/state/mnemosyne`. A file lock serializes allocation and mutations there.
    Independent state directories do not coordinate IP or quota allocation. Containers
    must mount this directory. Do not race the CLI with out-of-band libvirt changes.
+
+### Prepare a lab pool and NAT network
+
+On a dedicated KVM host with libvirt networking and dnsmasq installed, use the
+same system connection as the runner. Check that the pool and network names are
+unused and the subnet does not overlap existing routes or networks. Substitute
+an unused private subnet for the documentation addresses below in both XML and
+YAML. NAT allows outbound connections. It does not isolate guests from the host
+or from each other.
+
+```bash
+export LIBVIRT_DEFAULT_URI=qemu:///system
+virsh pool-list --all
+virsh net-list --all
+ip route
+```
+
+For a new directory pool, start with a verified cloud image in the current
+directory. Run as an operator with permission to write the pool directory.
+Check that the image's virtual size fits the profile's disk setting.
+
+```bash
+image=debian-13-genericcloud-amd64.qcow2
+qemu-img info "$image"
+pool=/var/lib/libvirt/images/lab-images
+virsh pool-define-as lab-images dir --target "$pool"
+virsh pool-build lab-images
+virsh pool-start lab-images
+install -m 0444 "$image" "$pool/$image"
+virsh pool-refresh lab-images
+virsh vol-info --pool lab-images "$image"
+```
+
+Let libvirt choose the bridge name. The network has no DHCP range because
+cloud-init assigns static addresses. Mnemosyne never creates or starts it.
+
+```bash
+cat > lab-net.xml <<'XML'
+<network>
+  <name>lab-net</name>
+  <forward mode="nat"/>
+  <ip address="192.0.2.1" netmask="255.255.255.0"/>
+</network>
+XML
+virsh net-define lab-net.xml
+virsh net-start lab-net
+virsh net-info lab-net
+virsh net-dumpxml lab-net
+```
+
+Use these fields in the runner's [example profile](../configs/sandbox.example.yml).
+Keep the gateway outside the guest range and match the prefix to the XML netmask.
+
+```yaml
+pool: lab-images
+network: lab-net
+ipRange: 192.0.2.10-192.0.2.19/24
+gateway: 192.0.2.1
+```
+
+After a host reboot, start the pool and network again if inactive. Follow
+[the workflow](#agent-workflow) to check the profile and create a guest.
+
+### Remove the lab network
+
+Finish [guest teardown](#teardown) for every owner first. On the hypervisor,
+use `virsh -c qemu:///system list --all` and check each domain with
+`virsh -c qemu:///system domiflist DOMAIN` (also with `--inactive` for persistent
+definitions). Only remove the network you created once no domain uses it.
+Stopping the network interrupts attached guests.
+
+```bash
+virsh -c qemu:///system net-destroy lab-net
+virsh -c qemu:///system net-undefine lab-net
+```
 
 ## Discovering commands
 
