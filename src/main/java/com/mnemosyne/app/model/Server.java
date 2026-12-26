@@ -3,9 +3,9 @@ package com.mnemosyne.app.model;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.mnemosyne.app.exception.TemplateException;
-import com.mnemosyne.app.exception.XmlParseException;
-import com.mnemosyne.app.utils.*;
+import com.mnemosyne.app.utils.Sha256Util;
 import com.mnemosyne.app.utils.TargetDev;
+import com.mnemosyne.app.utils.XmlUtil;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.io.File;
@@ -16,16 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
 import lombok.Getter;
 import lombok.Setter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-import org.xml.sax.SAXException;
 
 @Setter
 @Getter
@@ -215,10 +211,11 @@ public class Server {
 
   public String buildVolumeXml() {
     String tmpl = this.templates.getVolTmpl();
-    Document doc = loadXmlTemplate(tmpl);
-    setElementText(doc, tmpl, "name", getVolName());
-    setElementText(doc, tmpl, "capacity", String.valueOf(this.disk));
-    return documentToString(doc);
+    ServerXmlTemplate xml = new ServerXmlTemplate(this);
+    Document doc = ServerXmlTemplate.loadXmlTemplate(tmpl);
+    xml.setElementText(doc, tmpl, "name", getVolName());
+    xml.setElementText(doc, tmpl, "capacity", String.valueOf(this.disk));
+    return xml.documentToString(doc);
   }
 
   /**
@@ -230,10 +227,11 @@ public class Server {
    */
   public String buildExtraVolumeXml(ExtraDisk disk) {
     String tmpl = this.templates.getVolTmpl();
-    Document doc = loadXmlTemplate(tmpl);
-    setElementText(doc, tmpl, "name", disk.volName(getName()));
-    setElementText(doc, tmpl, "capacity", String.valueOf(disk.getSize()));
-    return documentToString(doc);
+    ServerXmlTemplate xml = new ServerXmlTemplate(this);
+    Document doc = ServerXmlTemplate.loadXmlTemplate(tmpl);
+    xml.setElementText(doc, tmpl, "name", disk.volName(getName()));
+    xml.setElementText(doc, tmpl, "capacity", String.valueOf(disk.getSize()));
+    return xml.documentToString(doc);
   }
 
   /**
@@ -242,24 +240,25 @@ public class Server {
    * the same element goes straight into the domain XML.
    */
   public String buildExtraDiskXml(ExtraDisk disk, String targetDev, String path) {
-    Document doc = loadXmlTemplate(this.templates.getServerTmpl());
+    Document doc = ServerXmlTemplate.loadXmlTemplate(this.templates.getServerTmpl());
     Element element = extraDiskElement(doc, rootDisk(doc), disk, targetDev, path);
     return XmlUtil.serializeFragment(element, getName());
   }
 
   public String buildServerXml() {
     String tmpl = this.templates.getServerTmpl();
-    Document doc = loadXmlTemplate(tmpl);
-    setElementText(doc, tmpl, "name", getName());
+    Document doc = ServerXmlTemplate.loadXmlTemplate(tmpl);
+    new ServerXmlTemplate(this).setElementText(doc, tmpl, "name", getName());
     XmlUtil.setMemory(doc, "memory", this.ram);
-    setElementText(doc, tmpl, "vcpu", String.valueOf(this.cpu));
-    setElementTextNS(doc, "https://mnemosyne.dev/schema/v1", "serverId", getId());
+    new ServerXmlTemplate(this).setElementText(doc, tmpl, "vcpu", String.valueOf(this.cpu));
+    new ServerXmlTemplate(this)
+        .setElementTextNS(doc, "https://mnemosyne.dev/schema/v1", "serverId", getId());
     appendMetadata(doc);
     setCloudInitSerial(doc);
     setDiskSource(doc);
     appendExtraDisks(doc);
     setInterfaceNetwork(doc);
-    return documentToString(doc);
+    return new ServerXmlTemplate(this).documentToString(doc);
   }
 
   /**
@@ -334,70 +333,6 @@ public class Server {
     return paths;
   }
 
-  private void setElementTextNS(Document doc, String namespaceUri, String localName, String value) {
-    NodeList nodes = doc.getElementsByTagNameNS(namespaceUri, localName);
-    if (nodes.getLength() == 0) {
-      throw new TemplateException(
-          missing(this.templates.getServerTmpl(), "<{" + namespaceUri + "}" + localName + ">"));
-    }
-    nodes.item(0).setTextContent(value);
-  }
-
-  /**
-   * A template that cannot be filled in is a configuration error. Reporting it by name beats
-   * failing later with an NPE, or defining a domain whose disk source was silently left empty.
-   */
-  private String missing(String tmpl, String what) {
-    return "Template '" + tmpl + "' has no " + what + " to fill in for server '" + getName() + "'";
-  }
-
-  // XML helpers
-
-  private Document loadXmlTemplate(String path) {
-    try {
-      DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-      factory.setNamespaceAware(true);
-      // The reference templates are heavily commented. Neither the comments nor the blank lines
-      // they sit in belong in the XML handed to libvirt, which discards them anyway but echoes
-      // the whole document in trace logs.
-      factory.setIgnoringComments(true);
-      DocumentBuilder builder = factory.newDocumentBuilder();
-      Document doc = builder.parse(new File(path));
-      stripBlankText(doc.getDocumentElement());
-      return doc;
-    } catch (ParserConfigurationException | SAXException | IOException e) {
-      throw new XmlParseException("Failed to load XML template: " + path, e);
-    }
-  }
-
-  /**
-   * Drops whitespace-only text nodes. Without this the serializer indents on top of the template's
-   * own formatting and the result grows a ragged left margin with every nesting level.
-   */
-  private static void stripBlankText(Node node) {
-    NodeList children = node.getChildNodes();
-    for (int i = children.getLength() - 1; i >= 0; i--) {
-      Node child = children.item(i);
-      if (child.getNodeType() == Node.TEXT_NODE && child.getTextContent().isBlank()) {
-        node.removeChild(child);
-      } else if (child.getNodeType() == Node.ELEMENT_NODE) {
-        stripBlankText(child);
-      }
-    }
-  }
-
-  private String documentToString(Document doc) {
-    return XmlUtil.serialize(doc, getName());
-  }
-
-  private void setElementText(Document doc, String tmpl, String tag, String value) {
-    Element element = (Element) doc.getElementsByTagName(tag).item(0);
-    if (element == null) {
-      throw new TemplateException(missing(tmpl, "<" + tag + ">"));
-    }
-    element.setTextContent(value);
-  }
-
   private void setCloudInitSerial(Document doc) {
     NodeList entries = doc.getElementsByTagName("entry");
     for (int i = 0; i < entries.getLength(); i++) {
@@ -408,7 +343,8 @@ public class Server {
       }
     }
     throw new TemplateException(
-        missing(this.templates.getServerTmpl(), "<sysinfo> <entry name='serial'>"));
+        new ServerXmlTemplate(this)
+            .missing(this.templates.getServerTmpl(), "<sysinfo> <entry name='serial'>"));
   }
 
   private void setDiskSource(Document doc) {
@@ -422,14 +358,17 @@ public class Server {
       Element disk = (Element) disks.item(i);
       if ("disk".equals(disk.getAttribute("device"))) return disk;
     }
-    throw new TemplateException(missing(this.templates.getServerTmpl(), "<disk device='disk'>"));
+    throw new TemplateException(
+        new ServerXmlTemplate(this)
+            .missing(this.templates.getServerTmpl(), "<disk device='disk'>"));
   }
 
   private void setSourceFile(Element disk, String path) {
     Element source = (Element) disk.getElementsByTagName("source").item(0);
     if (source == null) {
       throw new TemplateException(
-          missing(this.templates.getServerTmpl(), "<source> inside <disk device='disk'>"));
+          new ServerXmlTemplate(this)
+              .missing(this.templates.getServerTmpl(), "<source> inside <disk device='disk'>"));
     }
     source.setAttribute("file", path);
   }
@@ -511,7 +450,8 @@ public class Server {
     Element target = (Element) element.getElementsByTagName("target").item(0);
     if (target == null) {
       throw new TemplateException(
-          missing(this.templates.getServerTmpl(), "<target> inside <disk device='disk'>"));
+          new ServerXmlTemplate(this)
+              .missing(this.templates.getServerTmpl(), "<target> inside <disk device='disk'>"));
     }
     target.setAttribute("dev", targetDev);
 
@@ -532,12 +472,14 @@ public class Server {
   private void setInterfaceNetwork(Document doc) {
     Element iface = (Element) doc.getElementsByTagName("interface").item(0);
     if (iface == null) {
-      throw new TemplateException(missing(this.templates.getServerTmpl(), "<interface>"));
+      throw new TemplateException(
+          new ServerXmlTemplate(this).missing(this.templates.getServerTmpl(), "<interface>"));
     }
     Element source = (Element) iface.getElementsByTagName("source").item(0);
     if (source == null) {
       throw new TemplateException(
-          missing(this.templates.getServerTmpl(), "<source> inside <interface>"));
+          new ServerXmlTemplate(this)
+              .missing(this.templates.getServerTmpl(), "<source> inside <interface>"));
     }
     source.setAttribute("network", this.network);
   }
