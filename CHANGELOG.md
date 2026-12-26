@@ -16,6 +16,11 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   The label survives `reset`.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
 
+### Fixed
+
+- `sandbox restore` sets the guest clock from the runner before reporting readiness,
+  even without NTP. Keep the guest SSH pin and provide GNU `date` in the image.
+
 ## [0.5.0] - 2026-12-19
 
 ### Upgrading from 0.4.0

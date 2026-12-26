@@ -481,7 +481,7 @@ public final class SandboxCli {
 
   @Command(
       name = "restore",
-      description = "Revert a sandbox to a saved snapshot and wait for readiness.")
+      description = "Restore a snapshot, wait for readiness and set the guest clock.")
   int restore(
       @Parameters(index = "0", paramLabel = "ID") String id,
       @Parameters(index = "1", paramLabel = "NAME") String name)
@@ -490,8 +490,9 @@ public final class SandboxCli {
       return s.lock(
           () -> {
             var l = s.usable(id);
+            var probe = s.guest(l).restoreProbe();
             s.store.checked(l, d -> Snapshots.restore(d, l, name));
-            s.ready(l);
+            GuestProcess.RESTORE.waitForProbe(probe, s.remaining(l));
             return print(view(l, "ready"));
           });
     }

@@ -8,8 +8,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -57,7 +55,7 @@ public record Guest(
         timeout,
         file -> {
           var probe = ssh(file);
-          probe.add("cloud-init status --wait >/dev/null && " + identityCheck());
+          probe.add(readinessCheck());
           return probe;
         });
   }
@@ -69,12 +67,12 @@ public record Guest(
     checkState();
     if (Files.exists(pin(), LinkOption.NOFOLLOW_LINKS)) {
       requirePin();
-      waitForProbe(probe.apply(pin()), timeout);
+      GuestProcess.PROBE.waitForProbe(probe.apply(pin()), timeout);
       return;
     }
     Path provisional = Files.createTempFile(stateDir, id + "-", ".pending");
     try {
-      waitForProbe(probe.apply(provisional), timeout);
+      GuestProcess.PROBE.waitForProbe(probe.apply(provisional), timeout);
       if (Files.size(provisional) == 0)
         throw new IOException("SSH did not save the guest host key");
       // Publish only after the ID check. A concurrent probe must never replace a verified pin.
@@ -90,18 +88,15 @@ public record Guest(
     }
   }
 
-  static void waitForProbe(List<String> probe, Duration timeout) throws Exception {
-    long start = System.nanoTime();
-    long budget = timeout.toNanos();
-    while (true) {
-      long left = budget - (System.nanoTime() - start);
-      if (left <= 0) throw new TimeoutException("SSH not ready before deadline");
-      int status = run(probe, Duration.ofNanos(left), false);
-      if (status == 0) return;
-      if (status != 255)
-        throw new IOException("Guest cloud-init or sandbox ID check failed (exit " + status + ")");
-      TimeUnit.NANOSECONDS.sleep(Math.min(500_000_000L, budget - (System.nanoTime() - start)));
-    }
+  private String readinessCheck() {
+    return "cloud-init status --wait >/dev/null && " + identityCheck();
+  }
+
+  List<String> restoreProbe() throws IOException {
+    requirePin();
+    var probe = ssh(pin());
+    probe.add(readinessCheck() + " && " + GuestProcess.SET_CLOCK);
+    return probe;
   }
 
   /**
@@ -111,7 +106,7 @@ public record Guest(
     var command = ssh(pin());
     command.add(remoteCommand(argv));
     requirePin();
-    return run(command, timeout, true);
+    return GuestProcess.STREAM.run(command, timeout);
   }
 
   String remoteCommand(List<String> argv) {
@@ -133,7 +128,7 @@ public record Guest(
     var command = upload(source, destination);
     requirePin();
     verifyUpload(Path.of(source));
-    return run(command, timeout, true);
+    return GuestProcess.STREAM.run(command, timeout);
   }
 
   static void verifyUpload(Path source) throws IOException {
@@ -207,29 +202,5 @@ public record Guest(
         "-oHostKeyAlias=" + id,
         "-oStrictHostKeyChecking=" + (file.equals(pin()) ? "yes" : "accept-new"),
         "-oProxyCommand=" + proxy);
-  }
-
-  static int run(List<String> command, Duration timeout, boolean stream) throws Exception {
-    long nanos = timeout.toNanos();
-    if (nanos <= 0) throw new TimeoutException("Guest command deadline expired");
-    var builder = new ProcessBuilder(command);
-    if (stream) builder.inheritIO();
-    else
-      builder
-          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-          .redirectError(ProcessBuilder.Redirect.DISCARD);
-    Process process = builder.start();
-    try {
-      if (!stream) process.getOutputStream().close();
-      if (!process.waitFor(nanos, TimeUnit.NANOSECONDS))
-        throw new TimeoutException("Guest command timed out");
-      return process.exitValue();
-    } finally {
-      if (process.isAlive()) {
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
-        process.destroyForcibly();
-        process.waitFor(1, TimeUnit.SECONDS);
-      }
-    }
   }
 }
