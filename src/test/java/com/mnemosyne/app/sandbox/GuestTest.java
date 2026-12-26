@@ -97,7 +97,9 @@ class GuestTest {
   @Test
   void staleIdentityNeverExecutesThePayload() throws Exception {
     String command = guest().remoteCommand(List.of("true"));
-    assertThat(Guest.run(List.of("sh", "-c", "cat() { echo wrong; }; " + command), TIMEOUT, false))
+    assertThat(
+            GuestProcess.PROBE.run(
+                List.of("sh", "-c", "cat() { echo wrong; }; " + command), TIMEOUT))
         .isEqualTo(125);
   }
 
@@ -167,7 +169,7 @@ class GuestTest {
   @Test
   void retriesTransportButFailsImmediatelyOnGuestError() throws Exception {
     var marker = state.resolve("retry");
-    Guest.waitForProbe(
+    GuestProcess.PROBE.waitForProbe(
         List.of(
             "sh",
             "-c",
@@ -176,19 +178,22 @@ class GuestTest {
             marker.toString()),
         TIMEOUT);
     assertThat(marker).exists();
-    assertThatThrownBy(() -> Guest.waitForProbe(List.of("sh", "-c", "exit 2"), TIMEOUT))
+    assertThatThrownBy(
+            () -> GuestProcess.PROBE.waitForProbe(List.of("sh", "-c", "exit 2"), TIMEOUT))
         .isInstanceOf(IOException.class)
         .hasMessageContaining("exit 2");
     assertThatThrownBy(
-            () -> Guest.waitForProbe(List.of("sh", "-c", "exit 255"), Duration.ofMillis(100)))
+            () ->
+                GuestProcess.PROBE.waitForProbe(
+                    List.of("sh", "-c", "exit 255"), Duration.ofMillis(100)))
         .isInstanceOf(TimeoutException.class);
   }
 
   @Test
   void returnsExitStatusAndNeverConsumesStdinForReadiness() throws Exception {
-    assertThat(Guest.run(List.of("sh", "-c", "exit 42"), TIMEOUT, true)).isEqualTo(42);
-    assertThat(Guest.run(List.of("cat"), TIMEOUT, false)).isZero();
-    assertThatThrownBy(() -> Guest.run(List.of("does-not-exist"), Duration.ZERO, false))
+    assertThat(GuestProcess.STREAM.run(List.of("sh", "-c", "exit 42"), TIMEOUT)).isEqualTo(42);
+    assertThat(GuestProcess.PROBE.run(List.of("cat"), TIMEOUT)).isZero();
+    assertThatThrownBy(() -> GuestProcess.PROBE.run(List.of("does-not-exist"), Duration.ZERO))
         .isInstanceOf(TimeoutException.class);
   }
 
@@ -196,7 +201,7 @@ class GuestTest {
   void terminatesTheProxyChildAtTimeout() throws Exception {
     Path leaked = state.resolve("leaked");
     var script = List.of("sh", "-c", "(sleep 1; touch \"$1\") & wait", "probe", leaked.toString());
-    assertThatThrownBy(() -> Guest.run(script, Duration.ofMillis(250), false))
+    assertThatThrownBy(() -> GuestProcess.PROBE.run(script, Duration.ofMillis(250)))
         .isInstanceOf(TimeoutException.class);
     Thread.sleep(1100);
     assertThat(leaked).doesNotExist();
