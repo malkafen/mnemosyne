@@ -8,6 +8,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
+  The label survives `reset`.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
 
 ## [0.5.0] - 2026-12-19

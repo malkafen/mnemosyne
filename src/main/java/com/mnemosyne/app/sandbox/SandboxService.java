@@ -97,9 +97,17 @@ final class SandboxService implements AutoCloseable {
     return free;
   }
 
-  List<Lease> provision(String os, SandboxProfile.Specs specs, int count, boolean dryRun)
-      throws Exception {
-    return provision(os, specs, count, dryRun, null);
+  record Request(String os, SandboxProfile.Specs specs, int count, String name) {
+    Request {
+      if (name != null) {
+        if (count != 1) throw new IllegalArgumentException("--name requires --count 1");
+        SandboxProfile.checkName("--name", name);
+      }
+    }
+  }
+
+  List<Lease> provision(Request request, boolean dryRun) throws Exception {
+    return provision(request, dryRun, null);
   }
 
   Lease reset(String id) throws Exception {
@@ -108,12 +116,14 @@ final class SandboxService implements AutoCloseable {
     var spec =
         profile.resolve(
             old.os(), old.cpu(), old.ram(), old.disk(), (old.expires() - old.created()) + "s");
-    return provision(old.os(), spec, 1, false, old).get(0);
+    return provision(new Request(old.os(), spec, 1, old.name()), false, old).get(0);
   }
 
-  private List<Lease> provision(
-      String os, SandboxProfile.Specs specs, int count, boolean dryRun, Lease replacement)
+  private List<Lease> provision(Request request, boolean dryRun, Lease replacement)
       throws Exception {
+    var specs = request.specs();
+    int count = request.count();
+    String os = request.os();
     var entries = store.all().stream().filter(e -> !e.lease().equals(replacement)).toList();
     var addresses = allocate(profile, entries, count);
     var pool = connection.storagePoolLookupByName(profile.pool());
@@ -148,7 +158,8 @@ final class SandboxService implements AutoCloseable {
                 now.getEpochSecond(),
                 replacement == null
                     ? now.plus(specs.ttl()).getEpochSecond()
-                    : replacement.expires());
+                    : replacement.expires(),
+                request.name());
         var seed = new Seed(l.id(), l.cidr(), profile.gateway(), profile.dns(), publicKey);
         var provisioner = new Provisioner(connection, l.pool(), l.network());
         if (dryRun || replacement != null) {

@@ -120,11 +120,17 @@ export MNEM_SANDBOX_FILE=/etc/mnemosyne/sandbox.yml
 sandbox() { java -jar /opt/mnemosyne/mnemosyne.jar sandbox "$@"; }
 sandbox capabilities
 sandbox create --os debian-13 --ttl 30m --dry-run
-vm=$(sandbox create --os debian-13 --ttl 30m) || exit 1
+vm=$(sandbox create --os debian-13 --ttl 30m --name client) || exit 1
 id=$(printf '%s' "$vm" | jq -er .id) || exit 1
 sandbox inspect "$id"
-sandbox list
+sandbox list | jq -r '.[] | select(.name == "client") | .ip'
 ```
+
+Use `--name LABEL` to record a role when creating a single guest (`--count 1`).
+Choose 1-127 ASCII letters, digits, dots, underscores or hyphens, starting with a
+letter or digit. Labels can repeat. They leave the hostname unchanged, and commands
+still take the guest ID. The `name` field appears in `create`, `list` and `inspect`
+only for labelled guests.
 
 Use `-f FILE` or `--profile FILE` to override the profile location. The default is
 `/etc/mnemosyne/sandbox.yml`. The CLI never asks for confirmation. Management commands
@@ -181,8 +187,8 @@ With `--keep-on-failure`, an unsuccessful guest remains until explicitly destroy
 or collected. A killed runner cannot guarantee cleanup. Schedule the collector.
 
 `reset` is destructive. It checks the replacement prerequisites, deletes the old VM
-and boots a clean guest with a new ID and the original expiration time. The IP may
-change. Provisioning can fail after deletion. Save any required artifacts first.
+and boots a clean guest with a new ID. It keeps the label and expiration time.
+The IP may change. Provisioning can fail after deletion. Save any required artifacts first.
 
 ## Checkpoints
 

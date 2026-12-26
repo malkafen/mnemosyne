@@ -122,6 +122,7 @@ public final class SandboxCli {
   static Map<String, Object> view(Lease l, String status) {
     var info = new LinkedHashMap<String, Object>();
     info.put("id", l.id());
+    if (l.name() != null) info.put("name", l.name());
     info.put("status", status);
     info.put("session", l.session());
     info.put("owner", l.owner());
@@ -296,12 +297,17 @@ public final class SandboxCli {
               paramLabel = "N",
               defaultValue = "1")
           int count,
+      @Option(
+              names = "--name",
+              paramLabel = "LABEL",
+              description = "Optional non-unique label for one guest (--count 1).")
+          String name,
       @Option(names = "--dry-run", description = "Preview only.") boolean dry)
       throws Exception {
     var p = SandboxProfile.load(file);
-    var spec = shape.resolve(p);
+    var request = new SandboxService.Request(shape.os, shape.resolve(p), count, name);
     try (var s = service(p)) {
-      var leases = s.lock(() -> s.provision(shape.os, spec, count, dry));
+      var leases = s.lock(() -> s.provision(request, dry));
       if (!dry)
         for (var l : leases) {
           try {
@@ -417,9 +423,9 @@ public final class SandboxCli {
       throws Exception {
     requireCommand();
     var p = SandboxProfile.load(file);
-    var spec = shape.resolve(p);
+    var request = new SandboxService.Request(shape.os, shape.resolve(p), 1, null);
     try (var s = service(p)) {
-      var l = s.lock(() -> s.provision(shape.os, spec, 1, false).get(0));
+      var l = s.lock(() -> s.provision(request, false).get(0));
       boolean success = false;
       try {
         s.ready(l);

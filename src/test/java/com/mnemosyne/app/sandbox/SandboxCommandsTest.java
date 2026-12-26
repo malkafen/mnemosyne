@@ -29,7 +29,10 @@ class SandboxCommandsTest {
             (s, c) -> {
               when(s.lock(any()))
                   .thenAnswer(i -> ((SandboxService.Work<?>) i.getArgument(0)).perform());
-              when(s.provision(eq(l.os()), any(), eq(1), eq(false))).thenReturn(List.of(l));
+              when(s.provision(
+                      argThat(r -> l.os().equals(r.os()) && r.count() == 1 && r.name() == null),
+                      eq(false)))
+                  .thenReturn(List.of(l));
               when(s.guest(l)).thenReturn(guest);
               when(s.remaining(l)).thenReturn(limit);
             })) {

@@ -27,7 +27,8 @@ class SnapshotsTest {
           1024,
           10,
           100,
-          200);
+          200,
+          "client");
   private final Domain domain = mock(Domain.class);
   private final DomainSnapshot snap = mock(DomainSnapshot.class);
   private final String vm =
@@ -127,6 +128,7 @@ class SnapshotsTest {
     <readonly/> | <writable/>
     owner="lab" | owner="other"
     session="build" | session="other"
+    name="client" | name="server"
     expires="200" | expires="500"
     lab-net | other-net
     """)

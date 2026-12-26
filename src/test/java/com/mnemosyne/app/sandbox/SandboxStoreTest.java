@@ -24,7 +24,8 @@ class SandboxStoreTest {
           1024,
           10,
           10,
-          100);
+          100,
+          null);
   final Connect connection = mock(Connect.class);
   final SandboxStore store = new SandboxStore(connection, "ci", "lab", "lab-net");
   final Domain d = mock(Domain.class);
@@ -66,7 +67,10 @@ class SandboxStoreTest {
     assertEquals(lease, Lease.parse(XmlUtil.parse(xml).getDocumentElement()).orElseThrow());
     assertFalse(lease.expired(Instant.ofEpochSecond(99)));
     assertTrue(lease.expired(Instant.ofEpochSecond(100)));
-    assertEquals(1, store.all().size());
+    assertFalse(lease.metadata().contains("name="));
+    var entries = store.all();
+    assertEquals(1, entries.size());
+    assertFalse(SandboxCli.view(entries.get(0)).containsKey("name"));
     assertThrows(IllegalArgumentException.class, () -> Lease.uuid("production"));
   }
 

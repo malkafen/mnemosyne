@@ -3,6 +3,7 @@
 A sandbox has a random UUID, the corresponding `sb-` name with 32 lowercase hex digits,
 and a versioned lease in libvirt metadata. The lease records owner, session, pool, network,
 OS alias, assigned CIDR, resources, creation time and expiration time in UTC epoch seconds.
+The optional `name` attribute stores a display label separately from the domain name.
 The owner identifies a trusted profile. It is a selector, not access control. Give runners
 access only to a dedicated lab hypervisor and a reserved address range.
 
