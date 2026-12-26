@@ -6,6 +6,7 @@ pool: lab-images
 network: lab-net
 ipRange: 192.0.2.10-192.0.2.19/24
 gateway: 192.0.2.1
+dns: [192.0.2.1]
 guestKey: /keys/guest
 owner: ci-lab
 images:

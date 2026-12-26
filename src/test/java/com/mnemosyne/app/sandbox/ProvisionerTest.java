@@ -10,6 +10,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import javax.xml.xpath.XPathFactory;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -38,17 +41,12 @@ class ProvisionerTest {
   private final Stream stream = mock(Stream.class);
 
   private void create() throws Exception {
-    try (var ignored =
-        mockConstruction(
-            Seed.class,
-            (seed, ctx) -> {
-              when(seed.id()).thenReturn(ID);
-              when(seed.iso()).thenReturn(new byte[] {1, 2, 3});
-              when(seed.mac()).thenReturn("02:01:23:45:67:89");
-            })) {
-      new Provisioner(conn, "pool", "lab")
-          .create(ID, META, "base.qcow2", 1, 768, 10, CIDR, null, KEY);
-    }
+    Seed seed = mock(Seed.class);
+    when(seed.id()).thenReturn(ID);
+    when(seed.iso()).thenReturn(new byte[] {1, 2, 3});
+    when(seed.mac()).thenReturn("02:01:23:45:67:89");
+    var specs = new SandboxProfile.Specs(1, 768, 10, Duration.ofMinutes(30));
+    new Provisioner(conn, "pool", "lab").create(seed, META, "base.qcow2", specs);
   }
 
   private void prepare() throws Exception {
@@ -86,24 +84,43 @@ class ProvisionerTest {
 
   @Test
   void seedUsesOnlyThePublicKeyAndAnExplicitNetworkIdentity() {
-    Seed seed = new Seed(ID, CIDR, "192.0.2.1", KEY);
+    Seed seed = new Seed(ID, CIDR, "192.0.2.1", List.of(), KEY);
     assertThat(seed.userData())
         .contains("ssh-ed25519 AQID", ID, "/etc/mnemosyne-id", "NOPASSWD")
         .doesNotContain("example", "package_upgrade", "reboot", "phone_home");
     assertThat(seed.networkConfig()).contains("02:01:23:45:67:89", CIDR, "gateway4: 192.0.2.1");
-    assertThat(new Seed(ID, CIDR, null, KEY).networkConfig()).doesNotContain("gateway4");
+    assertThat(seed.networkConfig()).doesNotContain("nameservers");
+    assertThat(new Seed(ID, CIDR, null, List.of(), KEY).networkConfig())
+        .doesNotContain("gateway4", "nameservers");
     new Yaml().load(seed.userData());
     new Yaml().load(seed.networkConfig());
-    assertThatIllegalArgumentException().isThrownBy(() -> new Seed(ID, CIDR, null, "private data"));
-    assertThatIllegalArgumentException().isThrownBy(() -> new Seed("../x", CIDR, null, KEY));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new Seed(ID, CIDR, null, List.of("192.0.2.2\n"), KEY));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new Seed(ID, CIDR, null, List.of(), "private data"));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new Seed("../x", CIDR, null, List.of(), KEY));
+  }
+
+  @Test
+  void seedConfiguresResolversOnTheStaticGuestInterface() {
+    var dns = List.of("192.0.2.3", "192.0.2.2");
+    Seed seed = new Seed(ID, CIDR, "192.0.2.1", dns, KEY);
+    Map<String, Object> config = new Yaml().load(seed.networkConfig());
+    var ethernet = (Map<?, ?>) config.get("ethernets");
+    var vif = (Map<?, ?>) ethernet.get("vif0");
+    assertThat(vif.get("nameservers")).isEqualTo(Map.of("addresses", dns));
+    assertThat(vif.get("gateway4")).isEqualTo("192.0.2.1");
+    assertThat(vif.get("addresses")).isEqualTo(List.of(CIDR));
   }
 
   @Test
   void producesALabelledNoCloudImageWhenGenisoimageIsInstalled() throws Exception {
     Assumptions.assumeTrue(Files.isExecutable(Path.of("/usr/bin/genisoimage")));
-    byte[] iso = new Seed(ID, CIDR, null, KEY).iso();
+    byte[] iso = new Seed(ID, CIDR, null, List.of("192.0.2.53"), KEY).iso();
     assertThat(new String(iso, StandardCharsets.ISO_8859_1))
-        .contains("CD001", "cidata", "meta-data", "network-config", "user-data", ID, CIDR);
+        .contains("CD001", "cidata", "meta-data", "network-config", "user-data", ID, CIDR)
+        .contains("nameservers", "192.0.2.53");
   }
 
   @Test

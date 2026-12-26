@@ -31,7 +31,13 @@ settings.
 | `pool`, `network` | Existing libvirt storage pool and network names. |
 | `ipRange` | Inclusive IPv4 range such as `192.0.2.10-192.0.2.19/24`. Both endpoints must be usable addresses in the same subnet. The pool can hold 1 to 4096 addresses. |
 | `gateway` | Optional IPv4 router in that subnet and outside the allocation range. Omit it for a network without a default route. |
+| `dns` | Optional list of unicast IPv4 resolvers, in order. Omit it or use `[]` to leave DNS unconfigured by Mnemosyne. |
 | `images` | At least one OS alias mapped to a base `.qcow2` filename in the pool. Sandbox disk names are reserved. |
+
+`create`, `run` and `reset` write the resolvers to the guest's cloud-init network configuration.
+The example uses `dns: [192.0.2.1]` and assumes that the libvirt gateway provides DNS.
+Choose resolvers reachable from the guest. Setting `gateway` alone does not configure DNS,
+and the static interface does not request resolvers over DHCP.
 
 Names for the owner, pool, network and OS aliases start with an ASCII letter or digit and may
 also contain dots, underscores and hyphens. They can be up to 127 characters long.
