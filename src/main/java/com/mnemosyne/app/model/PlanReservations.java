@@ -1,7 +1,14 @@
 package com.mnemosyne.app.model;
 
+import com.mnemosyne.app.model.Plan.DiskGrow;
 import com.mnemosyne.app.model.Plan.Reservation;
+import com.mnemosyne.app.model.Plan.Update;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Checks domain names and volumes reserved for sandbox VMs. */
@@ -11,6 +18,41 @@ final class PlanReservations {
       "is reserved for sandbox VMs (sb-<32 hex>) - choose another name";
 
   private PlanReservations() {}
+
+  static void reserveNamesAndVolumes(
+      Map<String, Server> servers,
+      Map<String, DomainState> managedById,
+      Map<String, DomainState> unmanagedByName,
+      Map<String, Reservation> reserved) {
+    servers.forEach(
+        (id, s) ->
+            reservation(s, managedById.get(id), unmanagedByName.get(s.getName()))
+                .ifPresent(r -> reserved.put(id, r)));
+  }
+
+  static void reserveSandboxGrowth(
+      List<DomainState> actual, List<Update> matched, Map<String, Reservation> reserved) {
+    Set<String> sandboxPaths =
+        actual.stream()
+            .filter(DomainState::sandbox)
+            .flatMap(d -> d.diskPaths().stream())
+            .collect(Collectors.toSet());
+    for (Update u : matched) {
+      for (DiskGrow disk : u.toGrow()) {
+        if (sandboxPaths.contains(disk.path())
+            || u.actual().disks().stream()
+                .anyMatch(d -> sandboxVolume(d) && Objects.equals(d.path(), disk.path()))) {
+          reserved.putIfAbsent(
+              u.server().getId(),
+              new Reservation(
+                  u.server().getName(),
+                  new Preflight.Problem(
+                      "volume '" + disk.path() + "'",
+                      "cannot grow a sandbox disk - check the attachment")));
+        }
+      }
+    }
+  }
 
   /**
    * Why a server must not go ahead because it would claim a sandbox VM's name or volume, or empty.

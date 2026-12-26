@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -223,12 +222,57 @@ public final class Plan {
       boolean deleteDisable,
       boolean purgeDisks) {
 
-    HashMap<String, DomainState> managedD = new HashMap<>();
-    HashMap<String, DomainState> unmanagedD = new HashMap<>();
+    HashMap<String, DomainState> managedById = new HashMap<>();
+    HashMap<String, DomainState> unmanagedByName = new HashMap<>();
+    indexDomains(actual, managedById, unmanagedByName);
+    checkUniqueServerNames(servers);
 
+    this.reserved = new TreeMap<>();
+    PlanReservations.reserveNamesAndVolumes(servers, managedById, unmanagedByName, reserved);
+    this.toCreate = toCreate(servers, managedById, unmanagedByName, reserved);
+
+    List<DomainState> inInventory =
+        managedById.values().stream().filter(d -> servers.containsKey(d.serverId())).toList();
+    this.pendingInit = pendingInit(inInventory);
+    this.unknownInit = unknownInit(inInventory);
+
+    // Every managed domain the inventory knows, diffed once. The maps below are derived from this
+    // list rather than filled in as it is built: update() stays a pure function, so nothing here
+    // depends on the pipeline running sequentially, in order, or exactly once per element.
+    // A pending VM is not diffed at all: nothing on it is updated, so there is nothing to show.
+    List<Update> matched =
+        inInventory.stream()
+            .filter(d -> !pendingInit.containsKey(d.serverId()))
+            .map(d -> PlanDiskChanges.update(servers.get(d.serverId()), d))
+            .toList();
+    PlanReservations.reserveSandboxGrowth(actual, matched, reserved);
+
+    // Notes are kept for every matched domain, including the ones with no work to do, which is
+    // why they are collected before `actionable` filters anything out.
+    this.notes = notes(matched);
+    this.shrinks = shrinks(matched);
+    this.toUpdate = toUpdate(matched, reserved);
+
+    List<DomainState> gone =
+        deleteDisable
+            ? List.of()
+            : managedById.values().stream()
+                .filter(d -> !servers.containsKey(d.serverId()))
+                .toList();
+    this.toDelete = PlanDeletion.toDelete(gone, actual, purgeDisks);
+    this.kept = PlanDeletion.kept(gone, actual, purgeDisks);
+
+    this.toAdopt = toAdopt(servers, managedById, unmanagedByName, reserved);
+    this.unmanaged = unmanagedByName.values().stream().map(d -> d.name()).sorted().toList();
+  }
+
+  private static void indexDomains(
+      List<DomainState> actual,
+      Map<String, DomainState> managedById,
+      Map<String, DomainState> unmanagedByName) {
     for (DomainState d : actual) {
       if (d.managed()) {
-        DomainState previous = managedD.putIfAbsent(d.serverId(), d);
+        DomainState previous = managedById.putIfAbsent(d.serverId(), d);
         if (previous != null)
           throw new IllegalArgumentException(
               "Duplicate serverId '"
@@ -238,124 +282,83 @@ public final class Plan {
                   + "' and '"
                   + d.name()
                   + "' - resolve the conflicting metadata");
-      } else unmanagedD.put(d.name(), d);
+      } else unmanagedByName.put(d.name(), d);
     }
+  }
 
+  private static void checkUniqueServerNames(Map<String, Server> servers) {
     Set<String> requestedNames = new LinkedHashSet<>();
     for (Server server : servers.values()) {
       if (!requestedNames.add(server.getName()))
         throw new IllegalArgumentException(
             "Duplicate server name '" + server.getName() + "' - choose a unique name");
     }
+  }
 
-    this.reserved = new TreeMap<>();
-    servers.forEach(
-        (id, s) ->
-            PlanReservations.reservation(s, managedD.get(id), unmanagedD.get(s.getName()))
-                .ifPresent(r -> reserved.put(id, r)));
+  private static Map<String, Server> toCreate(
+      Map<String, Server> servers,
+      Map<String, DomainState> managedById,
+      Map<String, DomainState> unmanagedByName,
+      Map<String, Reservation> reserved) {
+    return servers.entrySet().stream()
+        .filter(e -> !reserved.containsKey(e.getKey()))
+        .filter(e -> !managedById.containsKey(e.getKey()))
+        .filter(e -> !unmanagedByName.containsKey(e.getValue().getName()))
+        .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue(), (a, b) -> a, TreeMap::new));
+  }
 
-    this.toCreate =
-        servers.entrySet().stream()
-            .filter(e -> !reserved.containsKey(e.getKey()))
-            .filter(e -> !managedD.containsKey(e.getKey()))
-            .filter(e -> !unmanagedD.containsKey(e.getValue().getName()))
-            .collect(
-                Collectors.toMap(e -> e.getKey(), e -> e.getValue(), (a, b) -> a, TreeMap::new));
+  private static Map<String, DomainState> pendingInit(List<DomainState> inInventory) {
+    return inInventory.stream()
+        .filter(d -> d.init() != null && d.init().isPending())
+        .collect(Collectors.toMap(DomainState::serverId, d -> d, (a, b) -> a, TreeMap::new));
+  }
 
-    // Every managed domain the inventory knows, diffed once. Both maps below are derived from
-    // this list rather than filled in as it is built: update() stays a pure function, so nothing
-    // here depends on the pipeline running sequentially, in order, or exactly once per element.
-    List<DomainState> inInventory =
-        managedD.values().stream().filter(d -> servers.containsKey(d.serverId())).toList();
-
-    this.pendingInit =
-        inInventory.stream()
-            .filter(d -> d.init() != null && d.init().isPending())
-            .collect(Collectors.toMap(DomainState::serverId, d -> d, (a, b) -> a, TreeMap::new));
-
-    this.unknownInit =
-        inInventory.stream()
-            .filter(d -> d.init() == null || !d.init().isKnown())
-            .collect(
-                Collectors.toMap(
-                    DomainState::serverId, Plan::unknownInitReason, (a, b) -> a, TreeMap::new));
-
-    // A pending VM is not diffed at all: nothing on it is updated, so there is nothing to show.
-    List<Update> matched =
-        inInventory.stream()
-            .filter(d -> !pendingInit.containsKey(d.serverId()))
-            .map(d -> PlanDiskChanges.update(servers.get(d.serverId()), d))
-            .toList();
-
-    Set<String> sandboxPaths =
-        actual.stream()
-            .filter(DomainState::sandbox)
-            .flatMap(d -> d.diskPaths().stream())
-            .collect(Collectors.toSet());
-    for (Update u : matched) {
-      for (DiskGrow disk : u.toGrow()) {
-        if (sandboxPaths.contains(disk.path())
-            || u.actual().disks().stream()
-                .anyMatch(
-                    d ->
-                        PlanReservations.sandboxVolume(d)
-                            && Objects.equals(d.path(), disk.path()))) {
-          reserved.putIfAbsent(
-              u.server().getId(),
-              new Reservation(
-                  u.server().getName(),
-                  new Preflight.Problem(
-                      "volume '" + disk.path() + "'",
-                      "cannot grow a sandbox disk - check the attachment")));
-        }
-      }
-    }
-
-    // Notes are kept for every matched domain, including the ones with no work to do, which is
-    // why they are collected before `actionable` filters anything out.
-    this.notes =
-        matched.stream()
-            .filter(u -> !u.notes().isEmpty())
-            .collect(
-                Collectors.toMap(
-                    u -> u.server().getId(), Update::notes, (a, b) -> a, TreeMap::new));
-
-    this.shrinks =
-        matched.stream()
-            .filter(u -> !u.shrinks().isEmpty())
-            .collect(
-                Collectors.toMap(
-                    u -> u.server().getId(), Update::shrinks, (a, b) -> a, TreeMap::new));
-
-    this.toUpdate =
-        matched.stream()
-            .filter(u -> !reserved.containsKey(u.server().getId()))
-            .filter(Update::actionable)
-            .collect(
-                Collectors.toMap(u -> u.actual().serverId(), u -> u, (a, b) -> a, TreeMap::new));
-
-    List<DomainState> gone =
-        deleteDisable
-            ? List.of()
-            : managedD.values().stream().filter(d -> !servers.containsKey(d.serverId())).toList();
-    this.toDelete = PlanDeletion.toDelete(gone, actual, purgeDisks);
-    this.kept = PlanDeletion.kept(gone, actual, purgeDisks);
-
-    this.toAdopt =
-        servers.entrySet().stream()
-            .filter(e -> !reserved.containsKey(e.getKey()))
-            .filter(e -> !managedD.containsKey(e.getKey()))
-            .filter(e -> unmanagedD.containsKey(e.getValue().getName()))
-            .collect(
-                Collectors.toMap(e -> e.getKey(), e -> e.getValue(), (a, b) -> a, TreeMap::new));
-
-    this.unmanaged = unmanagedD.values().stream().map(d -> d.name()).sorted().toList();
+  private static Map<String, String> unknownInit(List<DomainState> inInventory) {
+    return inInventory.stream()
+        .filter(d -> d.init() == null || !d.init().isKnown())
+        .collect(
+            Collectors.toMap(
+                DomainState::serverId, Plan::unknownInitReason, (a, b) -> a, TreeMap::new));
   }
 
   private static String unknownInitReason(DomainState d) {
     if (d.init() == null)
       return "has no <mnem:init>, so whether it was ever initialized cannot be told";
     return "has an unknown init state '" + d.init().state() + "' in <mnem:init>";
+  }
+
+  private static Map<String, List<String>> notes(List<Update> matched) {
+    return matched.stream()
+        .filter(u -> !u.notes().isEmpty())
+        .collect(
+            Collectors.toMap(u -> u.server().getId(), Update::notes, (a, b) -> a, TreeMap::new));
+  }
+
+  private static Map<String, List<DiskShrink>> shrinks(List<Update> matched) {
+    return matched.stream()
+        .filter(u -> !u.shrinks().isEmpty())
+        .collect(
+            Collectors.toMap(u -> u.server().getId(), Update::shrinks, (a, b) -> a, TreeMap::new));
+  }
+
+  private static Map<String, Update> toUpdate(
+      List<Update> matched, Map<String, Reservation> reserved) {
+    return matched.stream()
+        .filter(u -> !reserved.containsKey(u.server().getId()))
+        .filter(Update::actionable)
+        .collect(Collectors.toMap(u -> u.actual().serverId(), u -> u, (a, b) -> a, TreeMap::new));
+  }
+
+  private static Map<String, Server> toAdopt(
+      Map<String, Server> servers,
+      Map<String, DomainState> managedById,
+      Map<String, DomainState> unmanagedByName,
+      Map<String, Reservation> reserved) {
+    return servers.entrySet().stream()
+        .filter(e -> !reserved.containsKey(e.getKey()))
+        .filter(e -> !managedById.containsKey(e.getKey()))
+        .filter(e -> unmanagedByName.containsKey(e.getValue().getName()))
+        .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue(), (a, b) -> a, TreeMap::new));
   }
 
   /**
