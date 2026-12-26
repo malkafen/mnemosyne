@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.mnemosyne.app.exception.TemplateException;
 import com.mnemosyne.app.utils.Sha256Util;
-import com.mnemosyne.app.utils.XmlUtil;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.io.File;
@@ -18,8 +17,6 @@ import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
 @Setter
 @Getter
@@ -173,7 +170,7 @@ public class Server {
    * the domain was built for: the SMBIOS serial that carries this URL is readable by root inside
    * the guest and by whoever can already manage the domain on the host, and by nobody else.
    */
-  private String seedUrl() {
+  String seedUrl() {
     String base = metaUrl.endsWith("/") ? metaUrl : metaUrl + "/";
     return base + getName() + "/" + requireInit().token() + "/";
   }
@@ -242,19 +239,7 @@ public class Server {
   }
 
   public String buildServerXml() {
-    String tmpl = this.templates.getServerTmpl();
-    Document doc = ServerXmlTemplate.loadXmlTemplate(tmpl);
-    new ServerXmlTemplate(this).setElementText(doc, tmpl, "name", getName());
-    XmlUtil.setMemory(doc, "memory", this.ram);
-    new ServerXmlTemplate(this).setElementText(doc, tmpl, "vcpu", String.valueOf(this.cpu));
-    new ServerXmlTemplate(this)
-        .setElementTextNS(doc, "https://mnemosyne.dev/schema/v1", "serverId", getId());
-    new ServerMetadataXml(this).appendMetadata(doc);
-    setCloudInitSerial(doc);
-    setDiskSource(doc);
-    new ServerDiskXml(this).appendExtraDisks(doc);
-    setInterfaceNetwork(doc);
-    return new ServerXmlTemplate(this).documentToString(doc);
+    return new ServerDomainXml(this).buildServerXml();
   }
 
   /**
@@ -274,35 +259,6 @@ public class Server {
     paths.addAll(this.extraVolPaths.values());
     paths.removeAll(this.reusedVolPaths);
     return paths;
-  }
-
-  private void setCloudInitSerial(Document doc) {
-    NodeList entries = doc.getElementsByTagName("entry");
-    for (int i = 0; i < entries.getLength(); i++) {
-      Element entry = (Element) entries.item(i);
-      if ("serial".equals(entry.getAttribute("name"))) {
-        entry.setTextContent("ds=nocloud;s=" + seedUrl());
-        return;
-      }
-    }
-    throw new TemplateException(
-        new ServerXmlTemplate(this)
-            .missing(this.templates.getServerTmpl(), "<sysinfo> <entry name='serial'>"));
-  }
-
-  private void setInterfaceNetwork(Document doc) {
-    Element iface = (Element) doc.getElementsByTagName("interface").item(0);
-    if (iface == null) {
-      throw new TemplateException(
-          new ServerXmlTemplate(this).missing(this.templates.getServerTmpl(), "<interface>"));
-    }
-    Element source = (Element) iface.getElementsByTagName("source").item(0);
-    if (source == null) {
-      throw new TemplateException(
-          new ServerXmlTemplate(this)
-              .missing(this.templates.getServerTmpl(), "<source> inside <interface>"));
-    }
-    source.setAttribute("network", this.network);
   }
 
   // YAML builders
@@ -393,7 +349,18 @@ public class Server {
     return yamlMapper().readValue(new File(path), Map.class);
   }
 
+  // Jackson binds setters of any visibility, so these three count as inventory properties: without
+  // them the known properties listed in its unknown-field error change.
+
+  private void setCloudInitSerial(Document doc) {
+    new ServerDomainXml(this).setCloudInitSerial(doc);
+  }
+
   private void setDiskSource(Document doc) {
     new ServerDiskXml(this).setDiskSource(doc);
+  }
+
+  private void setInterfaceNetwork(Document doc) {
+    new ServerDomainXml(this).setInterfaceNetwork(doc);
   }
 }
