@@ -6,6 +6,10 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ## [Unreleased]
 
+### Added
+
+- Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
+
 ## [0.5.0] - 2026-12-19
 
 ### Upgrading from 0.4.0

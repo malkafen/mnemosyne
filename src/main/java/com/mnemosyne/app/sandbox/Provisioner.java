@@ -20,20 +20,12 @@ import org.w3c.dom.Element;
 record Provisioner(Connect connection, String pool, String network) {
 
   /** Boots a fresh guest using an immutable qcow2 base. The caller handles SSH readiness. */
-  public void create(
-      String id,
-      String metadataXml,
-      String baseImage,
-      int cpu,
-      int ram,
-      int disk,
-      String cidr,
-      String gateway,
-      String publicKey)
+  public void create(Seed seed, String metadataXml, String baseImage, SandboxProfile.Specs specs)
       throws Exception {
+    String id = seed.id();
+    int cpu = specs.cpu(), ram = specs.ram(), disk = specs.disk();
     if (cpu < 1 || ram < 256 || disk < 1)
       throw new IllegalArgumentException("Invalid sandbox resources");
-    Seed seed = new Seed(id, cidr, gateway, publicKey);
     var metadata = XmlUtil.parse(metadataXml).getDocumentElement();
     var managers = metadata.getElementsByTagNameNS(XmlUtil.MNEM_NS, "managedBy");
     var ids = metadata.getElementsByTagNameNS(XmlUtil.MNEM_NS, "serverId");

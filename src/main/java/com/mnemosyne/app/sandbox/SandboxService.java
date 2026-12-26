@@ -149,10 +149,10 @@ final class SandboxService implements AutoCloseable {
                 replacement == null
                     ? now.plus(specs.ttl()).getEpochSecond()
                     : replacement.expires());
+        var seed = new Seed(l.id(), l.cidr(), profile.gateway(), profile.dns(), publicKey);
+        var provisioner = new Provisioner(connection, l.pool(), l.network());
         if (dryRun || replacement != null) {
-          new Seed(l.id(), l.cidr(), profile.gateway(), publicKey);
-          new Provisioner(connection, l.pool(), l.network())
-              .preflight(l.id(), l.uuid(), profile.images().get(os), l.disk());
+          provisioner.preflight(l.id(), l.uuid(), profile.images().get(os), l.disk());
         }
         if (!dryRun) {
           if (replacement != null) {
@@ -160,17 +160,7 @@ final class SandboxService implements AutoCloseable {
             remove(replacement);
           }
           SandboxCli.event("creating", l);
-          new Provisioner(connection, l.pool(), l.network())
-              .create(
-                  l.id(),
-                  l.metadata(),
-                  profile.images().get(os),
-                  l.cpu(),
-                  l.ram(),
-                  l.disk(),
-                  l.cidr(),
-                  profile.gateway(),
-                  publicKey);
+          provisioner.create(seed, l.metadata(), profile.images().get(os), specs);
         }
         created.add(l);
       }

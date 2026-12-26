@@ -28,6 +28,7 @@ public record SandboxProfile(
     String pool,
     String network,
     String gateway,
+    List<String> dns,
     String ipRange,
     String guestKey,
     String owner,
@@ -45,6 +46,7 @@ public record SandboxProfile(
 
   private static class Fields {
     public String host, user, key, pool, network, gateway, ipRange, guestKey, owner;
+    public List<String> dns = List.of();
     public Map<String, String> images;
     public int port = 22;
     public Defaults defaults = new Defaults();
@@ -105,6 +107,7 @@ public record SandboxProfile(
         fields.pool,
         fields.network,
         fields.gateway,
+        fields.dns,
         fields.ipRange,
         fields.guestKey,
         fields.owner,
@@ -139,6 +142,8 @@ public record SandboxProfile(
         });
     images = Map.copyOf(images);
     AddressPool.parse(ipRange, gateway);
+    dns = List.copyOf(dns);
+    dns.forEach(address -> AddressPool.ipv4("dns", address));
     checkNumber("limits.maxVMs", limits.maxVMs, 1, 4096);
     checkNumber("limits.maxCpu", limits.maxCpu, 1, 128);
     checkNumber("limits.maxRam", limits.maxRam, 256, 1048576);

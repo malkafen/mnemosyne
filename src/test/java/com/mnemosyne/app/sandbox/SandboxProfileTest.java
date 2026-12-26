@@ -40,6 +40,8 @@ class SandboxProfileTest {
     SandboxProfile example = SandboxProfile.load(Path.of("configs/sandbox.example.yml"));
     assertThat(profile.port()).isEqualTo(22);
     assertThat(profile.gateway()).isNull();
+    assertThat(profile.dns()).isEmpty();
+    assertThat(example.dns()).containsExactly("192.0.2.1");
     assertThat(profile.addresses()).containsExactly("192.0.2.10/24", "192.0.2.11/24");
     assertThat(example.gateway()).isEqualTo("192.0.2.1");
     assertThat(profile.defaults()).isEqualTo(example.defaults());
@@ -48,6 +50,34 @@ class SandboxProfileTest {
         .isEqualTo(new SandboxProfile.Specs(1, 1024, 10, Duration.ofMinutes(30)));
     assertThatThrownBy(() -> profile.images().put("other", "other.qcow2"))
         .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  @Test
+  void dnsIsOptionalAndKeepsResolverOrder() throws IOException {
+    assertThat(load(MINIMAL + "dns: []").dns()).isEmpty();
+    var profile = load(MINIMAL + "dns: [192.0.2.3, 192.0.2.2]");
+    assertThat(profile.dns()).containsExactly("192.0.2.3", "192.0.2.2");
+    assertThatThrownBy(() -> profile.dns().clear())
+        .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "null",
+        "192.0.2.1",
+        "[null]",
+        "[192.0.2.1, 192.0.2.256]",
+        "[example.com]",
+        "['::1']",
+        "[127.0.0.1]",
+        "[224.0.0.1]",
+        "[192.0.2.01]"
+      })
+  void rejectsInvalidResolversAtLoadTime(String dns) {
+    assertThatThrownBy(() -> load(MINIMAL + "dns: " + dns))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("dns");
   }
 
   @Test

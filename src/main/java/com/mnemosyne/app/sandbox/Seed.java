@@ -6,12 +6,15 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-record Seed(String id, String cidr, String gateway, String publicKey) {
+record Seed(String id, String cidr, String gateway, List<String> dns, String publicKey) {
   Seed {
     if (!id.matches("sb-[0-9a-f]{32}")) throw new IllegalArgumentException("Invalid sandbox id");
     if (!cidr.matches("[0-9.]+/[0-9]{1,2}") || (gateway != null && !gateway.matches("[0-9.]+"))) {
       throw new IllegalArgumentException("Invalid sandbox IP or gateway");
     }
+    dns = List.copyOf(dns);
+    if (dns.stream().anyMatch(address -> !address.matches("[0-9.]+")))
+      throw new IllegalArgumentException("Invalid sandbox DNS address");
     String[] fields = publicKey.strip().split("[ \\t]+", 3);
     if (fields.length < 2
         || !fields[0].matches("(ssh-|ecdsa-|sk-)[a-zA-Z0-9@._-]+")
@@ -56,7 +59,10 @@ record Seed(String id, String cidr, String gateway, String publicKey) {
             addresses: ['%s']
         """
             .formatted(mac(), cidr)
-        + (gateway == null ? "" : "    gateway4: " + gateway + "\n");
+        + (gateway == null ? "" : "    gateway4: " + gateway + "\n")
+        + (dns.isEmpty()
+            ? ""
+            : "    nameservers:\n      addresses: ['" + String.join("', '", dns) + "']\n");
   }
 
   byte[] iso() throws IOException, InterruptedException {
