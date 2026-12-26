@@ -65,6 +65,29 @@ final class HarmoniaPreflight {
     List<Server> servers = new ArrayList<>(creating);
     attaching.forEach(u -> servers.add(u.server()));
 
+    ResourceGroups groups = groupResourcesAndCheckTemplates(preflight, servers, creating);
+    Map<String, String> poolPaths = new LinkedHashMap<>();
+    Set<String> availablePools = new LinkedHashSet<>();
+    checkPools(preflight, groups.byPool(), poolPaths, availablePools);
+    checkBaseImages(preflight, groups.byImage(), availablePools);
+    checkNetworks(preflight, groups.byNetwork());
+
+    preflight.checkVolumeCollisions(servers, poolPaths);
+    for (Server s : creating) preflight.checkVolumeOwnership(s, this.actual, poolPaths, null);
+    for (Plan.Update u : attaching)
+      preflight.checkVolumeOwnership(u.server(), this.actual, poolPaths, u.actual().name());
+
+    log.debug("[ {} ] preflight found {} problem(s)", group, preflight.getProblems().size());
+    return preflight;
+  }
+
+  private record ResourceGroups(
+      Map<String, List<Server>> byPool,
+      Map<String, List<Server>> byImage,
+      Map<String, List<Server>> byNetwork) {}
+
+  private static ResourceGroups groupResourcesAndCheckTemplates(
+      Preflight preflight, List<Server> servers, List<Server> creating) {
     // Grouped by the value first, so a pool, an image or a network shared by twenty VMs is looked
     // up once and reported once, against all the servers that need it.
     Map<String, List<Server>> byPool = new LinkedHashMap<>();
@@ -83,9 +106,14 @@ final class HarmoniaPreflight {
       byNetwork.computeIfAbsent(s.getNetwork(), k -> new ArrayList<>()).add(s);
       preflight.checkTemplates(s);
     }
+    return new ResourceGroups(byPool, byImage, byNetwork);
+  }
 
-    Map<String, String> poolPaths = new LinkedHashMap<>();
-    Set<String> availablePools = new LinkedHashSet<>();
+  private void checkPools(
+      Preflight preflight,
+      Map<String, List<Server>> byPool,
+      Map<String, String> poolPaths,
+      Set<String> availablePools) {
     byPool.forEach(
         (pool, needed) -> {
           PoolCheck check = storageOps.checkPool(pool);
@@ -96,7 +124,10 @@ final class HarmoniaPreflight {
           }
           if (check.targetPath() != null) poolPaths.put(pool, check.targetPath());
         });
+  }
 
+  private void checkBaseImages(
+      Preflight preflight, Map<String, List<Server>> byImage, Set<String> availablePools) {
     for (List<Server> needed : byImage.values()) {
       Server first = needed.get(0);
       if (availablePools.contains(first.getPool())) {
@@ -105,19 +136,14 @@ final class HarmoniaPreflight {
             .ifPresent(p -> preflight.add(p, ids(needed)));
       }
     }
+  }
+
+  private void checkNetworks(Preflight preflight, Map<String, List<Server>> byNetwork) {
     for (List<Server> needed : byNetwork.values()) {
       networkOps
           .checkNetwork(needed.get(0).getNetwork())
           .ifPresent(p -> preflight.add(p, ids(needed)));
     }
-
-    preflight.checkVolumeCollisions(servers, poolPaths);
-    for (Server s : creating) preflight.checkVolumeOwnership(s, this.actual, poolPaths, null);
-    for (Plan.Update u : attaching)
-      preflight.checkVolumeOwnership(u.server(), this.actual, poolPaths, u.actual().name());
-
-    log.debug("[ {} ] preflight found {} problem(s)", group, preflight.getProblems().size());
-    return preflight;
   }
 
   Preflight joinPreflight() {
