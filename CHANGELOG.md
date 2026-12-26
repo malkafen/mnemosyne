@@ -6,6 +6,10 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ## [Unreleased]
 
+### Changed
+
+- `sandbox exec` and `copy` look up the target UUID directly, avoiding host-wide domain scans.
+
 ### Added
 
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.

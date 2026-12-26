@@ -71,6 +71,47 @@ class SandboxStoreTest {
   }
 
   @Test
+  void guestAccessOnlyReadsTheRequestedDomain() throws Exception {
+    var live = xml.replace("expires=\"100\"", "expires=\"4102444800\"");
+    when(d.getXMLDesc(anyInt())).thenReturn(live);
+    assertEquals(lease.id(), store.runningGuest(lease.id()).id());
+    verify(connection).domainLookupByUUIDString(lease.uuid());
+    verifyNoMoreInteractions(connection);
+    verify(d).getXMLDesc(0);
+    verify(d).getXMLDesc(Domain.XMLFlags.INACTIVE);
+    verify(d).free();
+  }
+
+  @Test
+  void guestAccessRejectsExpiredStoppedAndTransientDomains() throws Exception {
+    assertThrows(IllegalStateException.class, () -> store.runningGuest(lease.id()));
+    when(d.getXMLDesc(anyInt()))
+        .thenReturn(xml.replace("expires=\"100\"", "expires=\"4102444800\""));
+    when(d.isActive()).thenReturn(0);
+    assertThrows(IllegalStateException.class, () -> store.runningGuest(lease.id()));
+    when(d.isActive()).thenReturn(1);
+    when(d.isPersistent()).thenReturn(0);
+    assertThrows(IllegalStateException.class, () -> store.runningGuest(lease.id()));
+    verify(d, times(3)).free();
+  }
+
+  @Test
+  void guestAccessRequiresMatchingIdentityNetworkAndProfile() throws Exception {
+    var live = xml.replace("expires=\"100\"", "expires=\"4102444800\"");
+    when(d.getXMLDesc(anyInt())).thenReturn(live);
+    var foreign = new SandboxStore(connection, "other", "lab", "lab-net");
+    assertThrows(IllegalArgumentException.class, () -> foreign.runningGuest(lease.id()));
+    var other = "sb-" + "b".repeat(32);
+    when(connection.domainLookupByUUIDString(Lease.uuid(other))).thenReturn(d);
+    assertThrows(IllegalArgumentException.class, () -> store.runningGuest(other));
+    when(d.getXMLDesc(Domain.XMLFlags.INACTIVE))
+        .thenReturn(live.replace("owner=\"ci\"", "owner=\"other\""));
+    assertThrows(IllegalStateException.class, () -> store.runningGuest(lease.id()));
+    when(d.getXMLDesc(0)).thenReturn(live.replace("network='lab-net'", "network='other'"));
+    assertThrows(IllegalStateException.class, () -> store.runningGuest(lease.id()));
+  }
+
+  @Test
   void cannotTargetOtherOwners() throws Exception {
     assertThrows(
         IllegalArgumentException.class,
