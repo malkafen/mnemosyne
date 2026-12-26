@@ -27,3 +27,29 @@
 - **Group changes into releases.** At release time, move the unreleased entries into a dated
   version section and update the comparison links. Use the version section for release notes
   and check that the JAR and container image are available.
+
+## Code size and complexity
+
+Keep new and modified code focused on one responsibility. Use these targets when
+deciding where to split files and methods.
+
+| Metric | Target | Refactor above |
+| --- | ---: | ---: |
+| Lines per file | 100-300 | 500 |
+| Methods per file | 5-15 | 20 |
+| Lines per method | 5-30 | 50 |
+| Parameters | 1-3 | 5 |
+| Return values | 1-2 | 3 |
+| Nesting depth | 1-2 | 3 |
+| Cyclomatic complexity | 1-7 | 10 |
+
+Prioritize stability, correctness, maintainability and readability, in that order,
+ahead of metrics. Avoid splitting code or adding abstractions solely to hit a number.
+Flat `switch` statements, public signatures and code that is risky to change may exceed
+the thresholds. Explain exceptions in the PR or report. Tests may be longer. Exclude
+generated and third-party code.
+
+Only refactor for metrics alone when explicitly requested. Work on one module at a time
+in small PRs. Cover the behavior with tests first, then move declarations unchanged
+and rewrite them in a separate step. Preserve behavior, error messages and the order
+of side effects.
