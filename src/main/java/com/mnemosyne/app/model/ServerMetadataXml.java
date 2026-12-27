@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import com.mnemosyne.app.utils.XmlUtil;
 import java.util.List;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -15,10 +16,6 @@ final class ServerMetadataXml {
 
   String buildMnemosyneMetadataXml(
       List<String> ownedPaths, List<String> reusedPaths, InitMarker init) {
-    StringBuilder disks = new StringBuilder();
-    for (String p : ownedPaths) disks.append(String.format("<disk path='%s'/>", p));
-    StringBuilder reused = new StringBuilder();
-    for (String p : reusedPaths) reused.append(String.format("<volume path='%s'/>", p));
     return String.format(
         "<mnemosyne>"
             + "<managedBy>mnemosyne</managedBy>"
@@ -28,7 +25,18 @@ final class ServerMetadataXml {
             + "<reused-disks>%s</reused-disks>"
             + "%s"
             + "</mnemosyne>",
-        server.getId(), disks, reused, init == null ? "" : init.toXml());
+        server.getId(),
+        volumeElements("disk", ownedPaths),
+        volumeElements("volume", reusedPaths),
+        init == null ? "" : init.toXml());
+  }
+
+  private static String volumeElements(String tag, List<String> paths) {
+    StringBuilder xml = new StringBuilder();
+    for (String path : paths) {
+      xml.append("<%s path='%s'/>".formatted(tag, XmlUtil.escapeAttribute(path)));
+    }
+    return xml.toString();
   }
 
   /**

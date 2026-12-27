@@ -70,6 +70,9 @@ Everything Mnemosyne knows about a domain it keeps in the domain's own XML, unde
 </metadata>
 ```
 
+Mnemosyne escapes volume paths in both disk lists when it writes the XML. Pool directories
+such as `/images/R&D` keep their original names across `phone_home` and disk attachments.
+
 ## A run, step by step
 
 ```mermaid

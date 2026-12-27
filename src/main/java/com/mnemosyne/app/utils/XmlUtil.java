@@ -75,6 +75,19 @@ public class XmlUtil {
 
   public static final String MNEM_NS = "https://mnemosyne.dev/schema/v1";
 
+  /** Escapes a value for an XML attribute, preserving whitespace through XML normalization. */
+  public static String escapeAttribute(String value) {
+    return value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("'", "&apos;")
+        .replace("\"", "&quot;")
+        .replace("\t", "&#9;")
+        .replace("\n", "&#10;")
+        .replace("\r", "&#13;");
+  }
+
   /**
    * Memory in domain XML is always KiB — libvirt normalizes every {@code <memory>} element to KiB
    * on define, so Mnemosyne writes KiB too and never has to trust the {@code unit} attribute it

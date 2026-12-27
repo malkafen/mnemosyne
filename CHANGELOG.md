@@ -20,6 +20,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Fixed
 
+- Domain metadata updates preserve special characters in volume paths when a guest
+  phones home or a disk is attached (#123).
 - `sandbox restore` sets the guest clock from the runner before reporting readiness,
   even without NTP. Keep the guest SSH pin and provide GNU `date` in the image.
 
