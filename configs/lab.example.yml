@@ -1,0 +1,9 @@
+sandboxes:
+  database:
+    os: debian-13
+    ram: 2048
+  backend:
+    os: debian-13
+    cpu: 2
+    disk: 12
+    ttl: 30m

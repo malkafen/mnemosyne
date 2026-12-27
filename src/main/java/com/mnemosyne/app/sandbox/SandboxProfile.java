@@ -65,34 +65,7 @@ public record SandboxProfile(
 
   /** Reads one strict YAML document without opening keys or contacting the hypervisor. */
   public static SandboxProfile load(Path file) throws IOException {
-    ObjectMapper yaml =
-        new ObjectMapper(new YAMLFactory())
-            .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
-            .setDefaultSetterInfo(JsonSetter.Value.construct(Nulls.FAIL, Nulls.FAIL));
-    yaml.coercionConfigFor(LogicalType.Integer)
-        .setCoercion(CoercionInputShape.String, CoercionAction.Fail);
-    yaml.coercionConfigFor(LogicalType.Textual)
-        .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
-        .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
-        .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail);
-    Fields fields;
-    try {
-      fields = yaml.readValue(file.toFile(), Fields.class);
-    } catch (JsonMappingException e) {
-      String path =
-          e.getPath().stream()
-              .map(JsonMappingException.Reference::getFieldName)
-              .filter(name -> name != null && name.matches(NAME))
-              .collect(Collectors.joining("."));
-      throw new IllegalArgumentException(
-          "Invalid sandbox profile field " + path + " (check name and type)");
-    } catch (JsonProcessingException e) {
-      throw new IllegalArgumentException(
-          "Invalid sandbox YAML (use one document with unique keys)");
-    }
-    require(fields != null, "Sandbox profile must be a mapping");
+    Fields fields = readYaml(file, Fields.class, "profile");
     Defaults d = fields.defaults;
     Bounds b = fields.limits;
     Specs defaults = new Specs(d.cpu, d.ram, d.disk, parseDuration("defaults.ttl", d.ttl));
@@ -114,6 +87,38 @@ public record SandboxProfile(
         fields.images,
         defaults,
         limits);
+  }
+
+  static <T> T readYaml(Path file, Class<T> type, String label) throws IOException {
+    ObjectMapper yaml =
+        new ObjectMapper(new YAMLFactory())
+            .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+            .setDefaultSetterInfo(JsonSetter.Value.construct(Nulls.FAIL, Nulls.FAIL));
+    yaml.coercionConfigFor(LogicalType.Integer)
+        .setCoercion(CoercionInputShape.String, CoercionAction.Fail);
+    yaml.coercionConfigFor(LogicalType.Textual)
+        .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+        .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+        .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail);
+    T fields;
+    try {
+      fields = yaml.readValue(file.toFile(), type);
+    } catch (JsonMappingException e) {
+      String path =
+          e.getPath().stream()
+              .map(JsonMappingException.Reference::getFieldName)
+              .filter(name -> name != null && name.matches(NAME))
+              .collect(Collectors.joining("."));
+      throw new IllegalArgumentException(
+          "Invalid sandbox " + label + " field " + path + " (check name and type)");
+    } catch (JsonProcessingException e) {
+      throw new IllegalArgumentException(
+          "Invalid sandbox YAML (use one document with unique keys)");
+    }
+    require(fields != null, "Sandbox " + label + " must be a mapping");
+    return fields;
   }
 
   public SandboxProfile {

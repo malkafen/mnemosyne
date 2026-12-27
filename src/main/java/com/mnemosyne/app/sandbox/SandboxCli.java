@@ -10,6 +10,7 @@ import picocli.CommandLine.*;
 
 @Command(
     name = "sandbox",
+    subcommands = SandboxLab.class,
     versionProvider = Config.PomVersionProvider.class,
     description = "Disposable libvirt guests. JSON by default.")
 public final class SandboxCli {
@@ -69,6 +70,7 @@ public final class SandboxCli {
       args = Arrays.copyOf(args, split);
     }
     var cmd = new CommandLine(cli).setExpandAtFiles(false);
+    SandboxLab.configure(cmd);
     cmd.setParameterExceptionHandler((ex, a) -> error("usage", ex, 2));
     cmd.setExecutionExceptionHandler(
         (ex, c, r) ->
@@ -155,7 +157,7 @@ public final class SandboxCli {
     return t;
   }
 
-  private SandboxService service(SandboxProfile p) throws Exception {
+  SandboxService service(SandboxProfile p) throws Exception {
     var path =
         Path.of(
             System.getenv()
@@ -312,18 +314,16 @@ public final class SandboxCli {
     var request = new SandboxService.Request(shape.os, shape.resolve(p), count, name, labels);
     try (var s = service(p)) {
       var leases = s.lock(() -> s.provision(request, dry));
-      if (!dry)
-        for (var l : leases) {
-          try {
-            s.ready(l);
-          } catch (Exception failure) {
-            for (var retained : leases) event("retained", retained);
-            throw failure;
-          }
-        }
-      var result = leases.stream().map(l -> view(l, dry ? "planned" : "ready")).toList();
-      return print(count == 1 ? result.get(0) : result);
+      return SandboxLab.report(s, leases, dry, count == 1);
     }
+  }
+
+  @Command(name = "down", description = "Delete the guests in one lab session.")
+  int down(
+      @Option(names = "--session", paramLabel = "SESSION", required = true) String session,
+      @Option(names = "--dry-run", description = "Preview only.") boolean dry)
+      throws Exception {
+    return destroy(List.of(), session, dry);
   }
 
   @Command(name = "destroy", description = "Delete guests by ID or by session.")
@@ -375,6 +375,11 @@ public final class SandboxCli {
   int exec(
       @Parameters(index = "0", arity = "0..1", paramLabel = "ID") String id,
       @Option(
+              names = "--name",
+              paramLabel = "LABEL",
+              description = "Select one guest by unique role instead of ID.")
+          String name,
+      @Option(
               names = "--session",
               paramLabel = "SESSION",
               description =
@@ -382,13 +387,14 @@ public final class SandboxCli {
           String session)
       throws Exception {
     requireCommand();
-    if ((id == null) == (session == null))
-      throw new IllegalArgumentException("Pass one ID or --session SESSION");
+    if ((id == null ? 0 : 1) + (name == null ? 0 : 1) + (session == null ? 0 : 1) != 1)
+      throw new IllegalArgumentException("Pass one ID, --name LABEL or --session SESSION");
     if (session != null) Lease.checkSession(session);
-    else Lease.uuid(id);
+    if (name != null) SandboxProfile.checkName("--name", name);
+    if (id != null) Lease.uuid(id);
     try (var s = service()) {
       if (session != null) return new SessionExec(s, command).run(session);
-      var l = s.store.runningGuest(id);
+      var l = s.store.runningGuest(name == null ? id : SandboxLab.resolve(s.list(), name));
       return s.guest(l).exec(command, s.remaining(l));
     }
   }

@@ -57,7 +57,8 @@ The JSON result includes the final local `path`.
 sandbox exec --session "$session" -- hostname
 ```
 
-Pass either one ID or `--session SESSION`. Session mode selects this profile's guests
+Pass one ID, a unique `--name LABEL` or `--session SESSION`. Selectors are mutually
+exclusive. Session mode selects this profile's guests
 in that session and runs up to eight SSH commands in parallel with stdin closed.
 Each command has its own timeout bounded by the lease. A stopped or expired guest
 reports an error and the other commands continue.
