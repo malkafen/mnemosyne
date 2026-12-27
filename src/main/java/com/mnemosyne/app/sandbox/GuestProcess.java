@@ -53,11 +53,15 @@ enum GuestProcess {
         throw new TimeoutException("Guest command timed out");
       return process.exitValue();
     } finally {
-      if (process.isAlive()) {
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
-        process.destroyForcibly();
-        process.waitFor(1, TimeUnit.SECONDS);
-      }
+      stop(process);
+    }
+  }
+
+  static void stop(Process process) throws InterruptedException {
+    if (process.isAlive()) {
+      process.descendants().forEach(ProcessHandle::destroyForcibly);
+      process.destroyForcibly();
+      process.waitFor(1, TimeUnit.SECONDS);
     }
   }
 

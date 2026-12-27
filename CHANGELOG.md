@@ -17,6 +17,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 - `sandbox destroy` accepts several IDs or `--session SESSION`. A reset keeps the
   guest in its original session so group cleanup includes its replacement.
+- `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
