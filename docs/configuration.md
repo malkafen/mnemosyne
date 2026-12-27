@@ -176,6 +176,8 @@ Which values Mnemosyne fills in and which are passed through is described, with 
 - Extra disks are copies of the first `<disk device='disk'>` in `server.xml`, so `bus`, `discard`,
   `cache` and `io` set on the root disk apply to every data disk. `volume.xml` describes them too;
   they are created empty instead of cloned.
+- Each cloud-init template must contain a YAML mapping. A lone `---` or `null` is invalid.
+  Use `{}` for minimal meta-data or user-data. Network-config requires an `ethernets.vif0` mapping.
 - [`user-data.yml`](../templates/user-data.yml) and
   [`network-config.yml`](../templates/network-config.yml) are working defaults with a placeholder
   SSH key; the `*.example.yml` files are the annotated reference.
