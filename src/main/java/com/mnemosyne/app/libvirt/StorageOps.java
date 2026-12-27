@@ -3,6 +3,7 @@ package com.mnemosyne.app.libvirt;
 import com.mnemosyne.app.exception.*;
 import com.mnemosyne.app.model.Preflight.Problem;
 import com.mnemosyne.app.utils.XmlUtil;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -144,12 +145,25 @@ class StorageOps {
   }
 
   void deleteVolumes(List<String> diskPaths, String domainName) throws VolumeCleanupException {
+    Cleanup cleanup = tryDeleteVolumes(diskPaths, domainName);
+    int failed = cleanup.failedPaths().size();
+    if (failed > 0) {
+      throw new VolumeCleanupException(
+          String.format(
+              "Failed to delete %d of %d volumes for domain '%s'",
+              failed, cleanup.deleted() + failed, domainName));
+    }
+  }
+
+  record Cleanup(int deleted, List<String> failedPaths) {}
+
+  Cleanup tryDeleteVolumes(List<String> diskPaths, String domainName) {
     if (diskPaths == null || diskPaths.isEmpty()) {
       log.debug("No volumes to delete for domain '{}'", domainName);
-      return;
+      return new Cleanup(0, List.of());
     }
     int deleted = 0;
-    int failed = 0;
+    List<String> failedPaths = new ArrayList<>();
 
     for (String path : diskPaths) {
       StorageVol vol = null;
@@ -162,19 +176,13 @@ class StorageOps {
       } catch (LibvirtException e) {
         log.debug(
             "Failed to delete a volume of domain '{}'; continuing with the rest", domainName, e);
-        failed++;
+        failedPaths.add(path);
       } finally {
         if (vol != null) freeVolumeQuietly(vol);
       }
     }
-    if (failed > 0) {
-      throw new VolumeCleanupException(
-          String.format(
-              "Failed to delete %d of %d volumes for domain '%s'",
-              failed, deleted + failed, domainName));
-    } else {
-      log.debug("Volume cleanup for domain '{}': {} deleted", domainName, deleted);
-    }
+    log.debug("Volume cleanup for domain '{}': {} deleted", domainName, deleted);
+    return new Cleanup(deleted, failedPaths);
   }
 
   /**

@@ -181,7 +181,8 @@ flowchart TB
   a `launch: false` VM is shut down again at the end of the run. A volume that already exists
   under the expected name is reused and recorded as reused, never as created, so it is not
   deleted with the VM ([disks](disks.md#reused-volumes)). A failed creation deletes only the
-  volumes it created itself.
+  volumes it created itself. The report marks each such volume as `deleted` or
+  `left in the pool`. Before removing a remaining volume, check that no domain uses it.
 - **update** changes vCPU through libvirt and RAM by redefining the persistent config; both take
   effect on the guest's next boot (`applies after restart`). Disk changes are described in
   [disks](disks.md).

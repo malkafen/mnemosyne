@@ -222,6 +222,28 @@ class HarmoniaPartialFailureTest extends HarmoniaTestHost {
   }
 
   @Test
+  void partialRollbackReportsOnlyTheBusyVolumeForManualCleanup() throws Exception {
+    reused(WEB);
+    StorageVol data = blank(DATA);
+    StorageVol logs = blank("web-01-logs");
+    rejectDefinition();
+    LibvirtException absent = missing(VIR_ERR_NO_DOMAIN);
+    when(connect.domainLookupByName(WEB)).thenThrow(absent);
+    doThrow(failure("busy")).when(logs).delete(0);
+    plan(server(WEB, extra("data"), extra("logs")));
+
+    harmonia.reconcile(1);
+
+    verify(data).delete(0);
+    verify(logs).delete(0);
+    assertThat(harmonia.failures()).isOne();
+    assertThat(report())
+        .containsSubsequence(
+            "create failed: definition refused", path(DATA) + DELETED, path("web-01-logs") + KEPT)
+        .doesNotContain(path(DATA) + KEPT, path("web-01-logs") + DELETED, path(WEB));
+  }
+
+  @Test
   void failedRollbackReportsManualCleanupAndPreservesTheCreationError() throws Exception {
     reused(WEB);
     StorageVol data = blank(DATA);
