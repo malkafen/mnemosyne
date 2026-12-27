@@ -31,6 +31,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   `diskSource` and `interfaceNetwork` from server entries. Keep the key under `servers` as the ID.
 - A partial rollback reports each volume separately and marks only the remaining
   volumes for manual cleanup (#128).
+- An interrupted parallel phase waits up to 30 seconds for workers to stop before
+  reporting completed operations (#129).
 - `sandbox restore` sets the guest clock from the runner before reporting readiness,
   even without NTP. Keep the guest SSH pin and provide GNU `date` in the image.
 

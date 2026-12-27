@@ -195,6 +195,10 @@ output is printed in plan order regardless of which VM finished first. libvirtd 
 requests per client connection by default (`max_client_requests`), and the real ceiling is usually
 the pool's I/O while base images are being cloned.
 
+If the thread applying a parallel phase is interrupted, Mnemosyne asks the workers to stop
+and waits up to 30 seconds. The report includes completed operations in plan order. A libvirt
+call may still be running at the deadline. Check the host with `--plan` before retrying.
+
 ## Adopting existing VMs
 
 `--join` takes over already-running domains without recreating them. The plan lists the
