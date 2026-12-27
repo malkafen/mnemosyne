@@ -91,3 +91,34 @@ date -u
 df -h /
 SH
 ```
+
+## Incremental project uploads
+
+Use `sandbox sync SOURCE ID:/absolute/path` to send the current contents of a Git
+working tree or a subdirectory to a running guest. The runner needs Git 2.31+ and
+the guest needs Python 3.6+ with its standard library. Use a working tree owned
+by the runner account, including when mounting it in a container.
+
+```bash
+sandbox sync . "$id":/tmp/project
+sandbox exec "$id" -- sh -c 'cd /tmp/project && ./test.sh'
+```
+
+The destination is the project directory itself. The command creates missing
+directories, refuses destination symlinks and requires a path below `/` without
+`.` or `..` components. It includes tracked files with local edits and untracked
+files allowed by Git's standard ignore rules, including nested `.gitignore` files.
+Tracked files remain eligible even when they match an ignore rule. Check the source
+for secrets first. Git metadata, submodule contents, symlinks, empty directories
+and special files are skipped. File names must be UTF-8.
+
+The runner sends a manifest over pinned SSH. The guest compares content by SHA-256
+and checks the executable bit. Only missing or changed files are uploaded. Each file
+is verified and replaced individually with mode `0600` or `0700`. Unrelated guest
+files and files removed locally stay in place. Keep the source and destination
+stable during the transfer. A failure can leave some files updated. Retry the same
+command to finish.
+
+The JSON result contains `id`, `status` (`synced`) and `uploaded` (the number of
+files sent). An unchanged project returns `uploaded: 0`. One timeout covers listing,
+comparison and transfer, bounded by the remaining lease.
