@@ -33,6 +33,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   volumes for manual cleanup (#128).
 - Root disks must have their own `<source>`. Mnemosyne leaves the backing image path
   intact and excludes it from the list of attached disks (#124).
+- An interrupted parallel phase waits up to 30 seconds for workers to stop before
+  reporting completed operations (#129).
 
 ## [0.5.0] - 2026-12-19
 
