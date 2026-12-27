@@ -289,7 +289,7 @@ public class XmlUtil {
       if (!"disk".equals(disk.getAttribute("device"))) {
         continue;
       }
-      Element source = (Element) disk.getElementsByTagName("source").item(0);
+      Element source = diskSource(disk);
       if (source == null) {
         continue;
       }
@@ -300,6 +300,14 @@ public class XmlUtil {
       found.add(new Disk(targetDev(disk), file, childText(disk, "serial")));
     }
     return found;
+  }
+
+  /** The disk's own source, or null. A nested backing store has a separate source. */
+  public static Element diskSource(Element disk) {
+    for (Node node = disk.getFirstChild(); node != null; node = node.getNextSibling()) {
+      if (node instanceof Element child && "source".equals(child.getTagName())) return child;
+    }
+    return null;
   }
 
   /**

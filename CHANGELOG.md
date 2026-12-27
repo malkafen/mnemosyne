@@ -22,6 +22,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 - Domain metadata updates preserve special characters in volume paths when a guest
   phones home or a disk is attached (#123).
+- Root disks must have their own `<source>`. Mnemosyne leaves the backing image path
+  intact and excludes it from the list of attached disks (#124).
 - `sandbox restore` sets the guest clock from the runner before reporting readiness,
   even without NTP. Keep the guest SSH pin and provide GNU `date` in the image.
 
