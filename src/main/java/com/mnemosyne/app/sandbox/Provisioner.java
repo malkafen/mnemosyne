@@ -175,7 +175,7 @@ record Provisioner(Connect connection, String pool, String network) {
             <backingStore><path>%s</path><format type='qcow2'/></backingStore>
           </volume>
           """
-                  .formatted(id, disk, escape(backing)),
+                  .formatted(id, disk, XmlUtil.escapeAttribute(backing)),
               0);
       media =
           storage.storageVolCreateXML(
@@ -251,14 +251,6 @@ record Provisioner(Connect connection, String pool, String network) {
     }
   }
 
-  private static String escape(String value) {
-    return value
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("'", "&apos;");
-  }
-
   private String domainXml(
       Seed seed, String uuid, String metadata, String root, String iso, int cpu, int ram) {
     return """
@@ -294,9 +286,9 @@ record Provisioner(Connect connection, String pool, String network) {
             metadata,
             ram,
             cpu,
-            escape(root),
-            escape(iso),
+            XmlUtil.escapeAttribute(root),
+            XmlUtil.escapeAttribute(iso),
             seed.mac(),
-            escape(network));
+            XmlUtil.escapeAttribute(network));
   }
 }

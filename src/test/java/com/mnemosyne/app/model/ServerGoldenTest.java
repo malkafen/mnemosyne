@@ -3,6 +3,7 @@ package com.mnemosyne.app.model;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.mnemosyne.app.utils.XmlUtil;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 
 class ServerGoldenTest {
   private static final Path RESOURCES = Path.of("src/test/resources");
@@ -128,6 +131,19 @@ class ServerGoldenTest {
     assertGolden(
         "metadata-mixed.xml",
         server().buildMnemosyneMetadataXml(List.of(LOGS, CACHE), List.of(ROOT, DATA), FINISHED));
+  }
+
+  @Test
+  void metadataRoundTripsPathsWithoutNormalizingOrDecodingThem() throws Exception {
+    String owned = "/images/a&b/<web's>\troot.qcow2";
+    String reused = "/images/&amp;/\"data\"\r\n.qcow2";
+    String xml = server().buildMnemosyneMetadataXml(List.of(owned), List.of(reused), null);
+
+    Document metadata = XmlUtil.parse(xml);
+    Element disk = (Element) metadata.getElementsByTagName("disk").item(0);
+    Element volume = (Element) metadata.getElementsByTagName("volume").item(0);
+    assertThat(disk.getAttribute("path")).isEqualTo(owned);
+    assertThat(volume.getAttribute("path")).isEqualTo(reused);
   }
 
   @ParameterizedTest
