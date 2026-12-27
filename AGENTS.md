@@ -13,8 +13,13 @@
   Remove every other comment.
 - **Short, clear errors.** Give the offending flag or inventory field and the fix in one line
   when possible. Put examples and longer explanations in the help text or docs.
-- **One topic per PR.** Branch from `main`, keep the diff small and merge only after CI passes.
-  Never push directly to `main`.
+- **One problem, one issue, one branch, one PR.** Split independent problems before editing.
+  Start each branch from the current `main`. Keep each fix, its regression tests, documentation
+  and changelog entry together. Separate commits in one PR still mix issues, even when they
+  touch the same files or were requested together.
+- Before pushing, opening a PR or merging, check the entire diff against `main`, all commits
+  and any issue-closing references. Split out unrelated changes first. Merge each PR only
+  after its own CI passes. Never push directly to `main`.
 - **Docs and changelog in the same PR.** For every user-visible change, update `README.md` or the
   relevant page in `docs/` and add a short entry under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
   Include upgrade steps when flags, inventory fields or defaults change incompatibly.
