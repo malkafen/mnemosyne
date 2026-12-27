@@ -29,6 +29,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - Inventory validation rejects internal server fields (#127). On upgrade, remove
   `id`, `init`, `volPath`, `extraVolPaths`, `reusedVolPaths`, `specHash`, `cloudInitSerial`,
   `diskSource` and `interfaceNetwork` from server entries. Keep the key under `servers` as the ID.
+- A partial rollback reports each volume separately and marks only the remaining
+  volumes for manual cleanup (#128).
 - `sandbox restore` sets the guest clock from the runner before reporting readiness,
   even without NTP. Keep the guest SSH pin and provide GNU `date` in the image.
 
