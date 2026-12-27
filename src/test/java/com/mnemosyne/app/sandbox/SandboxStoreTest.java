@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.mnemosyne.app.utils.XmlUtil;
+import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -116,6 +117,52 @@ class SandboxStoreTest {
   }
 
   @Test
+  void extensionRequiresUnexpiredOwnedGuestAndVerifiedStorage() throws Exception {
+    var extra = Duration.ofMinutes(1);
+    var limit = Duration.ofHours(2);
+    assertThrows(IllegalStateException.class, () -> store.extend(lease.id(), extra, limit));
+    String active = activeXml();
+    when(d.getXMLDesc(anyInt())).thenReturn(active);
+    var foreign = new SandboxStore(connection, "other", store.pool(), store.network());
+    assertThrows(IllegalArgumentException.class, () -> foreign.extend(lease.id(), extra, limit));
+    assertThrows(IllegalArgumentException.class, () -> store.extend(lease.id(), limit, limit));
+    when(d.getXMLDesc(Domain.XMLFlags.INACTIVE)).thenReturn(active.replace("/pool/", "/other/"));
+    assertThrows(IllegalStateException.class, () -> store.extend(lease.id(), extra, limit));
+    verify(d, never()).setMetadata(anyInt(), anyString(), anyString(), anyString(), anyInt());
+  }
+
+  @Test
+  void extensionVerifiesBothDefinitionsAfterTheWrite() throws Exception {
+    String active = activeXml();
+    var old = Lease.parse(XmlUtil.parse(active).getDocumentElement()).orElseThrow();
+    var extra = Duration.ofMinutes(1);
+    var limit = Duration.ofHours(2);
+    var next = old.extend(extra, limit);
+    when(d.getXMLDesc(anyInt())).thenReturn(active);
+    doAnswer(
+            i -> {
+              when(d.getXMLDesc(0)).thenReturn(active.replace(old.metadata(), next.metadata()));
+              return null;
+            })
+        .when(d)
+        .setMetadata(anyInt(), anyString(), anyString(), anyString(), anyInt());
+    assertThrows(IllegalStateException.class, () -> store.extend(lease.id(), extra, limit));
+    verify(d)
+        .setMetadata(
+            Domain.MetadataType.ELEMENT,
+            next.metadataElement(),
+            "m",
+            Lease.NS,
+            Domain.ModificationImpact.CONFIG | Domain.ModificationImpact.LIVE);
+  }
+
+  private String activeXml() {
+    long now = Instant.now().getEpochSecond();
+    return xml.replace("created=\"10\"", "created=\"" + now + "\"")
+        .replace("expires=\"100\"", "expires=\"" + (now + 3600) + "\"");
+  }
+
+  @Test
   void cannotTargetOtherOwners() throws Exception {
     assertThrows(
         IllegalArgumentException.class,
@@ -132,7 +179,7 @@ class SandboxStoreTest {
         "owner=",
         "<uuid>",
         "<name>",
-        "<m:lease",
+        "<lease",
         "<disk",
         "<metadata"
       })

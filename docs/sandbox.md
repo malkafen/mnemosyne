@@ -157,6 +157,15 @@ by the remaining lifetime. See [guest access](sandbox-guest.md) and [ownership](
 
 ## Expiry
 
+Use `sandbox extend "$id" --ttl 15m` to add 15 minutes to the current expiry of a
+running, unexpired sandbox. The result includes the updated `expiresAt`. The total
+lifetime from `createdAt` must fit `limits.maxTtl`, including all extensions.
+A reset keeps both timestamps. Restoring an older snapshot keeps the extended
+expiry. Commands already in progress keep their original deadlines.
+
+If a connection fails during an update, check `sandbox inspect "$id"` before retrying.
+Each successful call adds the requested duration again.
+
 Expiration alone does not stop a guest. Schedule `sandbox gc --apply` with the same profile,
 keys and private state directory. Adapt the [service](../contrib/systemd/mnemosyne-sandbox-gc.service)
 and [timer](../contrib/systemd/mnemosyne-sandbox-gc.timer) to the runner account and paths.

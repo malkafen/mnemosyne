@@ -17,7 +17,9 @@ Names use 1-63 ASCII letters, digits, dots, underscores or hyphens, starting wit
 letter or digit. Each name must be unique within the sandbox. Libvirt stores it with
 a `mnem-` prefix and a description containing the sandbox ID.
 
-A snapshot keeps the original lease and expiration time. Allow additional space for
+A snapshot records the lease at capture time. After `sandbox extend`, restoring
+an older snapshot reapplies the current lease expiry before checking guest readiness.
+All other lease fields must still match. Allow additional space for
 guest RAM and disk changes in the pool. Snapshot data can include credentials held in
 memory. Apply the same access controls as for the guest disk.
 

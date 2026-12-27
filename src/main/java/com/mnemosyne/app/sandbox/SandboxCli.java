@@ -415,11 +415,32 @@ public final class SandboxCli {
         if (success || !keep)
           s.lock(
               () -> {
-                s.remove(l);
+                s.removeAfterRun(l);
                 return null;
               });
         else event("retained", l);
       }
+    }
+  }
+
+  @Command(
+      name = "extend",
+      description = "Add time to a running sandbox lease within limits.maxTtl.")
+  int extend(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Option(
+              names = "--ttl",
+              paramLabel = "DURATION",
+              required = true,
+              description = "Time to add to the current expiry, e.g. 15m.")
+          String ttl)
+      throws Exception {
+    Lease.uuid(id);
+    var extra = SandboxProfile.duration(ttl);
+    var p = SandboxProfile.load(file);
+    try (var s = service(p)) {
+      var lease = s.lock(() -> s.store.extend(id, extra, p.limits().maxTtl()));
+      return print(view(lease, "running"));
     }
   }
 

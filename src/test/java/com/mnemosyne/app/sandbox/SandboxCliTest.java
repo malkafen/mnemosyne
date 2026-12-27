@@ -42,6 +42,16 @@ class SandboxCliTest {
   }
 
   @Test
+  void repeatedExtensionsCannotExceedTheOriginalLifetimeLimit() {
+    var max = Duration.ofMinutes(2);
+    var extended = L.extend(Duration.ofSeconds(45), max).extend(Duration.ofSeconds(15), max);
+    assertEquals(130, extended.expires());
+    assertEquals(L.created(), extended.created());
+    assertTrue(extended.includes(L));
+    assertThrows(IllegalArgumentException.class, () -> extended.extend(Duration.ofSeconds(1), max));
+  }
+
+  @Test
   void boundedByExpiry() {
     assertEquals(
         Duration.ofSeconds(1),
@@ -60,6 +70,9 @@ class SandboxCliTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
+        "extend sb-123 --ttl 10s",
+        "extend sb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --ttl 0s",
+        "extend sb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "destroy sb-123 -- --dry-run",
         "create --os debian-13 -- --dry-run",
         "gc -- --apply",
@@ -131,7 +144,8 @@ class SandboxCliTest {
         var provisioners = mockConstruction(Provisioner.class)) {
       var conn = connect(hypervisor);
       try (var service = spy(new SandboxService(profile, dir, Duration.ofMinutes(1)))) {
-        var created = service.provision(request, false).get(0);
+        var original = service.provision(request, false).get(0);
+        var created = original.extend(Duration.ofMinutes(5), profile.limits().maxTtl());
         assertEquals("client", SandboxCli.view(created, "ready").get("name"));
         var domain = mock(Domain.class);
         when(domain.getUUIDString()).thenReturn(created.uuid());
@@ -144,10 +158,13 @@ class SandboxCliTest {
         assertEquals("client", SandboxCli.view(service.list().get(0)).get("name"));
         assertEquals("client", SandboxCli.view(service.find(created.id())).get("name"));
         doNothing().when(service).remove(created);
+        service.removeAfterRun(original);
+        verify(service).remove(created);
         var replacement = service.reset(created.id());
         assertNotEquals(created.id(), replacement.id());
         assertEquals("client", replacement.name());
         assertEquals(created.expires(), replacement.expires());
+        assertEquals(created.created(), replacement.created());
         assertEquals(created.session(), replacement.session());
       }
     }

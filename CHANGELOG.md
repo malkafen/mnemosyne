@@ -20,6 +20,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
+- `sandbox extend ID --ttl 15m` adds time to a running lease within `limits.maxTtl`.
+  Reset preserves the original lease start and restore keeps the extended expiry.
 
 ### Fixed
 

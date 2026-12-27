@@ -42,13 +42,21 @@ final class Snapshots {
     String id = snapshotId(name);
     if (!list(domain, lease).contains(name))
       throw new IllegalArgumentException("Unknown sandbox snapshot");
-    apply(domain, lease, id, domain::revertToSnapshot);
+    apply(
+        domain,
+        lease,
+        id,
+        (snapshot, saved) -> {
+          domain.revertToSnapshot(snapshot);
+          // Revert can also restore the guest metadata from before a lease extension.
+          if (!saved.equals(lease)) SandboxStore.writeLease(domain, saved, lease);
+        });
   }
 
   static void clear(Domain domain, Lease lease) throws Exception {
     // Validate the entire set before deleting anything. A concurrent addition must block undefine.
     for (String name : list(domain, lease)) {
-      apply(domain, lease, snapshotId(name), snapshot -> snapshot.delete(0));
+      apply(domain, lease, snapshotId(name), (snapshot, saved) -> snapshot.delete(0));
     }
     require(domain.snapshotNum() == 0);
   }
@@ -73,14 +81,14 @@ final class Snapshots {
   }
 
   private interface Action {
-    void run(DomainSnapshot snapshot) throws Exception;
+    void run(DomainSnapshot snapshot, Lease saved) throws Exception;
   }
 
   private static void apply(Domain domain, Lease lease, String id, Action action) throws Exception {
     DomainSnapshot snapshot = domain.snapshotLookupByName(id);
     try {
-      verify(snapshot, lease, id, current(domain, lease));
-      action.run(snapshot);
+      var saved = verify(snapshot, lease, id, current(domain, lease));
+      action.run(snapshot, saved);
     } finally {
       snapshot.free();
     }
@@ -121,7 +129,7 @@ final class Snapshots {
     return paths;
   }
 
-  private static void verify(DomainSnapshot snapshot, Lease lease, String id, DiskPaths paths)
+  private static Lease verify(DomainSnapshot snapshot, Lease lease, String id, DiskPaths paths)
       throws Exception {
     Element xml = XmlUtil.parse(snapshot.getXMLDesc(0)).getDocumentElement();
     require(
@@ -140,13 +148,20 @@ final class Snapshots {
               && (i == 0 ? "internal" : "no").equals(disk.getAttribute("snapshot"))
               && children(disk, null, "source").isEmpty());
     }
-    paths.check(inspect(one(xml, "domain"), lease));
+    var snapshotDomain = one(xml, "domain");
+    var savedLease =
+        Lease.parse(snapshotDomain)
+            .filter(lease::includes)
+            .orElseThrow(
+                () -> new IllegalStateException("Foreign or changed sandbox snapshot lease"));
+    paths.check(inspect(snapshotDomain, savedLease));
     // libvirt may retain a separate persistent definition in a live snapshot.
     if (!children(xml, null, "inactiveDomain").isEmpty()) {
       var saved = one(xml, "inactiveDomain");
       var domain = (Element) saved.getOwnerDocument().renameNode(saved, null, "domain");
-      paths.check(inspect(domain, lease));
+      paths.check(inspect(domain, savedLease));
     }
+    return savedLease;
   }
 
   private record DiskPaths(String root, String seed, List<String> backing) {

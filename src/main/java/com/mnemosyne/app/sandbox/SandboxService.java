@@ -155,7 +155,7 @@ final class SandboxService implements AutoCloseable {
                 specs.cpu(),
                 specs.ram(),
                 specs.disk(),
-                now.getEpochSecond(),
+                replacement == null ? now.getEpochSecond() : replacement.created(),
                 replacement == null
                     ? now.plus(specs.ttl()).getEpochSecond()
                     : replacement.expires(),
@@ -206,6 +206,12 @@ final class SandboxService implements AutoCloseable {
 
   void previewRemoval(Lease l) throws Exception {
     store.checked(l, d -> {});
+  }
+
+  void removeAfterRun(Lease original) throws Exception {
+    var current = find(original.id()).lease();
+    if (!current.includes(original)) throw new IllegalStateException("Sandbox ownership changed");
+    remove(current);
   }
 
   void remove(Lease l) throws Exception {
