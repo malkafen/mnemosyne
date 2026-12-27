@@ -8,6 +8,9 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Changed
 
+- Inventory validation rejects internal server fields (#127). On upgrade, remove
+  `id`, `init`, `volPath`, `extraVolPaths`, `reusedVolPaths`, `specHash`, `cloudInitSerial`,
+  `diskSource` and `interfaceNetwork` from server entries. Keep the key under `servers` as the ID.
 - `sandbox exec` and `copy` look up the target UUID directly, avoiding host-wide domain scans.
 
 ### Added
