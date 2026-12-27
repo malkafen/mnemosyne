@@ -20,7 +20,7 @@ public final class SandboxCli {
   private static final String COMMAND_HELP =
       "Append "
           + TAIL
-          + ". Arguments after -- are literal, including @file and --help. Streams guest stdout and stderr and returns its exit code.";
+          + ". Arguments after -- are literal, including @file and --help. Single-guest commands stream guest output and return its exit code.";
 
   @Spec CommandLine.Model.CommandSpec spec;
 
@@ -55,7 +55,7 @@ public final class SandboxCli {
   @Option(
       names = "--json",
       scope = ScopeType.INHERIT,
-      description = "JSON output (default). exec and run stream guest output.")
+      description = "JSON output (default). exec ID and run stream guest output.")
   boolean json;
 
   private List<String> command = List.of();
@@ -200,6 +200,7 @@ public final class SandboxCli {
                                   String.join(" ", o.description())))
                       .toList());
               if (STREAM.contains(name)) details.put("requiredTail", TAIL);
+              if (name.equals("exec")) details.put("outputByOption", Map.of("--session", "json"));
               result.put(name, details);
             });
     return result;
@@ -364,10 +365,26 @@ public final class SandboxCli {
       throw new IllegalArgumentException("Pass -- COMMAND [ARG...]");
   }
 
-  @Command(name = "exec", description = "Run a command on a sandbox.", footer = COMMAND_HELP)
-  int exec(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
+  @Command(
+      name = "exec",
+      description = "Run a command on one guest or a session.",
+      footer = COMMAND_HELP)
+  int exec(
+      @Parameters(index = "0", arity = "0..1", paramLabel = "ID") String id,
+      @Option(
+              names = "--session",
+              paramLabel = "SESSION",
+              description =
+                  "Run in parallel on this profile's session instead of ID. No stdin. Returns a JSON array with exit codes and bounded output.")
+          String session)
+      throws Exception {
     requireCommand();
+    if ((id == null) == (session == null))
+      throw new IllegalArgumentException("Pass one ID or --session SESSION");
+    if (session != null) Lease.checkSession(session);
+    else Lease.uuid(id);
     try (var s = service()) {
+      if (session != null) return new SessionExec(s, command).run(session);
       var l = s.store.runningGuest(id);
       return s.guest(l).exec(command, s.remaining(l));
     }

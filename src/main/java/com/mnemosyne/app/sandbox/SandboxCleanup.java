@@ -20,8 +20,7 @@ final class SandboxCleanup {
       if (ids == null) ids = List.of();
       if (session == null ? ids.isEmpty() : !ids.isEmpty())
         throw new IllegalArgumentException("Pass one or more IDs or --session SESSION");
-      if (session != null && !session.matches("[A-Za-z0-9_][A-Za-z0-9._-]{0,127}"))
-        throw new IllegalArgumentException("Invalid --session identifier");
+      if (session != null) Lease.checkSession(session);
       ids.forEach(Lease::uuid);
       if (new HashSet<>(ids).size() != ids.size())
         throw new IllegalArgumentException("Pass each sandbox ID only once");

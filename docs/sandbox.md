@@ -177,8 +177,10 @@ id=$(printf '%s' "$vm" | jq -er .id) || exit 1
 ```
 
 Use a literal `--` before the command. Arguments after it belong to the guest and
-are never interpreted by the CLI. `exec` and `run` stream stdin, stdout and stderr,
+are never interpreted by the CLI. `exec ID` and `run` stream stdin, stdout and stderr,
 returning the guest command status. Lifecycle events on stderr include the VM ID.
+Use [`exec --session SESSION`](sandbox-guest.md#run-on-a-session) for parallel execution
+with closed stdin and a JSON result for each guest.
 `copy` uploads a local file or directory, refusing symlinks. See [SSH access](sandbox-guest.md).
 Readiness and each transfer or command have separate timeouts bounded by lease expiry.
 
