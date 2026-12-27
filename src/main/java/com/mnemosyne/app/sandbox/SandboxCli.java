@@ -373,6 +373,23 @@ public final class SandboxCli {
     }
   }
 
+  @Command(name = "sync", description = "Upload changed project files from a Git working tree.")
+  int sync(
+      @Parameters(index = "0", paramLabel = "SOURCE") Path source,
+      @Parameters(index = "1", paramLabel = "ID:/absolute/path") String target)
+      throws Exception {
+    int colon = target.indexOf(':');
+    if (colon < 1) throw new IllegalArgumentException("Use ID:/absolute/guest/path");
+    String id = target.substring(0, colon);
+    Lease.uuid(id);
+    var sync = new ProjectSync(source, Path.of(target.substring(colon + 1)));
+    try (var s = service()) {
+      var l = s.store.runningGuest(id);
+      int uploaded = sync.run(s.guest(l), s.remaining(l));
+      return print(Map.of("id", id, "status", "synced", "uploaded", uploaded));
+    }
+  }
+
   @Command(name = "copy", description = "Upload a local file or directory to a sandbox.")
   int copy(
       @Parameters(index = "0", paramLabel = "SOURCE") String source,

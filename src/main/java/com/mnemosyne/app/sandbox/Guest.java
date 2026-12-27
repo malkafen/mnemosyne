@@ -103,10 +103,14 @@ public record Guest(
    * Streams stdin, stdout and stderr, preserving the command's argument boundaries and exit code.
    */
   public int exec(List<String> argv, Duration timeout) throws Exception {
+    return GuestProcess.STREAM.run(pinnedCommand(argv), timeout);
+  }
+
+  List<String> pinnedCommand(List<String> argv) throws IOException {
+    requirePin();
     var command = ssh(pin());
     command.add(remoteCommand(argv));
-    requirePin();
-    return GuestProcess.STREAM.run(command, timeout);
+    return command;
   }
 
   String remoteCommand(List<String> argv) {
