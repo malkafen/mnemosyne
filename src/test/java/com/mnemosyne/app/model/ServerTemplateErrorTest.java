@@ -1,10 +1,12 @@
 package com.mnemosyne.app.model;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.mnemosyne.app.exception.TemplateException;
 import com.mnemosyne.app.exception.XmlParseException;
+import com.mnemosyne.app.utils.XmlUtil;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,6 +44,8 @@ class ServerTemplateErrorTest {
       """;
   private static final String SERIAL = "<entry name='serial'/>";
   private static final String DISK_SOURCE = "<source file=''/>";
+  private static final String BACKING_STORE =
+      "<backingStore type='file'><source file='/images/base.qcow2'/></backingStore>";
   private static final String INTERFACE = "<interface><source network=''/></interface>";
   private static final String NO_INIT = "No init marker with a token for server 'web-01'";
   private static final String NO_PATH =
@@ -136,6 +140,25 @@ class ServerTemplateErrorTest {
   void domainMissingRequiredElement(String remove, String expected) throws IOException {
     Files.writeString(domain, DOMAIN.replace(remove, ""));
     assertMissing(server::buildServerXml, domain, expected);
+  }
+
+  @Test
+  void backingStoreCannotSupplyTheRootDiskSource() throws IOException {
+    server.setExtraDisks(List.of());
+    Files.writeString(domain, DOMAIN.replace(DISK_SOURCE, BACKING_STORE));
+
+    assertMissing(server::buildServerXml, domain, "<source> inside <disk device='disk'>");
+  }
+
+  @Test
+  void rootDiskSourceMayFollowTheBackingStore() throws IOException {
+    Files.writeString(domain, DOMAIN.replace(DISK_SOURCE, BACKING_STORE + DISK_SOURCE));
+
+    String xml = server.buildServerXml();
+
+    assertThat(xml).containsOnlyOnce("/images/base.qcow2");
+    assertThat(XmlUtil.diskPaths(xml))
+        .containsExactly("/images/web-01.qcow2", "/images/web-01-data.qcow2");
   }
 
   @Test
