@@ -105,12 +105,29 @@ final class SandboxService implements AutoCloseable {
     return free;
   }
 
-  record Request(String os, SandboxProfile.Specs specs, int count, String name) {
+  record Request(
+      String os, SandboxProfile.Specs specs, int count, String name, List<String> labels) {
+    Request(String os, SandboxProfile.Specs specs, int count, String name) {
+      this(os, specs, count, name, List.of());
+    }
+
     Request {
+      labels = List.copyOf(labels);
       if (name != null) {
+        if (!labels.isEmpty())
+          throw new IllegalArgumentException("Pass only one of --name and --names");
         if (count != 1) throw new IllegalArgumentException("--name requires --count 1");
         SandboxProfile.checkName("--name", name);
       }
+      if (!labels.isEmpty() && count != labels.size())
+        throw new IllegalArgumentException("--count must match the number of labels");
+      for (String label : labels) SandboxProfile.checkName("--names", label);
+      if (new HashSet<>(labels).size() != labels.size())
+        throw new IllegalArgumentException("Use distinct labels in --names");
+    }
+
+    String label(int index) {
+      return labels.isEmpty() ? name : labels.get(index);
     }
   }
 
@@ -167,7 +184,7 @@ final class SandboxService implements AutoCloseable {
                 replacement == null
                     ? now.plus(specs.ttl()).getEpochSecond()
                     : replacement.expires(),
-                request.name());
+                request.label(created.size()));
         var seed = new Seed(l.id(), l.cidr(), profile.gateway(), profile.dns(), publicKey);
         var provisioner = new Provisioner(connection, l.pool(), l.network());
         if (dryRun || replacement != null) {

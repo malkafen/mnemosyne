@@ -292,21 +292,24 @@ public final class SandboxCli {
   @Command(name = "create", description = "Provision guests and wait for SSH and cloud-init.")
   int create(
       @Mixin Shape shape,
-      @Option(
-              names = "--count",
-              description = "Number of guests (default 1).",
-              paramLabel = "N",
-              defaultValue = "1")
-          int count,
+      @Option(names = "--count", description = "Number of guests (default 1).", paramLabel = "N")
+          Integer count,
       @Option(
               names = "--name",
               paramLabel = "LABEL",
               description = "Optional non-unique label for one guest (--count 1).")
           String name,
+      @Option(
+              names = "--names",
+              paramLabel = "LABEL,...",
+              description = "Distinct guest labels in order. Implies --count. Omit --name.")
+          String names,
       @Option(names = "--dry-run", description = "Preview only.") boolean dry)
       throws Exception {
     var p = SandboxProfile.load(file);
-    var request = new SandboxService.Request(shape.os, shape.resolve(p), count, name);
+    var labels = names == null ? List.<String>of() : List.of(names.split(",", -1));
+    if (count == null) count = labels.isEmpty() ? 1 : labels.size();
+    var request = new SandboxService.Request(shape.os, shape.resolve(p), count, name, labels);
     try (var s = service(p)) {
       var leases = s.lock(() -> s.provision(request, dry));
       if (!dry)

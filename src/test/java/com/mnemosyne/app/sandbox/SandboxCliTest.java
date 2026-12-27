@@ -84,6 +84,13 @@ class SandboxCliTest {
         "create --os debian-13 --name client --count 2",
         "create --os debian-13 --name bad<name",
         "create --os debian-13 --name=",
+        "create --os debian-13 --names=",
+        "create --os debian-13 --names db,",
+        "create --os debian-13 --names db,,api",
+        "create --os debian-13 --names db,db",
+        "create --os debian-13 --names db,bad/name",
+        "create --os debian-13 --names db,api --count 3",
+        "create --os debian-13 --names db,api --name db",
         "list --timeout 0s",
         "capabilities extra"
       })
@@ -134,6 +141,49 @@ class SandboxCliTest {
         .when(() -> Hypervisor.connect(anyString(), anyString(), anyString(), anyInt(), eq(false)))
         .thenReturn(conn);
     return conn;
+  }
+
+  @Test
+  void namedGroupSharesSessionInInputOrder(@org.junit.jupiter.api.io.TempDir Path dir)
+      throws Exception {
+    var profile = profile(dir);
+    var request =
+        new SandboxService.Request("debian-13", profile.defaults(), 2, null, List.of("db", "api"));
+    try (var hypervisor = mockStatic(Hypervisor.class);
+        var provisioners = mockConstruction(Provisioner.class)) {
+      connect(hypervisor);
+      try (var service = new SandboxService(profile, dir, Duration.ofMinutes(1))) {
+        for (boolean preview : List.of(true, false)) {
+          var leases = service.provision(request, preview);
+          assertEquals(request.labels(), leases.stream().map(Lease::name).toList());
+          assertEquals(leases.get(0).session(), leases.get(1).session());
+          assertNotEquals(leases.get(0).id(), leases.get(1).id());
+        }
+      }
+    }
+  }
+
+  @Test
+  void namesInferCountAndAcceptMatchingCount() throws Exception {
+    try (var services =
+        mockConstruction(
+            SandboxService.class,
+            (s, c) -> {
+              when(s.lock(any()))
+                  .thenAnswer(i -> ((SandboxService.Work<?>) i.getArgument(0)).perform());
+              when(s.provision(any(), eq(true))).thenReturn(List.of(L, L));
+            })) {
+      String args = "-f " + FILE + " create --os debian-13 --dry-run --names db,api";
+      for (String suffix : List.of("", " --count 2"))
+        assertEquals(0, SandboxCli.execute((args + suffix).split(" ")));
+      for (var service : services.constructed())
+        verify(service)
+            .provision(
+                argThat(
+                    request ->
+                        request.count() == 2 && request.labels().equals(List.of("db", "api"))),
+                eq(true));
+    }
   }
 
   @Test
