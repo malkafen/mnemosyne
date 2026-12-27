@@ -42,7 +42,7 @@ final class ServerDiskXml {
   }
 
   private void setSourceFile(Element disk, String path) {
-    Element source = (Element) disk.getElementsByTagName("source").item(0);
+    Element source = XmlUtil.diskSource(disk);
     if (source == null) {
       throw new TemplateException(
           xml.missing(
