@@ -77,10 +77,6 @@ the first boot: changing them later does not reconfigure an existing guest.
 Each group, server and entry in `extraDisks` must be a mapping. A null entry is invalid,
 even though the entire `servers` or `extraDisks` collection may be empty.
 
-Only the server fields in the table are accepted. Use the key under `servers` as the server ID.
-Remove any nested `id` and internal fields such as `volPath` or `init` from older inventories.
-Mnemosyne rejects unknown fields before connecting to a hypervisor.
-
 When running in Docker, `key` and template paths are paths **inside the container**.
 
 ### A group of no VMs
@@ -175,13 +171,9 @@ Which values Mnemosyne fills in and which are passed through is described, with 
   definitions meant to run unchanged on any libvirt/KVM host: no emulator path, no pinned machine
   version, no hand-assigned device addresses. Every element carries a comment explaining why it is
   there. A template lacking an element Mnemosyne must fill in is rejected by name.
-- Place `<source file=''/>` directly inside the first `<disk device='disk'>`. A `<source>`
-  inside `<backingStore>` belongs to the base image and stays unchanged.
 - Extra disks are copies of the first `<disk device='disk'>` in `server.xml`, so `bus`, `discard`,
   `cache` and `io` set on the root disk apply to every data disk. `volume.xml` describes them too;
   they are created empty instead of cloned.
-- Each cloud-init template must contain a YAML mapping. A lone `---` or `null` is invalid.
-  Use `{}` for minimal meta-data or user-data. Network-config requires an `ethernets.vif0` mapping.
 - [`user-data.yml`](../templates/user-data.yml) and
   [`network-config.yml`](../templates/network-config.yml) are working defaults with a placeholder
   SSH key; the `*.example.yml` files are the annotated reference.

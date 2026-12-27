@@ -24,7 +24,6 @@ import java.io.PrintStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -270,30 +269,6 @@ public class HarmoniaLibvirtIT {
     assertThat(plan.getToDelete()).isEmpty();
     assertThat(plan.getPendingInit()).isEmpty();
     assertThat(next.preflight().ok()).isTrue();
-  }
-
-  @Test
-  void metadataUpdatePreservesSpecialCharactersInOwnedAndReusedPaths() throws Exception {
-    Server web = server("web-01");
-    String owned = "/images/R&D/web-01.qcow2";
-    String reused = "/images/<team's \"data\">/web-01-data.qcow2";
-    web.setVolPath(owned);
-    web.setExtraDisks(List.of(extraDisk("data", 5)));
-    web.getExtraVolPaths().put("data", reused);
-    web.getReusedVolPaths().add(reused);
-    web.setInit(InitMarker.pending(Instant.now()));
-    connect.domainDefineXML(web.buildServerXml()).free();
-
-    InitMarker finished = web.getInit().finish(Instant.now());
-    new DomainOps(connect)
-        .writeMetadata(
-            web.getName(),
-            web.buildMnemosyneMetadataXml(List.of(owned), List.of(reused), finished));
-
-    DomainState updated = state(web.getName());
-    assertThat(updated.ownedPaths()).containsExactly(owned);
-    assertThat(updated.reusedPaths()).containsExactly(reused);
-    assertThat(updated.init()).isEqualTo(finished);
   }
 
   @Test

@@ -71,8 +71,8 @@ final class HarmoniaPhase {
     }
 
     ExecutorService pool = Executors.newFixedThreadPool(workers, HarmoniaPhase::worker);
-    List<Future<?>> running = new ArrayList<>(items.size());
     try {
+      List<Future<?>> running = new ArrayList<>(items.size());
       for (int i = 0; i < items.size(); i++) {
         T item = items.get(i);
         Report block = blocks.get(i);
@@ -80,11 +80,10 @@ final class HarmoniaPhase {
       }
       await(running);
     } finally {
+      // Both in a finally, and in this order: whatever stopped the phase, the entries that did
+      // finish are on the host and belong in the report.
       stopWorkers(pool);
-      // A worker still inside libvirt at the deadline may keep writing to its block.
-      for (int i = 0; i < running.size(); i++) {
-        if (running.get(i).isDone()) report.merge(blocks.get(i));
-      }
+      blocks.forEach(report::merge);
     }
   }
 
@@ -117,23 +116,12 @@ final class HarmoniaPhase {
   /** Stops a phase's workers and waits for them, because their blocks are read straight after. */
   private static void stopWorkers(ExecutorService pool) {
     pool.shutdownNow();
-    boolean interrupted = Thread.interrupted();
-    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WORKER_STOP_WAIT_S);
     try {
-      while (!pool.isTerminated()) {
-        long remaining = deadline - System.nanoTime();
-        if (remaining <= 0) {
-          log.debug("Omitting unfinished work after {}s", WORKER_STOP_WAIT_S);
-          return;
-        }
-        try {
-          pool.awaitTermination(remaining, TimeUnit.NANOSECONDS);
-        } catch (InterruptedException e) {
-          interrupted = true;
-        }
-      }
-    } finally {
-      if (interrupted) Thread.currentThread().interrupt();
+      if (!pool.awaitTermination(WORKER_STOP_WAIT_S, TimeUnit.SECONDS))
+        log.debug(
+            "A worker did not stop within {}s; its report block may be short", WORKER_STOP_WAIT_S);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
     }
   }
 

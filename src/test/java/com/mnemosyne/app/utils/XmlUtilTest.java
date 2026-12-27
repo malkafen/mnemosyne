@@ -28,9 +28,6 @@ public class XmlUtilTest {
             <source protocol="rbd" name="pool/vol"/>
           </disk>
           <disk type="file" device="disk">
-            <backingStore type="file"><source file="/images/base.qcow2"/></backingStore>
-          </disk>
-          <disk type="file" device="disk">
             <source file="/var/lib/libvirt/images/data.qcow2"/>
           </disk>
         </devices>

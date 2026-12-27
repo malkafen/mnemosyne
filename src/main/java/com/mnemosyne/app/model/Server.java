@@ -1,9 +1,5 @@
 package com.mnemosyne.app.model;
 
-import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE;
-
-import com.fasterxml.jackson.annotation.JsonAutoDetect;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.mnemosyne.app.utils.Sha256Util;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -19,11 +15,6 @@ import org.w3c.dom.Document;
 
 @Setter
 @Getter
-@JsonAutoDetect(
-    fieldVisibility = NONE,
-    getterVisibility = NONE,
-    isGetterVisibility = NONE,
-    setterVisibility = NONE)
 public class Server {
 
   private static final String IPV4_PATTERN =
@@ -45,7 +36,6 @@ public class Server {
           + " not starting or ending with '-' (e.g. web-01 or web-01.example.lan)";
 
   @Pattern(regexp = HOSTNAME_PATTERN, message = "Server name " + HOSTNAME_MESSAGE)
-  @JsonProperty
   private String name;
 
   // The id is the name whenever `name` is left out, so it is held to the same rule.
@@ -53,36 +43,32 @@ public class Server {
   @Pattern(regexp = HOSTNAME_PATTERN, message = "Server id " + HOSTNAME_MESSAGE)
   private String id;
 
+  private String specHash;
+
   @Min(value = 1, message = "CPU must be at least 1")
   @Max(value = 128, message = "CPU must not exceed 128")
-  @JsonProperty
   private int cpu;
 
   @Min(value = 256, message = "RAM must be at least 256 MiB")
   @Max(value = 1048576, message = "RAM must not exceed 1048576 MiB (1 TiB)")
-  @JsonProperty
   private long ram;
 
   @NotBlank(message = "IP address is required")
   @Pattern(
       regexp = IPV4_CIDR_PATTERN,
       message = "IP must be in CIDR notation (e.g. 192.168.70.70/24)")
-  @JsonProperty
   private String ip;
 
   @Pattern(
       regexp = IPV4_PATTERN,
       message = "Gateway must be a valid IPv4 address (e.g. 192.168.70.1)")
-  @JsonProperty
   private String gateway;
 
   @Positive(message = "Disk size must be greater than 0")
   @Min(value = 10, message = "Disk size must be at least 10 GiB")
-  @JsonProperty
   private int disk = 30;
 
   @NotBlank(message = "Storage pool name is required")
-  @JsonProperty
   private String pool = "default";
 
   /**
@@ -103,13 +89,12 @@ public class Server {
    */
   private Map<String, String> extraVolPaths = new LinkedHashMap<>();
 
-  @JsonProperty private Templates templates;
+  private Templates templates;
 
-  @JsonProperty private String volLookup;
+  private String volLookup;
 
   @NotBlank(message = "Cloud-init metadata base URL is required")
   @Pattern(regexp = "^https?://.+", message = "metaUrl must be a valid HTTP/HTTPS URL")
-  @JsonProperty
   private String metaUrl;
 
   private String volPath = null;
@@ -129,17 +114,15 @@ public class Server {
   private InitMarker init;
 
   @NotBlank(message = "Libvirt network name is required")
-  @JsonProperty
   private String network = "default";
 
   /** Whether the VM should be running; reconciled on every run, not only at creation. */
-  @JsonProperty private boolean launch = true;
+  private boolean launch = true;
 
   /** Libvirt autostart; {@code null} leaves whatever the domain already has. */
-  @JsonProperty private Boolean autostart;
+  private Boolean autostart;
 
   /** An {@code extraDisks:} key present but empty deserializes to null; an absent list is fine. */
-  @JsonProperty
   public void setExtraDisks(List<ExtraDisk> extraDisks) {
     this.extraDisks = extraDisks == null ? List.of() : extraDisks;
   }
@@ -276,5 +259,20 @@ public class Server {
 
   public String buildNetworkConfigYaml() {
     return new ServerCloudInit(this).buildNetworkConfigYaml();
+  }
+
+  // Jackson binds setters of any visibility, so these three count as inventory properties: without
+  // them the known properties listed in its unknown-field error change.
+
+  private void setCloudInitSerial(Document doc) {
+    new ServerDomainXml(this).setCloudInitSerial(doc);
+  }
+
+  private void setDiskSource(Document doc) {
+    new ServerDiskXml(this).setDiskSource(doc);
+  }
+
+  private void setInterfaceNetwork(Document doc) {
+    new ServerDomainXml(this).setInterfaceNetwork(doc);
   }
 }
