@@ -118,7 +118,7 @@ class SandboxCliTest {
     }
   }
 
-  private static SandboxProfile profile(Path dir) throws Exception {
+  static SandboxProfile profile(Path dir) throws Exception {
     var key = Files.createFile(dir.resolve("identity"));
     Files.writeString(dir.resolve("identity.pub"), "ssh-ed25519 AQID");
     Path config =
@@ -128,7 +128,7 @@ class SandboxCliTest {
     return SandboxProfile.load(config);
   }
 
-  private static Connect connect(MockedStatic<Hypervisor> hypervisor) throws Exception {
+  static Connect connect(MockedStatic<Hypervisor> hypervisor) throws Exception {
     var conn = mock(Connect.class);
     var pool = mock(org.libvirt.StoragePool.class);
     var info = mock(org.libvirt.StoragePoolInfo.class);

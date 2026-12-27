@@ -132,7 +132,13 @@ final class SandboxService implements AutoCloseable {
   }
 
   List<Lease> provision(Request request, boolean dryRun) throws Exception {
-    return provision(request, dryRun, null);
+    if (request.count() < 1 || request.count() > profile.limits().maxVMs())
+      throw new IllegalArgumentException("Requested count exceeds available sandbox slots");
+    return provision(Collections.nCopies(request.count(), request), dryRun, null, false);
+  }
+
+  List<Lease> lab(List<Request> roles, boolean dryRun) throws Exception {
+    return provision(roles, dryRun, null, true);
   }
 
   Lease reset(String id) throws Exception {
@@ -141,42 +147,93 @@ final class SandboxService implements AutoCloseable {
     var spec =
         profile.resolve(
             old.os(), old.cpu(), old.ram(), old.disk(), (old.expires() - old.created()) + "s");
-    return provision(new Request(old.os(), spec, 1, old.name()), false, old).get(0);
+    var request = new Request(old.os(), spec, 1, old.name());
+    return provision(List.of(request), false, old, old.session().startsWith("lab-")).get(0);
   }
 
-  private List<Lease> provision(Request request, boolean dryRun, Lease replacement)
-      throws Exception {
-    var specs = request.specs();
-    int count = request.count();
-    String os = request.os();
-    var entries = store.all().stream().filter(e -> !e.lease().equals(replacement)).toList();
-    var addresses = allocate(profile, entries, count);
+  private void checkCapacity(List<Request> requests) throws Exception {
+    long disk = requests.stream().mapToLong(r -> r.specs().disk()).sum();
+    long ram = requests.stream().mapToLong(r -> r.specs().ram()).sum();
     var pool = connection.storagePoolLookupByName(profile.pool());
     try {
-      if (pool.getInfo().available / (1L << 30) - 1 < (long) specs.disk() * count)
+      if (pool.getInfo().available / (1L << 30) - 1 < disk)
         throw new IllegalStateException("Insufficient pool space with 1 GiB reserve");
     } finally {
       pool.free();
     }
-    if (connection.getFreeMemory() / (1L << 20) - 1024 < (long) specs.ram() * count)
+    if (connection.getFreeMemory() / (1L << 20) - 1024 < ram)
       throw new IllegalStateException("Insufficient host RAM with 1 GiB reserve");
+  }
+
+  private List<Lease> provision(
+      List<Request> requests, boolean dryRun, Lease replacement, boolean lab) throws Exception {
+    var entries = store.all().stream().filter(e -> !e.lease().equals(replacement)).toList();
+    var addresses = allocate(profile, entries, requests.size());
+    checkCapacity(requests);
     if (!Files.isRegularFile(Path.of(profile.guestKey())))
       throw new IllegalArgumentException("Missing guestKey");
     String publicKey = Files.readString(Path.of(profile.guestKey() + ".pub"));
-    String session = replacement == null ? UUID.randomUUID().toString() : replacement.session();
+    String session =
+        replacement == null ? (lab ? "lab-" : "") + UUID.randomUUID() : replacement.session();
+    if (lab && replacement != null) addresses = resetAddress(replacement, entries);
+    List<Member> members = new ArrayList<>();
+    for (int i = 0; i < requests.size(); i++) {
+      var id = "sb-" + UUID.randomUUID().toString().replace("-", "");
+      var provisioner = new Provisioner(connection, profile.pool(), profile.network());
+      var request = requests.get(i);
+      if (lab && !dryRun && replacement == null)
+        provisioner.preflight(
+            id, Lease.uuid(id), profile.images().get(request.os()), request.specs().disk());
+      members.add(new Member(id, addresses.get(i), request, provisioner));
+    }
+    var hosts = lab ? hosts(members, entries, session) : List.<String>of();
+    return create(new Group(members, session, hosts), publicKey, dryRun, replacement);
+  }
+
+  private List<String> resetAddress(Lease replacement, List<SandboxStore.Entry> entries) {
+    if (!profile.addresses().contains(replacement.cidr())
+        || entries.stream()
+            .map(SandboxStore.Entry::lease)
+            .anyMatch(
+                l -> l.network().equals(profile.network()) && l.ip().equals(replacement.ip())))
+      throw new IllegalStateException("Lab address unavailable for reset");
+    return List.of(replacement.cidr());
+  }
+
+  private List<String> hosts(
+      List<Member> members, List<SandboxStore.Entry> entries, String session) {
+    List<String> hosts = new ArrayList<>();
+    for (var member : members)
+      hosts.add(member.address().split("/")[0] + " " + member.request().name());
+    for (var e : entries) {
+      var l = e.lease();
+      if (store.owns(l) && session.equals(l.session())) hosts.add(l.ip() + " " + l.name());
+    }
+    return hosts;
+  }
+
+  private record Member(String id, String address, Request request, Provisioner provisioner) {}
+
+  private record Group(List<Member> members, String session, List<String> hosts) {}
+
+  private List<Lease> create(Group group, String publicKey, boolean dryRun, Lease replacement)
+      throws Exception {
     List<Lease> created = new ArrayList<>();
     try {
-      for (String address : addresses) {
+      for (var member : group.members()) {
+        var request = member.request();
+        var specs = request.specs();
+        var os = request.os();
         var now = Instant.now();
         var l =
             new Lease(
-                "sb-" + UUID.randomUUID().toString().replace("-", ""),
+                member.id(),
                 profile.owner(),
-                session,
+                group.session(),
                 profile.pool(),
                 profile.network(),
                 os,
-                address,
+                member.address(),
                 specs.cpu(),
                 specs.ram(),
                 specs.disk(),
@@ -186,7 +243,8 @@ final class SandboxService implements AutoCloseable {
                     : replacement.expires(),
                 request.label(created.size()));
         var seed = new Seed(l.id(), l.cidr(), profile.gateway(), profile.dns(), publicKey);
-        var provisioner = new Provisioner(connection, l.pool(), l.network());
+        if (!group.hosts().isEmpty()) seed = seed.withHosts(group.hosts());
+        var provisioner = member.provisioner();
         if (dryRun || replacement != null) {
           provisioner.preflight(l.id(), l.uuid(), profile.images().get(os), l.disk());
         }
@@ -203,14 +261,19 @@ final class SandboxService implements AutoCloseable {
       return created;
     } catch (Exception failure) {
       if (dryRun) throw failure;
-      for (var l : created)
-        try {
-          remove(l);
-        } catch (Exception e) {
-          failure.addSuppressed(e);
-          SandboxCli.event("cleanup_failed", l);
-        }
+      rollback(created, failure);
       throw failure;
+    }
+  }
+
+  private void rollback(List<Lease> created, Exception failure) {
+    for (var l : created) {
+      try {
+        remove(l);
+      } catch (Exception e) {
+        failure.addSuppressed(e);
+        SandboxCli.event("cleanup_failed", l);
+      }
     }
   }
 

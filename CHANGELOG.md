@@ -8,6 +8,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Changed
 
+- `sandbox exec --name` accepts a unique guest role. Define roles and their resources
+  in a [YAML lab](docs/sandbox-lab.md) and manage the session with `sandbox up` and `down`.
 - Inventory validation rejects internal server fields (#127). On upgrade, remove
   `id`, `init`, `volPath`, `extraVolPaths`, `reusedVolPaths`, `specHash`, `cloudInitSerial`,
   `diskSource` and `interfaceNetwork` from server entries. Keep the key under `servers` as the ID.

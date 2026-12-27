@@ -113,6 +113,12 @@ A container needs the profile and keys mounted read-only at the configured paths
 and a writable state directory shared with the collector. The local file
 `configs/sandbox.yml` is excluded from both Git and the Docker build context.
 
+## Multi-guest labs
+
+Use [YAML sandbox labs](sandbox-lab.md) to start different guest roles in one
+session with `sandbox up -f lab.yml`. After `up`, `-f` selects the lab file.
+Use `--profile FILE` for the operator profile.
+
 ## Agent workflow
 
 ```bash
@@ -129,8 +135,8 @@ sandbox list | jq -r '.[] | select(.name == "client") | .ip'
 Use `--name LABEL` to record a role when creating a single guest (`--count 1`).
 Choose 1-127 ASCII letters, digits, dots, underscores or hyphens, starting with a
 letter or digit. Labels can repeat. They leave the hostname unchanged, and commands
-still take the guest ID. The `name` field appears in `create`, `list` and `inspect`
-only for labelled guests.
+take the guest ID. `exec --name LABEL` also accepts a unique label. The `name`
+field appears in `create`, `list` and `inspect` only for labelled guests.
 
 For a group, use `sandbox create --os debian-13 --names db,api`. The labels must
 be distinct within the request and follow the same syntax as `--name`. Omit `--name`

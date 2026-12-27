@@ -6,7 +6,17 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-record Seed(String id, String cidr, String gateway, List<String> dns, String publicKey) {
+record Seed(
+    String id,
+    String cidr,
+    String gateway,
+    List<String> dns,
+    String publicKey,
+    List<String> hosts) {
+  Seed(String id, String cidr, String gateway, List<String> dns, String publicKey) {
+    this(id, cidr, gateway, dns, publicKey, List.of());
+  }
+
   Seed {
     if (!id.matches("sb-[0-9a-f]{32}")) throw new IllegalArgumentException("Invalid sandbox id");
     if (!cidr.matches("[0-9.]+/[0-9]{1,2}") || (gateway != null && !gateway.matches("[0-9.]+"))) {
@@ -15,6 +25,10 @@ record Seed(String id, String cidr, String gateway, List<String> dns, String pub
     dns = List.copyOf(dns);
     if (dns.stream().anyMatch(address -> !address.matches("[0-9.]+")))
       throw new IllegalArgumentException("Invalid sandbox DNS address");
+    hosts = List.copyOf(hosts);
+    for (String line : hosts)
+      if (!line.matches("[0-9.]+ [A-Za-z0-9-]+"))
+        throw new IllegalArgumentException("Invalid lab host");
     String[] fields = publicKey.strip().split("[ \\t]+", 3);
     if (fields.length < 2
         || !fields[0].matches("(ssh-|ecdsa-|sk-)[a-zA-Z0-9@._-]+")
@@ -22,6 +36,10 @@ record Seed(String id, String cidr, String gateway, List<String> dns, String pub
       throw new IllegalArgumentException("guestKey requires a valid OpenSSH .pub file");
     }
     publicKey = fields[0] + " " + fields[1];
+  }
+
+  Seed withHosts(List<String> peers) {
+    return new Seed(id, cidr, gateway, dns, publicKey, peers);
   }
 
   String mac() {
@@ -44,7 +62,16 @@ record Seed(String id, String cidr, String gateway, List<String> dns, String pub
           - path: /etc/mnemosyne-id
             content: '%s'
         """
-        .formatted(publicKey, id);
+            .formatted(publicKey, id)
+        + (hosts.isEmpty()
+            ? ""
+            : """
+              - path: /etc/hosts
+                append: true
+                content: |
+                  %s
+            """
+                .formatted(String.join("\n      ", hosts)));
   }
 
   String networkConfig() {
