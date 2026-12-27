@@ -30,6 +30,25 @@ Uploads use recursive `scp` from a local path to a guest path. Only regular file
 directories are accepted. The runner checks for symlinks before uploading. Use a trusted
 source tree that will stay unchanged during the transfer.
 
+## Download test results
+
+```bash
+sandbox pull "$id":/tmp/report.xml ./report.xml
+sandbox pull "$id":/tmp/test-results ./artifacts
+```
+
+Pull before resetting or destroying the guest. Use an absolute guest path.
+The guest needs Python 3. The runner verifies the SSH pin and guest ID, streams
+regular files and directories into a temporary directory and publishes the
+result only after a successful transfer. Keep the source stable during download.
+Symlinks and special files are refused. File permissions and dates are not copied.
+
+Choose a new local path or an existing directory to receive the source by name.
+The parent must already exist without symlinks. Existing results are never
+overwritten. Use `--max-bytes N` to change the default 1 GiB total byte limit.
+One transfer accepts at most 10,000 entries including the root.
+The JSON result includes the final local `path`.
+
 ## Repeated commands
 
 ### Run on a session

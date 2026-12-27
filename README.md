@@ -204,7 +204,8 @@ mvn test              # unit tests, libvirt mocked
 mvn verify            # + *IT: the reconciler against libvirt's in-memory test driver
 ```
 
-`mvn verify` needs only the libvirt client library (`libvirt0`): the integration tests open
+The sandbox download integration tests run the guest script locally with Python 3.
+The VM integration tests in `mvn verify` use the libvirt client library (`libvirt0`) to open
 `test:///` connections to [`src/test/resources/libvirt/test-node.xml`](src/test/resources/libvirt/test-node.xml),
 so no daemon, KVM or hypervisor is involved. The test driver cannot resize a volume or a block
 device and cannot attach a disk to the persistent config, so growing and adding disks stay covered

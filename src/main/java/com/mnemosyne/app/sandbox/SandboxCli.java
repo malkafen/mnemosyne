@@ -405,6 +405,25 @@ public final class SandboxCli {
     }
   }
 
+  @Command(name = "pull", description = "Download a guest file or directory without overwriting.")
+  int pull(
+      @Parameters(index = "0", paramLabel = "ID:/absolute/path") String source,
+      @Parameters(index = "1", paramLabel = "DESTINATION") Path destination,
+      @Option(
+              names = "--max-bytes",
+              paramLabel = "N",
+              defaultValue = "1073741824",
+              description = "Maximum total file bytes (default 1 GiB).")
+          long limit)
+      throws Exception {
+    var request = GuestPull.parse(source, destination, limit);
+    try (var s = service()) {
+      var l = s.store.runningGuest(request.id());
+      request.download(s.guest(l), s.remaining(l));
+      return print(Map.of("id", l.id(), "status", "pulled", "path", request.target().toString()));
+    }
+  }
+
   @Command(
       name = "run",
       description = "Provision one guest, run a command and clean up.",
