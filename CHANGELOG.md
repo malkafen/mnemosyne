@@ -19,6 +19,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   guest in its original session so group cleanup includes its replacement.
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.
+- `sandbox create --names db,api` assigns labels in order within a shared session.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
 
 ### Fixed

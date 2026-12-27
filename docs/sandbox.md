@@ -132,6 +132,12 @@ letter or digit. Labels can repeat. They leave the hostname unchanged, and comma
 still take the guest ID. The `name` field appears in `create`, `list` and `inspect`
 only for labelled guests.
 
+For a group, use `sandbox create --os debian-13 --names db,api`. The labels must
+be distinct within the request and follow the same syntax as `--name`. Omit `--name`
+and either omit `--count` or set it to the number of labels. Guests share one session.
+The response follows label order, including with `--dry-run`. One label returns
+one object. Labels can repeat across sessions.
+
 Use `-f FILE` or `--profile FILE` to override the profile location. The default is
 `/etc/mnemosyne/sandbox.yml`. The CLI never asks for confirmation. Management commands
 write one JSON value on stdout by default. `--json` is accepted explicitly. Events
