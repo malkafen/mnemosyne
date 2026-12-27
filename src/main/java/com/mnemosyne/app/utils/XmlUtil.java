@@ -75,19 +75,6 @@ public class XmlUtil {
 
   public static final String MNEM_NS = "https://mnemosyne.dev/schema/v1";
 
-  /** Escapes a value for an XML attribute, preserving whitespace through XML normalization. */
-  public static String escapeAttribute(String value) {
-    return value
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("'", "&apos;")
-        .replace("\"", "&quot;")
-        .replace("\t", "&#9;")
-        .replace("\n", "&#10;")
-        .replace("\r", "&#13;");
-  }
-
   /**
    * Memory in domain XML is always KiB — libvirt normalizes every {@code <memory>} element to KiB
    * on define, so Mnemosyne writes KiB too and never has to trust the {@code unit} attribute it
@@ -289,7 +276,7 @@ public class XmlUtil {
       if (!"disk".equals(disk.getAttribute("device"))) {
         continue;
       }
-      Element source = diskSource(disk);
+      Element source = (Element) disk.getElementsByTagName("source").item(0);
       if (source == null) {
         continue;
       }
@@ -300,14 +287,6 @@ public class XmlUtil {
       found.add(new Disk(targetDev(disk), file, childText(disk, "serial")));
     }
     return found;
-  }
-
-  /** The disk's own source, or null. A nested backing store has a separate source. */
-  public static Element diskSource(Element disk) {
-    for (Node node = disk.getFirstChild(); node != null; node = node.getNextSibling()) {
-      if (node instanceof Element child && "source".equals(child.getTagName())) return child;
-    }
-    return null;
   }
 
   /**

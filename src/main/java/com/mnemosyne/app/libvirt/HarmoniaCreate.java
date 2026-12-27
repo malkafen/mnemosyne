@@ -106,22 +106,18 @@ final class HarmoniaCreate {
    */
   private List<String> rollback(String name, List<String> created) {
     if (created.isEmpty()) return List.of();
-    List<String> kept = created;
     try {
-      if (domainOps.isDefined(name)) {
-        log.debug("[ {} ] domain '{}' is still defined, its volumes are kept", group, name);
-      } else {
-        kept = storageOps.tryDeleteVolumes(created, name).failedPaths();
+      if (!domainOps.isDefined(name)) {
+        storageOps.deleteVolumes(created, name);
+        return created.stream().map(p -> p + " - created by this attempt, deleted").toList();
       }
+      log.debug("[ {} ] domain '{}' is still defined, its volumes are kept", group, name);
     } catch (LibvirtException | RuntimeException e) {
       log.debug("[ {} ] rollback of the volumes of '{}' failed", group, name, e);
     }
-    List<String> lines = new ArrayList<>();
-    for (String path : created) {
-      String outcome = kept.contains(path) ? "left in the pool: delete it by hand" : "deleted";
-      lines.add(path + " - created by this attempt, " + outcome);
-    }
-    return lines;
+    return created.stream()
+        .map(p -> p + " - created by this attempt, left in the pool: delete it by hand")
+        .toList();
   }
 
   /**

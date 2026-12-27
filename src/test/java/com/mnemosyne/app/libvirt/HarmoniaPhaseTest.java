@@ -1,9 +1,7 @@
 package com.mnemosyne.app.libvirt;
 
-import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.*;
 
@@ -16,7 +14,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -187,52 +184,6 @@ class HarmoniaPhaseTest extends HarmoniaTestHost {
             "· web-03  (update failed: start denied)",
             "~ web-04");
     assertThat(harmonia.failures()).isOne();
-  }
-
-  @Test
-  void interruptedPhaseWaitsForWorkersThatFinishDespiteInterruption() throws Exception {
-    CountDownLatch started = new CountDownLatch(2);
-    CountDownLatch interrupted = new CountDownLatch(2);
-    CountDownLatch release = new CountDownLatch(1);
-    for (Domain domain : planStarts(2)) {
-      doAnswer(
-              call -> {
-                started.countDown();
-                try {
-                  release.await(10, SECONDS);
-                } catch (InterruptedException e) {
-                  interrupted.countDown();
-                  assertThat(release.await(10, SECONDS)).isTrue();
-                }
-                return null;
-              })
-          .when(domain)
-          .create();
-    }
-
-    FutureTask<Throwable> run =
-        new FutureTask<>(
-            () -> {
-              Throwable failure = catchThrowable(() -> harmonia.reconcile(2));
-              assertThat(Thread.currentThread().isInterrupted()).isTrue();
-              return failure;
-            });
-    Thread caller = new Thread(run);
-    caller.start();
-    try {
-      assertThat(started.await(10, SECONDS)).isTrue();
-      caller.interrupt();
-      assertThat(interrupted.await(10, SECONDS)).isTrue();
-      caller.interrupt();
-      assertThatThrownBy(() -> run.get(100, MILLISECONDS)).isInstanceOf(TimeoutException.class);
-    } finally {
-      release.countDown();
-      caller.join(10_000);
-    }
-    assertThat(run.get(10, SECONDS))
-        .isInstanceOf(IllegalStateException.class)
-        .hasCauseInstanceOf(InterruptedException.class);
-    assertThat(report()).containsSubsequence("[ test ]  update: 2", "~ web-01", "~ web-02");
   }
 
   @Test

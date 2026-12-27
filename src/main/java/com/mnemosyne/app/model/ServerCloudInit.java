@@ -111,8 +111,6 @@ final class ServerCloudInit {
 
   @SuppressWarnings("unchecked")
   private static Map<String, Object> loadYamlTemplate(String path) throws IOException {
-    Map<String, Object> yaml = yamlMapper().readValue(new File(path), Map.class);
-    if (yaml == null) throw new IOException("Expected a YAML mapping in template '" + path + "'");
-    return yaml;
+    return yamlMapper().readValue(new File(path), Map.class);
   }
 }
