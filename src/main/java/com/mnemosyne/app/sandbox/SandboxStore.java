@@ -3,6 +3,7 @@ package com.mnemosyne.app.sandbox;
 import static com.mnemosyne.app.sandbox.Lease.*;
 
 import com.mnemosyne.app.utils.XmlUtil;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import org.libvirt.Connect;
@@ -74,6 +75,41 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
       return l;
     } finally {
       d.free();
+    }
+  }
+
+  Lease extend(String id, Duration extra, Duration maximum) throws Exception {
+    var lease = runningGuest(id);
+    var next = lease.extend(extra, maximum);
+    checked(
+        lease,
+        d -> {
+          if (lease.expired(Instant.now()))
+            throw new IllegalStateException("Sandbox lease expired");
+          writeLease(d, lease, next);
+        });
+    return next;
+  }
+
+  static void writeLease(Domain domain, Lease previous, Lease lease) throws Exception {
+    if (domain.isActive() != 1
+        || domain.isPersistent() != 1
+        || !lease.uuid().equals(domain.getUUIDString()))
+      throw new IllegalStateException("Expected a running persistent sandbox");
+    verifyLeases(domain, List.of(previous, lease));
+    domain.setMetadata(
+        Domain.MetadataType.ELEMENT,
+        lease.metadataElement(),
+        "m",
+        Lease.NS,
+        Domain.ModificationImpact.CONFIG | Domain.ModificationImpact.LIVE);
+    verifyLeases(domain, List.of(lease));
+  }
+
+  private static void verifyLeases(Domain domain, List<Lease> allowed) throws Exception {
+    for (int flags : new int[] {0, Domain.XMLFlags.INACTIVE}) {
+      if (Lease.parse(xml(domain, flags)).filter(allowed::contains).isEmpty())
+        throw new IllegalStateException("Sandbox lease update could not be verified");
     }
   }
 

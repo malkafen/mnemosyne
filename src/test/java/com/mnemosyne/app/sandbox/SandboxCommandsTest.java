@@ -38,7 +38,7 @@ class SandboxCommandsTest {
             })) {
       assertEquals(code, SandboxCli.execute(args.toArray(String[]::new)));
       verify(guest).exec(argv, limit);
-      verify(services.constructed().get(0), times(remove ? 1 : 0)).remove(l);
+      verify(services.constructed().get(0), times(remove ? 1 : 0)).removeAfterRun(l);
     }
   }
 

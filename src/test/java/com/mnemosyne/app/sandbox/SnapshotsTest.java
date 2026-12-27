@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -140,6 +141,53 @@ class SnapshotsTest {
         .isInstanceOf(IllegalStateException.class);
     verify(domain, never()).revertToSnapshot(any());
     verify(snap, never()).delete(anyInt());
+  }
+
+  @Test
+  void olderSnapshotRestoresTheExtendedLeaseAndCanBeRemoved() throws Exception {
+    var next = lease.extend(Duration.ofSeconds(30), Duration.ofMinutes(5));
+    var extended = vm.replace(lease.metadata(), next.metadata());
+    when(domain.getXMLDesc(anyInt())).thenReturn(extended);
+    assertThat(Snapshots.list(domain, next)).containsExactly("clean");
+    doAnswer(
+            i -> {
+              when(domain.getXMLDesc(anyInt())).thenReturn(vm);
+              return null;
+            })
+        .when(domain)
+        .revertToSnapshot(snap);
+    doAnswer(
+            i -> {
+              when(domain.getXMLDesc(anyInt())).thenReturn(extended);
+              return null;
+            })
+        .when(domain)
+        .setMetadata(anyInt(), anyString(), anyString(), anyString(), anyInt());
+    Snapshots.restore(domain, next, "clean");
+    var order = inOrder(domain);
+    order.verify(domain).revertToSnapshot(snap);
+    order
+        .verify(domain)
+        .setMetadata(
+            Domain.MetadataType.ELEMENT,
+            next.metadataElement(),
+            "m",
+            Lease.NS,
+            Domain.ModificationImpact.CONFIG | Domain.ModificationImpact.LIVE);
+    when(domain.snapshotNum()).thenReturn(1, 0);
+    Snapshots.clear(domain, next);
+    verify(snap).delete(0);
+  }
+
+  @Test
+  void mismatchedSavedExpiriesBlockRevert() throws Exception {
+    String inactive =
+        vm.replace("domain>", "inactiveDomain>").replace("expires=\"200\"", "expires=\"190\"");
+    when(snap.getXMLDesc(0))
+        .thenReturn(xml.replace("</domainsnapshot>", inactive + "</domainsnapshot>"));
+    assertThatThrownBy(() -> Snapshots.restore(domain, lease, "clean"))
+        .isInstanceOf(IllegalStateException.class);
+    verify(domain, never()).revertToSnapshot(any());
   }
 
   @Test

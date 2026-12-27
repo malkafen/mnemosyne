@@ -1,6 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
 import com.mnemosyne.app.utils.XmlUtil;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import org.w3c.dom.Element;
@@ -70,17 +71,41 @@ record Lease(
     return expires <= now.getEpochSecond();
   }
 
+  Lease extend(Duration extra, Duration maximum) {
+    if (extra.getSeconds() < 1 || expires - created > maximum.getSeconds() - extra.getSeconds())
+      throw new IllegalArgumentException("--ttl must keep the total lease within limits.maxTtl");
+    return withExpiry(expires + extra.getSeconds());
+  }
+
+  boolean includes(Lease earlier) {
+    return earlier.expires <= expires && earlier.withExpiry(expires).equals(this);
+  }
+
+  private Lease withExpiry(long expiry) {
+    return new Lease(
+        id, owner, session, pool, network, os, cidr, cpu, ram, disk, created, expiry, name);
+  }
+
   String metadata() {
+    return "<metadata>" + element(" xmlns=\"" + NS + "\"") + "</metadata>";
+  }
+
+  // libvirt adds the namespace to the element and its children in setMetadata.
+  String metadataElement() {
+    return element("");
+  }
+
+  private String element(String namespace) {
     String nameAttribute = name == null ? "" : " name=\"" + name + "\"";
     return """
-      <metadata><m:mnemosyne xmlns:m="%s">
-        <m:managedBy>%s</m:managedBy><m:serverId>%s</m:serverId>
-        <m:lease version="1" owner="%s" session="%s" pool="%s" network="%s" os="%s" cidr="%s"
+      <mnemosyne%s>
+        <managedBy>%s</managedBy><serverId>%s</serverId>
+        <lease version="1" owner="%s" session="%s" pool="%s" network="%s" os="%s" cidr="%s"
           cpu="%s" ram="%s" disk="%s" created="%s" expires="%s"%s/>
-      </m:mnemosyne></metadata>
+      </mnemosyne>
       """
         .formatted(
-            NS,
+            namespace,
             MANAGER,
             id,
             owner,
