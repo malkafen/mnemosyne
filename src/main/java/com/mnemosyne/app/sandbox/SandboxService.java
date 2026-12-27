@@ -59,6 +59,14 @@ final class SandboxService implements AutoCloseable {
         state);
   }
 
+  // Session workers share one libvirt connection but open independent SSH sessions.
+  synchronized Guest sessionGuest(Lease lease) throws Exception {
+    if (Thread.interrupted()) throw new InterruptedException();
+    if (!lease.equals(store.runningGuest(lease.id())))
+      throw new IllegalStateException("Sandbox lease changed");
+    return guest(lease);
+  }
+
   List<SandboxStore.Entry> list() throws Exception {
     return store.all().stream().filter(e -> store.owns(e.lease())).toList();
   }

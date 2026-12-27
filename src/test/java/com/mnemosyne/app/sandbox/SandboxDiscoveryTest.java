@@ -54,6 +54,9 @@ class SandboxDiscoveryTest {
     assertThat(json).doesNotContain("/keys/", SandboxCliTest.FILE, "hv.example.com");
     var commands = new ObjectMapper().readTree(json).path("commands");
     assertThat(commands.at("/exec/output").asText()).isEqualTo("stream");
+    assertThat(commands.at("/exec/outputByOption/--session").asText()).isEqualTo("json");
+    assertThat(commands.at("/exec/parameters/0/required").asBoolean(true)).isFalse();
+    assertThat(commands.at("/exec/options").toString()).contains("--session");
     assertThat(commands.at("/create/output").asText()).isEqualTo("json");
     assertThat(commands.at("/copy/parameters/1/label").asText()).isEqualTo("ID:/absolute/path");
     assertThat(commands.at("/destroy/parameters/0/required").isBoolean()).isTrue();

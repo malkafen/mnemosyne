@@ -19,7 +19,7 @@ The readiness probe waits for a successful `cloud-init status --wait` and verifi
 `/etc/mnemosyne-id` against the requested ID. SSH connection errors are retried until
 the deadline. A cloud-init error, including a degraded result, fails readiness.
 
-Commands stream standard input, output and error without allocating a terminal. To run
+Single-guest commands stream standard input, output and error without allocating a terminal. To run
 a pipeline or redirect a file in the guest, pass `sh -c` and the entire script as a
 single argument after it. The SSH process returns the guest exit code. A failed ID
 check before execution returns 125. OpenSSH uses 255 for transport errors. A timeout
@@ -32,7 +32,30 @@ source tree that will stay unchanged during the transfer.
 
 ## Repeated commands
 
-`exec` and `copy` look up the requested UUID directly and check the live and
+### Run on a session
+
+```bash
+sandbox exec --session "$session" -- hostname
+```
+
+Pass either one ID or `--session SESSION`. Session mode selects this profile's guests
+in that session and runs up to eight SSH commands in parallel with stdin closed.
+Each command has its own timeout bounded by the lease. A stopped or expired guest
+reports an error and the other commands continue.
+
+The result is a JSON array sorted by ID, even for a single guest. Each item contains
+`id`, `name` (null for an unlabelled guest), `exitCode`, `stdout`, `stderr`,
+`stdoutTruncated`, `stderrTruncated` and `message`. A local failure or timeout returns
+a null exit code, a message and empty output. Each output stream retains up to
+64 KiB of UTF-8 text per guest. For more than 64 guests, the CLI divides a 4 MiB
+budget per stream equally among guests. Check both truncation flags.
+
+The CLI exits 0 if all commands succeed, 1 if any fail and 2 for an invalid
+selection, including a session with no matching guests.
+
+### Run several commands on one guest
+
+`exec ID` and `copy` look up the requested UUID directly and check the live and
 persistent guest definitions. The cost of this lookup is independent of the
 number of other domains. Volume checks across domains still run before deletion
 and snapshot operations.

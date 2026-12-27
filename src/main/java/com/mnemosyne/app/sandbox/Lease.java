@@ -22,12 +22,13 @@ record Lease(
     String name) {
   static final String MANAGER = "mnemosyne-sandbox";
   static final String NS = XmlUtil.MNEM_NS;
+  private static final String IDENTIFIER = "[A-Za-z0-9_][A-Za-z0-9._-]{0,127}";
 
   Lease {
     uuid(id);
     if (name != null) SandboxProfile.checkName("lease name", name);
     for (String value : List.of(owner, session, pool, network, os))
-      if (!value.matches("[A-Za-z0-9_][A-Za-z0-9._-]{0,127}"))
+      if (!value.matches(IDENTIFIER))
         throw new IllegalArgumentException("Invalid sandbox identifier");
     if (!cidr.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}")
         || cpu < 1
@@ -36,6 +37,11 @@ record Lease(
         || created <= 0
         || expires <= created) throw new IllegalArgumentException("Invalid sandbox lease");
     Instant.ofEpochSecond(expires);
+  }
+
+  static void checkSession(String session) {
+    if (!session.matches(IDENTIFIER))
+      throw new IllegalArgumentException("Invalid --session identifier");
   }
 
   static String uuid(String id) {
