@@ -77,6 +77,10 @@ the first boot: changing them later does not reconfigure an existing guest.
 Each group, server and entry in `extraDisks` must be a mapping. A null entry is invalid,
 even though the entire `servers` or `extraDisks` collection may be empty.
 
+Only the server fields in the table are accepted. Use the key under `servers` as the server ID.
+Remove any nested `id` and internal fields such as `volPath` or `init` from older inventories.
+Mnemosyne rejects unknown fields before connecting to a hypervisor.
+
 When running in Docker, `key` and template paths are paths **inside the container**.
 
 ### A group of no VMs
