@@ -320,5 +320,11 @@ class ServerTemplateErrorTest {
         .isExactlyInstanceOf(TemplateException.class)
         .hasMessage(message)
         .hasCauseInstanceOf(JsonProcessingException.class);
+
+    Files.writeString(broken, "---\n");
+    assertThatThrownBy(server::buildSeed)
+        .isExactlyInstanceOf(TemplateException.class)
+        .hasMessage(message)
+        .hasCauseInstanceOf(IOException.class);
   }
 }
