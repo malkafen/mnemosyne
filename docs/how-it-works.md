@@ -70,6 +70,9 @@ Everything Mnemosyne knows about a domain it keeps in the domain's own XML, unde
 </metadata>
 ```
 
+Mnemosyne escapes volume paths in both disk lists when it writes the XML. Pool directories
+such as `/images/R&D` keep their original names across `phone_home` and disk attachments.
+
 ## A run, step by step
 
 ```mermaid
@@ -178,7 +181,8 @@ flowchart TB
   a `launch: false` VM is shut down again at the end of the run. A volume that already exists
   under the expected name is reused and recorded as reused, never as created, so it is not
   deleted with the VM ([disks](disks.md#reused-volumes)). A failed creation deletes only the
-  volumes it created itself.
+  volumes it created itself. The report marks each such volume as `deleted` or
+  `left in the pool`. Before removing a remaining volume, check that no domain uses it.
 - **update** changes vCPU through libvirt and RAM by redefining the persistent config; both take
   effect on the guest's next boot (`applies after restart`). Disk changes are described in
   [disks](disks.md).
@@ -190,6 +194,10 @@ delete is free before a create asks for it. Groups are still reconciled one afte
 output is printed in plan order regardless of which VM finished first. libvirtd serves at most 5
 requests per client connection by default (`max_client_requests`), and the real ceiling is usually
 the pool's I/O while base images are being cloned.
+
+If the thread applying a parallel phase is interrupted, Mnemosyne asks the workers to stop
+and waits up to 30 seconds. The report includes completed operations in plan order. A libvirt
+call may still be running at the deadline. Check the host with `--plan` before retrying.
 
 ## Adopting existing VMs
 
