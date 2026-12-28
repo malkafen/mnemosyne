@@ -50,7 +50,7 @@ class SandboxExtendIT {
     }
   }
 
-  private static void defineGuest(Connect connection, Lease lease) throws Exception {
+  static void defineGuest(Connect connection, Lease lease) throws Exception {
     var pool = connection.storagePoolLookupByName(lease.pool());
     try {
       for (String disk : List.of(lease.root(), lease.seed())) {

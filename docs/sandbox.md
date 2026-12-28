@@ -182,6 +182,38 @@ by the remaining lifetime. The offline `capabilities` command also validates
 `--timeout` as a positive duration of at most 7d.
 See [guest access](sandbox-guest.md) and [ownership](sandbox-leases.md).
 
+## Ready guest pool
+
+Preboot guests during idle time and claim each one once. Use the same runner, private state
+directory, profile, and Mnemosyne version for all clients. Only cooperative clients can
+share the pool. Direct SSH or libvirt access and older clients can change idle guests
+outside the reservation checks. Stop using a pool before changing profiles or images.
+
+```bash
+sandbox warm --os debian-13 --count 2 --ttl 1h --dry-run
+sandbox warm --os debian-13 --count 2 --ttl 1h
+guest=$(sandbox acquire --os debian-13 --ttl 15m) || exit 1
+id=$(printf '%s' "$guest" | jq -er .id) || exit 1
+sandbox exec "$id" -- hostname
+```
+
+Both commands accept the same `--os`, `--cpu`, `--ram` and `--disk` options as `create`.
+`warm` fills up to the requested idle count (default 1) for that shape and original TTL.
+The JSON array lists only the newly added guests. Preview checks capacity and prerequisites.
+The allocation lock covers provisioning and readiness. Idle VMs consume slots, addresses
+and resources like any other VM. Their TTL starts when they are created.
+
+`list` and `inspect` show `warming` until cloud-init and SSH succeed, then `warm`.
+An interrupted or failed readiness check leaves unclaimed guests for inspection and
+cleanup. Destroy them by ID or use expiry collection. Only `acquire` makes a ready guest
+available to ordinary commands. It prefers the earliest expiry matching the shape, with
+at least the explicitly requested `--ttl` left (default any unexpired guest). A failed
+ownership, storage, pinned SSH or readiness check blocks assignment.
+
+Acquisition returns a single ready guest with a fresh session and unchanged ID and expiry.
+There is no return to the pool. Use `destroy` when finished, and run `warm` again to refill.
+If the client loses its connection while claiming, check `list` before retrying.
+
 ## Expiry
 
 Use `sandbox extend "$id" --ttl 15m` to add 15 minutes to the current expiry of a

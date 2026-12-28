@@ -169,7 +169,7 @@ public record Guest(
     return command;
   }
 
-  private void requirePin() throws IOException {
+  void requirePin() throws IOException {
     checkState();
     if (!Files.isRegularFile(pin(), LinkOption.NOFOLLOW_LINKS) || Files.size(pin()) == 0) {
       throw new IOException(

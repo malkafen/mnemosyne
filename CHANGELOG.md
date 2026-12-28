@@ -39,6 +39,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.
+- `sandbox warm` preboots a pool of isolated guests. `sandbox acquire` claims one guest once
+  after checking its lease, storage and readiness.
 - `sandbox create --names db,api` assigns labels in order within a shared session.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
 - `sandbox extend ID --ttl 15m` adds time to a running lease within `limits.maxTtl`.
