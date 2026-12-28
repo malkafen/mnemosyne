@@ -36,6 +36,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   Git on the runner and Python 3 on the guest.
 - `sandbox destroy` accepts several IDs or `--session SESSION`. A reset keeps the
   guest in its original session so group cleanup includes its replacement.
+- Run [background jobs](docs/sandbox-guest.md#background-jobs) with `sandbox job-start`
+  and reconnect with `job-status`, `job-logs` or `job-result`.
 - `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.

@@ -56,6 +56,40 @@ overwritten. Use `--max-bytes N` to change the default 1 GiB total byte limit.
 One transfer accepts at most 10,000 entries including the root.
 The JSON result includes the final local `path`.
 
+## Background jobs
+
+After `sandbox wait`, start a command on the ready guest and save its job ID.
+The guest needs Linux and Python 3.6+ and must allow processes to outlive SSH logout.
+Use a guest with enough lease time for both the command and result collection.
+
+```bash
+started=$(sandbox job-start "$id" --timeout 20m -- \
+  sh -c 'cd /tmp/project && ./test.sh') || exit 1
+job=$(printf '%s' "$started" | jq -er .job) || exit 1
+sandbox job-status "$id" "$job"
+sandbox job-logs "$id" "$job"
+sandbox job-result "$id" "$job" --timeout 20m
+```
+
+`job-start` returns a JSON object with `id`, `job` and `status: started` after
+launching a detached worker. Stdin is closed. Pass literal arguments after `--`.
+If SSH disconnects before the reply, use the job ID in the `starting` event on
+stderr to check status before retrying. Each new start runs another command.
+
+`job-status` reports `running`, `finished`, `timed_out` or `interrupted` and the
+`exitCode` when known. `job-logs` adds `stdout` and `stderr`, each limited to the
+first 64 KiB of output decoded as UTF-8, plus `stdoutTruncated` and
+`stderrTruncated`. Both commands return immediately. `job-result` waits for the
+same report and exits with the command's exit code, 124 on job timeout or 1 for
+an interrupted worker. A transport failure also exits 1 with an error on stderr.
+
+The start command's `--timeout` (default 3m) limits the job to at most the
+remaining lease at launch. At timeout the worker kills the command's process
+group. Detached descendants outside that group can continue running. A later
+extension does not extend the job. Each query has its own timeout. Disconnecting
+a query leaves the job running. Job state lives inside the guest and is subject
+to snapshot restore, reset and destruction. Use `pull` for larger artifacts.
+
 ## Repeated commands
 
 ### Run on a session
