@@ -49,7 +49,7 @@ record SessionExec(SandboxService service, List<String> command) {
     }
   }
 
-  private record Result(
+  record Result(
       String id,
       String name,
       Integer exitCode,
@@ -59,7 +59,7 @@ record SessionExec(SandboxService service, List<String> command) {
       boolean stderrTruncated,
       String message) {}
 
-  private static Result capture(Lease lease, List<String> argv, Duration timeout, int limit)
+  static Result capture(Lease lease, List<String> argv, Duration timeout, int limit)
       throws Exception {
     long deadline = System.nanoTime() + timeout.toNanos();
     var process = new ProcessBuilder(argv).start();

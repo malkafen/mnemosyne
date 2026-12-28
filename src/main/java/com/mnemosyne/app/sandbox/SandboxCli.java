@@ -269,6 +269,19 @@ public final class SandboxCli {
     }
   }
 
+  @Command(name = "doctor", description = "Check the runner, KVM host and optional guest.")
+  int doctor(
+      @Parameters(index = "0", arity = "0..1", paramLabel = "ID") String id,
+      @Option(
+              names = "--dns-name",
+              paramLabel = "NAME",
+              description = "Check IPv4 name resolution from the guest. Requires ID.")
+          String dnsName)
+      throws Exception {
+    deadline();
+    return new SandboxDoctor(System.getenv().getOrDefault("PATH", "")).run(this, id, dnsName);
+  }
+
   @Command(name = "inspect", description = "Show a sandbox and its expiry.")
   int inspect(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     try (var s = service()) {

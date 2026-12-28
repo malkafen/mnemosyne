@@ -122,9 +122,7 @@ public record SandboxProfile(
   }
 
   public SandboxProfile {
-    require(
-        host != null && host.length() <= 253 && host.matches(LABEL + "(?:\\." + LABEL + ")*"),
-        "host must be a hostname or IPv4 address");
+    require(hostname(host), "host must be a hostname or IPv4 address");
     if (host.matches("[0-9.]+")) AddressPool.ipv4("host", host);
     checkNumber("port", port, 1, 65535);
     require(
@@ -154,6 +152,10 @@ public record SandboxProfile(
     checkNumber("limits.maxRam", limits.maxRam, 256, 1048576);
     checkNumber("limits.maxDisk", limits.maxDisk, 1, Integer.MAX_VALUE);
     validate(defaults, limits, "defaults.");
+  }
+
+  static boolean hostname(String name) {
+    return name != null && name.length() <= 253 && name.matches(LABEL + "(?:\\." + LABEL + ")*");
   }
 
   private static void checkKey(String field, String value) {
