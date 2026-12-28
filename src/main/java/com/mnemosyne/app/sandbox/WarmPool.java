@@ -20,6 +20,7 @@ record WarmPool(SandboxProfile profile, String os, SandboxProfile.Specs specs) {
                 profile.host(),
                 profile.port(),
                 profile.guestKey(),
+                profile.cpuMode().value(),
                 profile.images().get(os),
                 profile.ipRange(),
                 profile.dns(),

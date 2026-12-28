@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.mnemosyne.app.model.CpuMode;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -32,6 +33,7 @@ public record SandboxProfile(
     String ipRange,
     String guestKey,
     String owner,
+    CpuMode cpuMode,
     Map<String, String> images,
     Specs defaults,
     Limits limits) {
@@ -46,6 +48,7 @@ public record SandboxProfile(
 
   private static class Fields {
     public String host, user, key, pool, network, gateway, ipRange, guestKey, owner;
+    public String cpuMode = CpuMode.HOST_MODEL.value();
     public List<String> dns = List.of();
     public Map<String, String> images;
     public int port = 22;
@@ -84,6 +87,7 @@ public record SandboxProfile(
         fields.ipRange,
         fields.guestKey,
         fields.owner,
+        CpuMode.parse(fields.cpuMode),
         fields.images,
         defaults,
         limits);

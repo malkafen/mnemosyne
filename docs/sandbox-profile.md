@@ -28,11 +28,17 @@ settings.
 | `host`, `user`, `port` | Hypervisor SSH hostname or IPv4 address, user and optional port (22). |
 | `key`, `guestKey` | Absolute paths to the private SSH identities for the hypervisor and the guest. Supply the matching guest public key at `<guestKey>.pub`. Use paths containing letters, digits, slashes, underscores, dots and hyphens. |
 | `owner` | Stable label identifying the operator or automation that owns these VMs. Keep it unchanged until the VMs are gone. |
+| `cpuMode` | Optional [host CPU mode](configuration.md#host-cpu-mode) for all guests in the profile. Defaults to `host-model`. |
 | `pool`, `network` | Existing libvirt storage pool and network names. |
 | `ipRange` | Inclusive IPv4 range such as `192.0.2.10-192.0.2.19/24`. Both endpoints must be usable addresses in the same subnet. The pool can hold 1 to 4096 addresses. |
 | `gateway` | Optional IPv4 router in that subnet and outside the allocation range. Omit it for a network without a default route. |
 | `dns` | Optional list of unicast IPv4 resolvers, in order. Omit it or use `[]` to leave DNS unconfigured by Mnemosyne. |
 | `images` | At least one OS alias mapped to a base `.qcow2` filename in the pool. Sandbox disk names are reserved. |
+
+For agents that need host CPU instructions, set `cpuMode: host-passthrough` at the top level
+of the profile. `sandbox capabilities` reports the selected mode. It applies to guests
+provisioned by `create`, `run`, `up` and `reset`. Existing guests keep their CPU until replaced.
+`--cpu` and `limits.maxCpu` still control the vCPU count.
 
 `create`, `run` and `reset` write the resolvers to the guest's cloud-init network configuration.
 The example uses `dns: [192.0.2.1]` and assumes that the libvirt gateway provides DNS.

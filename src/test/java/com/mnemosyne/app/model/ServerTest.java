@@ -28,6 +28,15 @@ public class ServerTest {
   }
 
   @Test
+  void onlyAddsACpuToAMinimalTemplateWhenRequested() {
+    Server server = sampleServer(2048);
+    assertThat(XmlUtil.getShortState(server.buildServerXml()).cpuMode()).isNull();
+    server.setCpuMode(CpuMode.HOST_PASSTHROUGH);
+    assertThat(XmlUtil.getShortState(server.buildServerXml()).cpuMode())
+        .isEqualTo("host-passthrough");
+  }
+
+  @Test
   void buildServerXml_writesRamAsKib() {
     // Act
     String xml = sampleServer(2048).buildServerXml();

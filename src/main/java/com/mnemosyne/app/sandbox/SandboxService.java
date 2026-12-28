@@ -198,7 +198,8 @@ final class SandboxService implements AutoCloseable {
     List<Member> members = new ArrayList<>();
     for (int i = 0; i < requests.size(); i++) {
       var id = "sb-" + UUID.randomUUID().toString().replace("-", "");
-      var provisioner = new Provisioner(connection, profile.pool(), profile.network());
+      var provisioner =
+          new Provisioner(connection, profile.pool(), profile.network(), profile.cpuMode());
       var request = requests.get(i);
       if (lab && !dryRun && replacement == null)
         provisioner.preflight(

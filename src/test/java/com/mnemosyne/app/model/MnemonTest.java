@@ -15,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,6 +41,32 @@ public class MnemonTest {
     assertThatThrownBy(() -> Mnemon.loadMnemones(config))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageStartingWith(message);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "host",
+        "custom",
+        "1",
+        "true",
+        "null",
+        "~",
+        "",
+        "HOST_MODEL",
+        "''",
+        "[host-model]",
+        "{}"
+      })
+  void rejectsInvalidCpuModes(String mode, @TempDir Path directory) throws IOException {
+    Path inventory = directory.resolve("servers.yml");
+    Files.writeString(inventory, "- group: lab\n  servers:\n    web:\n      cpuMode: " + mode);
+    Config config = mock(Config.class);
+    when(config.getServersPath()).thenReturn(inventory.toString());
+
+    assertThatThrownBy(() -> Mnemon.loadMnemones(config))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("inventory[0].servers.web.cpuMode must be host-model or host-passthrough");
   }
 
   @Test

@@ -260,7 +260,8 @@ class WarmPoolIT {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"image", "dns", "ipRange", "gateway", "guestKey", "host", "port"})
+  @ValueSource(
+      strings = {"image", "dns", "ipRange", "gateway", "guestKey", "host", "port", "cpuMode"})
   void changedProfileNeverClaimsAnEarlierReservation(String field) throws Exception {
     var idle = pool.fill(service, 1, false).get(0);
     var yaml = Files.readString(dir.resolve("pool.yml"));
@@ -271,6 +272,7 @@ class WarmPoolIT {
           case "ipRange" -> yaml.replace("192.0.2.19/24", "192.0.2.20/24");
           case "gateway" -> yaml.replace("gateway: 192.0.2.1", "gateway: 192.0.2.2");
           case "guestKey" -> yaml.replace("/keys/guest", "/keys/other");
+          case "cpuMode" -> yaml + "\ncpuMode: host-passthrough\n";
           case "host" -> yaml.replace("hv.example.com", "other.example.com");
           default -> yaml.replace("port: 22", "port: 2222");
         };
