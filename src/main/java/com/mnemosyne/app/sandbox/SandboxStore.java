@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.util.*;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
+import org.libvirt.Error;
+import org.libvirt.LibvirtException;
 import org.libvirt.StorageVol;
 import org.w3c.dom.Element;
 
@@ -17,6 +19,16 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
 
   boolean owns(Lease l) {
     return owner.equals(l.owner()) && pool.equals(l.pool()) && network.equals(l.network());
+  }
+
+  private Domain lookup(String id) throws LibvirtException {
+    try {
+      return connection.domainLookupByUUIDString(Lease.uuid(id));
+    } catch (LibvirtException e) {
+      if (e.getError() != null && e.getError().getCode() == Error.ErrorNumber.VIR_ERR_NO_DOMAIN)
+        throw new IllegalArgumentException("Sandbox not found in this profile", e);
+      throw e;
+    }
   }
 
   List<Entry> all() throws Exception {
@@ -59,18 +71,19 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
   }
 
   Lease runningGuest(String id) throws Exception {
-    Domain d = connection.domainLookupByUUIDString(Lease.uuid(id));
+    Domain d = lookup(id);
     try {
-      if (d.isPersistent() != 1 || d.isActive() != 1)
-        throw new IllegalStateException("Sandbox is transient or stopped");
-      var active = xml(d, 0);
+      boolean running = d.isActive() == 1;
+      var definition = xml(d, running ? 0 : Domain.XMLFlags.INACTIVE);
       var l =
-          Lease.parse(active)
+          Lease.parse(definition)
               .filter(this::owns)
               .filter(lease -> lease.id().equals(id))
               .orElseThrow(() -> new IllegalArgumentException("Sandbox not found in this profile"));
+      if (!running || d.isPersistent() != 1)
+        throw new IllegalStateException("Sandbox is transient or stopped");
       if (l.expired(Instant.now())) throw new IllegalStateException("Sandbox lease expired");
-      verifyNetwork(active);
+      verifyNetwork(definition);
       verifyIdentity(xml(d, Domain.XMLFlags.INACTIVE), l);
       return l;
     } finally {
