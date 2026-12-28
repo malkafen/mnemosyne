@@ -3,6 +3,7 @@ package com.mnemosyne.app.model;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.mnemosyne.app.config.*;
@@ -74,14 +75,14 @@ public class Mnemon {
 
   private static final Logger log = LoggerFactory.getLogger(Mnemon.class);
 
-  public static List<Mnemon> loadMnemones(Config config) throws IOException {
-    String path = config.getServersPath();
-    log.debug("Loading servers from {}", path);
-
+  private static List<Mnemon> readInventory(String path) throws IOException {
     LoaderOptions loaderOptions = new LoaderOptions();
     loaderOptions.setAllowDuplicateKeys(false);
     ObjectMapper mapper =
         new ObjectMapper(YAMLFactory.builder().loaderOptions(loaderOptions).build());
+    mapper
+        .coercionConfigFor(LogicalType.Integer)
+        .setCoercion(CoercionInputShape.Float, CoercionAction.Fail);
     // `servers:` with nothing under it is an empty scalar, which Jackson otherwise refuses rather
     // than reads as the empty map it means. A group of no VMs has to be writable that way: the
     // alternative is `servers: {}`, which nobody types by hand.
@@ -99,6 +100,37 @@ public class Mnemon {
       throw new IllegalArgumentException("Inventory is empty or defines no groups: " + path);
     }
 
+    return mnemones;
+  }
+
+  private static String integerFieldError(InvalidFormatException error) {
+    StringBuilder path = new StringBuilder("inventory");
+    for (var part : error.getPath()) {
+      if (part.getFieldName() == null) path.append('[').append(part.getIndex()).append(']');
+      else path.append('.').append(part.getFieldName());
+    }
+    String unit =
+        switch (error.getPath().get(error.getPath().size() - 1).getFieldName()) {
+          case "cpu" -> " vCPUs";
+          case "ram" -> " MiB";
+          case "disk", "size" -> " GiB";
+          default -> "";
+        };
+    return path + " must be a whole number" + (unit.isEmpty() ? "" : " of" + unit);
+  }
+
+  public static List<Mnemon> loadMnemones(Config config) throws IOException {
+    String path = config.getServersPath();
+    log.debug("Loading servers from {}", path);
+    List<Mnemon> mnemones;
+    try {
+      mnemones = readInventory(path);
+    } catch (InvalidFormatException e) {
+      if (!(e.getValue() instanceof Number)
+          || e.getPath().isEmpty()
+          || (e.getTargetType() != int.class && e.getTargetType() != long.class)) throw e;
+      throw new IllegalArgumentException(integerFieldError(e));
+    }
     log.debug("Loaded {} groups", mnemones.size());
 
     for (int index = 0; index < mnemones.size(); index++) {

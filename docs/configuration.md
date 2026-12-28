@@ -74,6 +74,9 @@ are git-ignored.
 `ip`, `gateway`, `name` in `user-data` and everything else rendered into cloud-init only matters on
 the first boot: changing them later does not reconfigure an existing guest.
 
+Use whole numbers for `port`, `cpu`, `ram` (MiB), `disk` (GiB) and `extraDisks[].size` (GiB).
+Write `2` instead of `2.0`. A decimal value blocks the run before any hypervisor connection.
+
 Each group, server and entry in `extraDisks` must be a mapping. A null entry is invalid,
 even though the entire `servers` or `extraDisks` collection may be empty.
 
