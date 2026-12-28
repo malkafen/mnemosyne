@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
@@ -89,10 +90,14 @@ public class Mnemon {
         .coercionConfigFor(LogicalType.Map)
         .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty);
 
-    File file = new File(path);
-    List<Mnemon> mnemones =
-        mapper.readValue(
-            file, mapper.getTypeFactory().constructCollectionType(List.class, Mnemon.class));
+    List<Mnemon> mnemones;
+    try (JsonParser parser = mapper.createParser(new File(path))) {
+      mnemones = mapper.readerForListOf(Mnemon.class).readValue(parser);
+      if (parser.nextToken() != null) {
+        throw new IllegalArgumentException(
+            "Inventory contains a second YAML document - use one list of groups");
+      }
+    }
 
     // An empty document deserializes to null, not to an empty list.
     if (mnemones == null || mnemones.isEmpty()) {

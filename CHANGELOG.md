@@ -34,6 +34,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Fixed
 
+- Inventory loading rejects additional YAML documents before connecting (#166).
+  Combine all groups in a single list and remove document separators between them.
 - Domain metadata updates preserve special characters in volume paths when a guest
   phones home or a disk is attached (#123).
 - Empty cloud-init documents, including a lone `---`, report the affected template

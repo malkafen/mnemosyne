@@ -15,6 +15,8 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
 import org.libvirt.LibvirtException;
@@ -59,6 +61,29 @@ class MnemosyneTest {
       int result = new Mnemosyne().run(plan(servers));
       cloud.verify(() -> CloudInitServer.start(anyInt()), never());
       return result;
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void rejectsAnotherInventoryDocumentBeforeConnecting(boolean preview) throws Exception {
+    Path inventory = directory.resolve("servers.yml");
+    Files.writeString(
+        inventory,
+        """
+        - {group: lab, host: hv.example.com, user: deploy, port: 22, key: /key, servers: {}}
+        ---
+        - {group: lab, servers: {web: {cpu: 1, ram: 512, ip: 192.0.2.20/24}}}
+        """);
+    Config config = new Config();
+    new CommandLine(config).parseArgs("-f", inventory.toString(), "--plan=" + preview);
+
+    try (MockedStatic<Hypervisor> hypervisor = mockStatic(Hypervisor.class)) {
+      assertThatThrownBy(() -> new Mnemosyne().run(config))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("second YAML document")
+          .hasMessageContaining("one list of groups");
+      hypervisor.verifyNoInteractions();
     }
   }
 
