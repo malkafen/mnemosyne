@@ -29,6 +29,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- `sandbox mcp` serves guest lifecycle, command and file reading tools over stdio.
+  Tool discovery includes the configured image aliases and resource limits.
 - Install [development environments](docs/sandbox-environments.md) with `sandbox prepare` or `--environment` on `create` and `run`.
 - Set `cpuMode: host-passthrough` on an inventory server or in a sandbox profile to expose
   host CPU features. Existing inventory VMs pick up the change after a full shutdown and start.

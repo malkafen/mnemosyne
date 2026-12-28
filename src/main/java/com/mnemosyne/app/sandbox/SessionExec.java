@@ -62,9 +62,9 @@ record SessionExec(SandboxService service, List<String> command) {
   static Result capture(Lease lease, List<String> argv, Duration timeout, int limit)
       throws Exception {
     long deadline = System.nanoTime() + timeout.toNanos();
-    var process = new ProcessBuilder(argv).start();
     var readers = Executors.newFixedThreadPool(2);
-    try {
+    try (var transport = new GuestTransport()) {
+      var process = transport.start(new ProcessBuilder(argv));
       process.getOutputStream().close();
       var stdout = readers.submit(() -> read(process.getInputStream(), limit));
       var stderr = readers.submit(() -> read(process.getErrorStream(), limit));
@@ -83,7 +83,6 @@ record SessionExec(SandboxService service, List<String> command) {
           null);
     } finally {
       readers.shutdownNow();
-      GuestProcess.stop(process);
     }
   }
 

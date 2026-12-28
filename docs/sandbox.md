@@ -136,6 +136,8 @@ profiles return the usual JSON error on stderr and exit code 2.
 
 ## Discovering commands
 
+Connect a coding agent to the [MCP server](sandbox-mcp.md) with `sandbox mcp`.
+
 Use `sandbox --help` and `sandbox create --help` without a profile. Agents can
 read `sandbox capabilities` with a profile to discover commands, arguments,
 options and output formats. For example, filter the JSON with
