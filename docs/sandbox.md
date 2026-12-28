@@ -151,6 +151,11 @@ and errors go to stderr. Exit 0 means success, 2 indicates invalid input and 1 i
 operational failure. A failed request can leave resources on the host. Inspect the IDs
 from stderr and use `list` before retrying.
 
+When the requested ID is absent or belongs to another profile, guest commands
+return exit code 2 with `invalid_request` and the message `Sandbox not found in this profile`.
+Use `list` to recover the current ID after a reset. A failed libvirt connection
+returns exit code 1 with `failed`. The [cleanup commands](#teardown) report failures per guest.
+
 | Command | Contract |
 | --- | --- |
 | `capabilities` | Command metadata, OS aliases, defaults and limits. Does not connect to libvirt. |
