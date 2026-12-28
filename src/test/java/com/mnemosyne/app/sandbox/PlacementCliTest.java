@@ -67,4 +67,46 @@ class PlacementCliTest {
             .features()
             .isEmpty());
   }
+
+  @Test
+  void previewPassesRepeatedFeatureFlagsAndShapeToTheSelectedProfile() throws Exception {
+    var required = List.of("aes", "avx2", "sse4.2");
+    try (var capacities = mockStatic(HostCapacity.class);
+        var services =
+            mockConstruction(
+                SandboxService.class,
+                (service, context) -> {
+                  when(service.lock(any()))
+                      .thenAnswer(i -> ((SandboxService.Work<?>) i.getArgument(0)).perform());
+                  when(service.provision(any(), eq(true))).thenReturn(List.of(SandboxCliTest.L));
+                })) {
+      capacities
+          .when(() -> HostCapacity.read(any(), eq(required)))
+          .thenReturn(new HostCapacity(4, 8192, 100));
+      assertEquals(
+          0,
+          SandboxCli.execute(
+              "place",
+              "--fleet",
+              fleet.toString(),
+              "--os",
+              "debian-13",
+              "--name",
+              "builder",
+              "--cpu",
+              "4",
+              "--require-cpu=aes,avx2",
+              "--require-cpu",
+              "sse4.2",
+              "--dry-run"));
+      capacities.verify(() -> HostCapacity.read(any(), eq(required)));
+      assertEquals(1, services.constructed().size());
+      var service = services.constructed().get(0);
+      verify(service)
+          .provision(argThat(r -> r.specs().cpu() == 4 && "builder".equals(r.name())), eq(true));
+      verify(service, never()).provision(any(), eq(false));
+      verify(service, never()).ready(any());
+      verify(service).close();
+    }
+  }
 }

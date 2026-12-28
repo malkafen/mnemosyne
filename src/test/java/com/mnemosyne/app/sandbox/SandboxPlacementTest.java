@@ -196,6 +196,57 @@ class SandboxPlacementTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"alpha", "beta"})
+  void cancellationDuringAProbeStopsSelectionEvenWithAnEligibleHost(String alias) throws Exception {
+    var cancellation = new InterruptedException("cancelled");
+    var interrupted = alias.equals("alpha") ? first : second;
+    when(interrupted.getCapabilities())
+        .thenAnswer(
+            i -> {
+              throw cancellation;
+            });
+    try (var provisioners = mockConstruction(Provisioner.class)) {
+      assertSame(cancellation, assertThrows(InterruptedException.class, () -> run(false)));
+      verify(interrupted).close();
+      if (interrupted == first) verify(second, never()).getCapabilities();
+      else verify(first).close();
+      for (var provisioner : provisioners.constructed())
+        verify(provisioner, never()).create(any(), any(), any(), any());
+      assertTrue(output.isEmpty());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"aes", "avx2", "kvm"})
+  void selectedHostLosingARequiredCapabilityNeverCreatesOrFallsBack(String capability)
+      throws Exception {
+    when(second.getCapabilities()).thenReturn(CAPS, CAPS.replace(capability, "missing"));
+    try (var provisioners = mockConstruction(Provisioner.class)) {
+      var error = assertThrows(IllegalStateException.class, () -> run(false));
+      assertTrue(error.getMessage().contains(capability.equals("kvm") ? "KVM" : capability));
+      verify(first).close();
+      verify(second, times(2)).close();
+      assertEquals(2, provisioners.constructed().size());
+      for (var provisioner : provisioners.constructed())
+        verify(provisioner, never()).create(any(), any(), any(), any());
+      assertTrue(output.isEmpty());
+    }
+  }
+
+  @Test
+  void higherFreeRamBreaksATieBeforeTheAlias() throws Exception {
+    second = host(4, 13, 80);
+    try (var provisioners = mockConstruction(Provisioner.class)) {
+      assertEquals(0, run(true));
+      var preview = new ObjectMapper().readTree(output);
+      assertEquals("beta", preview.path("profile").asText());
+      assertEquals(12 * 1024, preview.at("/capacityAtSelection/ramMiB").asInt());
+      verify(first).close();
+      verify(second).close();
+    }
+  }
+
   @Test
   void validatesFleetAndConstraintsBeforeOpeningAnyConnection() throws Exception {
     for (String config :
