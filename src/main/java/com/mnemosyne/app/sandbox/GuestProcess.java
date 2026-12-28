@@ -45,22 +45,26 @@ enum GuestProcess {
     if (this == STREAM) builder.inheritIO();
     else builder.redirectError(ProcessBuilder.Redirect.DISCARD);
     if (this == PROBE) builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-    Process process = builder.start();
-    try {
+    try (var transport = new GuestTransport()) {
+      Process process = transport.start(builder);
       if (this == PROBE) process.getOutputStream().close();
       if (this == RESTORE) sendTime(process, deadline);
       if (!process.waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS))
         throw new TimeoutException("Guest command timed out");
       return process.exitValue();
-    } finally {
-      stop(process);
     }
   }
 
   static void stop(Process process) throws InterruptedException {
     if (process.isAlive()) {
-      process.descendants().forEach(ProcessHandle::destroyForcibly);
-      process.destroyForcibly();
+      var children = process.descendants().toList();
+      children.forEach(ProcessHandle::destroyForcibly);
+      // Give SSH a chance to reap its proxy before terminating the client.
+      try {
+        if (!children.isEmpty() && process.waitFor(100, TimeUnit.MILLISECONDS)) return;
+      } finally {
+        if (process.isAlive()) process.destroyForcibly();
+      }
       process.waitFor(1, TimeUnit.SECONDS);
     }
   }

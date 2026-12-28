@@ -23,8 +23,11 @@ Single-guest commands stream standard input, output and error without allocating
 a pipeline or redirect a file in the guest, pass `sh -c` and the entire script as a
 single argument after it. The SSH process returns the guest exit code. A failed ID
 check before execution returns 125. OpenSSH uses 255 for transport errors. A timeout
-stops the local SSH session and proxy. A detached process in the guest can continue
-until the guest is destroyed.
+or SIGTERM to the JVM stops the local streaming SSH session and proxy. A detached
+process in the guest can continue until the guest is destroyed.
+SIGKILL bypasses JVM shutdown hooks. Supervisors that must force termination should
+start the CLI in a dedicated process group and cancel that group. Check `sandbox list`
+for a retained guest and destroy it or let the collector reclaim it after expiry.
 
 Uploads use recursive `scp` from a local path to a guest path. Only regular files and
 directories are accepted. The runner checks for symlinks before uploading. Use a trusted
