@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.utils.XmlUtil;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -16,6 +17,8 @@ import java.util.Map;
 import javax.xml.xpath.XPathFactory;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.libvirt.*;
 import org.mockito.ArgumentCaptor;
 import org.yaml.snakeyaml.Yaml;
@@ -41,12 +44,16 @@ class ProvisionerTest {
   private final Stream stream = mock(Stream.class);
 
   private void create() throws Exception {
+    create(CpuMode.HOST_MODEL);
+  }
+
+  private void create(CpuMode mode) throws Exception {
     Seed seed = mock(Seed.class);
     when(seed.id()).thenReturn(ID);
     when(seed.iso()).thenReturn(new byte[] {1, 2, 3});
     when(seed.mac()).thenReturn("02:01:23:45:67:89");
     var specs = new SandboxProfile.Specs(1, 768, 10, Duration.ofMinutes(30));
-    new Provisioner(conn, "pool", "lab").create(seed, META, "base.qcow2", specs);
+    new Provisioner(conn, "pool", "lab", mode).create(seed, META, "base.qcow2", specs);
   }
 
   private void prepare() throws Exception {
@@ -123,10 +130,11 @@ class ProvisionerTest {
         .contains("nameservers", "192.0.2.53");
   }
 
-  @Test
-  void createsSparseOverlayAndBootsAgainstTheUploadedSeed() throws Exception {
+  @ParameterizedTest
+  @EnumSource(CpuMode.class)
+  void createsSparseOverlayAndBootsAgainstTheUploadedSeed(CpuMode mode) throws Exception {
     prepare();
-    create();
+    create(mode);
     var xml = ArgumentCaptor.forClass(String.class);
     verify(pool, times(2)).storageVolCreateXML(xml.capture(), eq(0));
     var xpath = XPathFactory.newInstance().newXPath();
@@ -143,6 +151,8 @@ class ProvisionerTest {
     order.verify(conn).domainCreateXML(boot.capture(), eq(0));
     order.verify(conn).domainDefineXML(boot.getValue());
     var domain = XmlUtil.parse(boot.getValue());
+    assertThat(xpath.evaluate("/domain/cpu/@mode", domain)).isEqualTo(mode.value());
+    assertThat(xpath.evaluate("/domain/vcpu", domain)).isEqualTo("1");
     assertThat(xpath.evaluate("/domain/uuid", domain)).isEqualTo(UUID);
     assertThat(xpath.evaluate("/domain/devices/disk[1]/source/@file", domain))
         .isEqualTo(root.getPath());

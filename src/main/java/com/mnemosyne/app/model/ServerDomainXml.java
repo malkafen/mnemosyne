@@ -22,6 +22,7 @@ final class ServerDomainXml {
     xml.setElementText(doc, tmpl, "name", server.getName());
     XmlUtil.setMemory(doc, "memory", server.getRam());
     xml.setElementText(doc, tmpl, "vcpu", String.valueOf(server.getCpu()));
+    if (server.getCpuMode() != null) XmlUtil.setCpuMode(doc, server.getCpuMode());
     xml.setElementTextNS(doc, "https://mnemosyne.dev/schema/v1", "serverId", server.getId());
     new ServerMetadataXml(server).appendMetadata(doc);
     setCloudInitSerial(doc);

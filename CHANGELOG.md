@@ -29,6 +29,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Set `cpuMode: host-passthrough` on an inventory server or in a sandbox profile to expose
+  host CPU features. Existing inventory VMs pick up the change after a full shutdown and start.
 - `sandbox capabilities` reports positional argument counts and the required choice
   of selectors for `exec` and `destroy` (#168).
 - `sandbox sync SOURCE ID:/absolute/path` uploads changed project files, respects

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.mnemosyne.app.exception.XmlParseException;
+import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.model.DomainState;
 import com.mnemosyne.app.model.InitMarker;
 import java.util.List;
@@ -142,6 +143,78 @@ public class XmlUtilTest {
         <devices/>
       </domain>
       """;
+
+  @Test
+  void addsMissingCpuAndPreservesNamespacedMetadataOnRepeatedUpdates() {
+    String original =
+        DOMAIN_2_GIB.replace(
+            "<devices/>",
+            """
+        <metadata><config xmlns='urn:example'><cpu mode='metadata'/></config></metadata>
+        <devices/>
+        """);
+    assertThat(XmlUtil.getShortState(original).cpuMode()).isNull();
+    String first = XmlUtil.withBootConfig(original, 1024L, CpuMode.HOST_PASSTHROUGH);
+    String second = XmlUtil.withBootConfig(first, null, CpuMode.HOST_PASSTHROUGH);
+    assertThat(second).containsOnlyOnce("mode=\"host-passthrough\"").contains("mode=\"metadata\"");
+    assertThat(XmlUtil.getShortState(second).cpuMode()).isEqualTo("host-passthrough");
+    assertThat(XmlUtil.getShortState(second).ram()).isEqualTo(1024);
+  }
+
+  @Test
+  void ramOnlyChangeKeepsCustomCpuAndExplicitFeatures() {
+    String original =
+        DOMAIN_2_GIB.replace(
+            "<devices/>",
+            """
+        <cpu mode='custom' match='exact' check='full'>
+          <model>Haswell</model><vendor>Intel</vendor>
+          <feature policy='disable' name='aes'/>
+        </cpu>
+        <devices/>
+        """);
+    String patched = XmlUtil.withBootConfig(original, 3072L, null);
+    assertThat(patched)
+        .contains(
+            "mode=\"custom\"",
+            "match=\"exact\"",
+            "check=\"full\"",
+            "<model>Haswell</model>",
+            "<vendor>Intel</vendor>",
+            "name=\"aes\"");
+    assertThat(XmlUtil.getShortState(patched).ram()).isEqualTo(3072);
+  }
+
+  @Test
+  void changingCpuModePreservesTopologyFeaturesAndUnrelatedXml() {
+    String xml =
+        DOMAIN_2_GIB.replace(
+            "<devices/>",
+            """
+        <metadata><config xmlns='urn:example'><cpu mode='metadata'/></config></metadata>
+        <cpu mode='custom' match='exact' check='full'>
+          <model>Haswell</model><vendor>Intel</vendor>
+          <topology sockets='1' cores='2' threads='1'/>
+          <feature policy='disable' name='aes'/>
+        </cpu>
+        <devices/>
+        """);
+    assertThat(XmlUtil.getShortState(xml).cpuMode()).isEqualTo("custom");
+    String patched = XmlUtil.withBootConfig(xml, null, CpuMode.HOST_PASSTHROUGH);
+    assertThat(XmlUtil.getShortState(patched).cpuMode()).isEqualTo("host-passthrough");
+    assertThat(patched)
+        .contains("mode=\"metadata\"", "cores=\"2\"", "name=\"aes\"", "policy=\"disable\"")
+        .doesNotContain("<model", "<vendor", "match=", "check=");
+  }
+
+  @Test
+  void hostModelDropsPassthroughOnlyMigrationSettings() {
+    String xml =
+        DOMAIN_2_GIB.replace(
+            "<devices/>", "<cpu mode='host-passthrough' migratable='on' check='none'/><devices/>");
+    String patched = XmlUtil.withBootConfig(xml, null, CpuMode.HOST_MODEL);
+    assertThat(patched).contains("<cpu mode=\"host-model\"/>").doesNotContain("migratable=");
+  }
 
   @Test
   void withMemory_writesKibValueAndRewritesUnit() {

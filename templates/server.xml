@@ -105,11 +105,9 @@
   </features>
 
   <!--
-    host-model: libvirt reads the host CPU and asks QEMU for the closest named model plus
-    the feature flags it can safely add, so guests get AES-NI/AVX instead of the ancient
-    qemu64 default. Unlike host-passthrough it still allows live migration between hosts
-    with comparable CPUs. Switch to <cpu mode='host-passthrough'/> for the last few
-    percent of performance, at the cost of pinning the VM to identical hardware.
+    host-model lets libvirt choose a close CPU model and add supported features.
+    An explicit inventory cpuMode overrides the template. Use host-passthrough
+    for guests that need host CPU instructions and can stay on the same host.
   -->
   <cpu mode='host-model'/>
 
