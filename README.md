@@ -4,6 +4,8 @@
 [![CI](https://github.com/malkafen/mnemosyne/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/malkafen/mnemosyne/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
+![Mnemosyne — Linux VM management for humans and AI agents](docs/mnemosyne-wide.png)
+
 Mnemosyne is a self-hosted CLI for disposable Linux virtual machines on **libvirt and KVM**.
 Start a clean VM, run an integration test over SSH, and get the test's exit code.
 Each VM boots from a fresh QCOW2 overlay with a cloud-init seed. You can also manage
