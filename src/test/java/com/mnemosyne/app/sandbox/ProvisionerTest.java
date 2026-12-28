@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.mnemosyne.app.libvirt.Hypervisor;
 import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.utils.XmlUtil;
 import java.io.IOException;
@@ -17,7 +18,9 @@ import java.util.Map;
 import javax.xml.xpath.XPathFactory;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.libvirt.*;
 import org.mockito.ArgumentCaptor;
@@ -87,6 +90,89 @@ class ProvisionerTest {
     when(live.getName()).thenReturn(ID);
     when(live.getUUIDString()).thenReturn(UUID);
     when(conn.domainDefineXML(anyString())).thenReturn(mock(Domain.class));
+  }
+
+  private SandboxProfile prepareProfile(Path dir, String mode) throws Exception {
+    prepare();
+    when(pool.storageVolCreateXML(anyString(), eq(0))).thenReturn(root, media, root, media);
+    SandboxCliTest.profile(dir);
+    Path file = dir.resolve("lab.yml");
+    Files.writeString(
+        file,
+        Files.readString(file)
+                .replace("lab-images", "pool")
+                .replace("lab-net", "lab")
+                .replace("debian-13-genericcloud-amd64.qcow2", "base.qcow2")
+            + (mode == null ? "" : "\ncpuMode: " + mode + "\n"));
+    var info = mock(StoragePoolInfo.class);
+    info.available = 100L << 30;
+    when(pool.getInfo()).thenReturn(info);
+    when(conn.getFreeMemory()).thenReturn(8L << 30);
+    when(conn.domainCreateXML(anyString(), eq(0)))
+        .thenAnswer(
+            call -> {
+              var doc = XmlUtil.parse(call.getArgument(0));
+              var xpath = XPathFactory.newInstance().newXPath();
+              when(live.getName()).thenReturn(xpath.evaluate("/domain/name", doc));
+              when(live.getUUIDString()).thenReturn(xpath.evaluate("/domain/uuid", doc));
+              return live;
+            });
+    return SandboxProfile.load(file);
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    ",,host-model",
+    "host-passthrough,,host-passthrough",
+    "host-model,host-passthrough,host-passthrough",
+    "host-passthrough,host-model,host-model"
+  })
+  void taskCpuModeReachesBothLiveAndPersistentXml(
+      String mode, String override, String expected, @TempDir Path dir) throws Exception {
+    var profile = prepareProfile(dir, mode);
+    var file =
+        Files.writeString(
+            dir.resolve("task.yml"),
+            "os: debian-13\ncpu: 4\nrun: [pwd]\n"
+                + (override == null ? "" : "cpuMode: " + override));
+    var request = TaskDefinition.load(file).request(profile);
+    try (var hypervisor = mockStatic(Hypervisor.class);
+        var seeds =
+            mockConstruction(
+                Seed.class,
+                (seed, context) -> {
+                  when(seed.id()).thenReturn((String) context.arguments().get(0));
+                  when(seed.mac()).thenReturn("02:01:23:45:67:89");
+                  when(seed.iso()).thenReturn(new byte[] {1, 2, 3});
+                })) {
+      hypervisor
+          .when(
+              () -> Hypervisor.connect(anyString(), anyString(), anyString(), anyInt(), eq(false)))
+          .thenReturn(conn);
+      try (var service = spy(new SandboxService(profile, dir, Duration.ofMinutes(1)))) {
+        var lease = service.provision(request, false).get(0);
+        assertBootCpu(lease, expected);
+        clearInvocations(conn);
+        doReturn(new SandboxStore.Entry(lease, true)).when(service).find(lease.id());
+        doNothing().when(service).remove(lease);
+        var replacement = service.reset(lease.id());
+        assertThat(replacement.id()).isNotEqualTo(lease.id());
+        assertBootCpu(replacement, profile.cpuMode().value());
+      }
+      verify(conn).close();
+    }
+  }
+
+  private void assertBootCpu(Lease lease, String mode) throws Exception {
+    var boot = ArgumentCaptor.forClass(String.class);
+    verify(conn).domainCreateXML(boot.capture(), eq(0));
+    verify(conn).domainDefineXML(boot.getValue());
+    var doc = XmlUtil.parse(boot.getValue());
+    var xpath = XPathFactory.newInstance().newXPath();
+    assertThat(xpath.evaluate("/domain/name", doc)).isEqualTo(lease.id());
+    assertThat(xpath.evaluate("count(/domain/cpu)", doc)).isEqualTo("1");
+    assertThat(xpath.evaluate("/domain/cpu/@mode", doc)).isEqualTo(mode);
+    assertThat(xpath.evaluate("/domain/vcpu", doc)).isEqualTo("4");
   }
 
   @Test
