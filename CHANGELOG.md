@@ -55,6 +55,9 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   readiness, CPU features and name resolution. See [diagnostics](docs/sandbox.md#checking-the-runner-host-and-guest).
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.
+- `sandbox warm` preboots a pool of isolated guests. `sandbox acquire` claims one guest once
+  after checking its lease, storage and readiness. Both commands recheck existing reservations
+  with the saved SSH host keys.
 - `sandbox create --names db,api` assigns labels in order within a shared session.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
 - [Forward a loopback TCP port](docs/sandbox-guest.md#forward-a-tcp-port) to a sandbox

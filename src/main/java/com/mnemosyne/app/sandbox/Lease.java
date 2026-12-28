@@ -71,6 +71,19 @@ record Lease(
     return expires <= now.getEpochSecond();
   }
 
+  boolean reserved() {
+    return session.startsWith("warming-") || session.startsWith("warm-");
+  }
+
+  void requireAssigned() {
+    if (reserved()) throw new IllegalStateException("Reserved sandbox, use acquire first");
+  }
+
+  Lease withSession(String next) {
+    return new Lease(
+        id, owner, next, pool, network, os, cidr, cpu, ram, disk, created, expires, name);
+  }
+
   Lease extend(Duration extra, Duration maximum) {
     if (extra.getSeconds() < 1 || expires - created > maximum.getSeconds() - extra.getSeconds())
       throw new IllegalArgumentException("--ttl must keep the total lease within limits.maxTtl");

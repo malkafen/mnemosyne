@@ -103,6 +103,13 @@ public record Guest(
     return "cloud-init status --wait >/dev/null && " + identityCheck();
   }
 
+  List<String> pinnedReadinessProbe() throws IOException {
+    requirePin();
+    var probe = ssh(pin());
+    probe.add(readinessCheck());
+    return probe;
+  }
+
   List<String> restoreProbe() throws IOException {
     requirePin();
     var probe = ssh(pin());
@@ -169,7 +176,7 @@ public record Guest(
     return command;
   }
 
-  private void requirePin() throws IOException {
+  void requirePin() throws IOException {
     checkState();
     if (!Files.isRegularFile(pin(), LinkOption.NOFOLLOW_LINKS) || Files.size(pin()) == 0) {
       throw new IOException(

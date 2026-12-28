@@ -128,6 +128,8 @@ public final class SandboxCli {
     var info = new LinkedHashMap<String, Object>();
     info.put("id", l.id());
     if (l.name() != null) info.put("name", l.name());
+    if ("running".equals(status) && l.reserved())
+      status = l.session().startsWith("warming-") ? "warming" : "warm";
     info.put("status", status);
     info.put("session", l.session());
     info.put("owner", l.owner());
@@ -435,6 +437,40 @@ public final class SandboxCli {
     var targets = new SandboxCleanup.Targets(ids, session);
     try (var s = service()) {
       return s.lock(() -> new SandboxCleanup(s).destroy(targets, dry));
+    }
+  }
+
+  @Command(name = "warm", description = "Fill a pool of unused ready guests with this shape.")
+  int warm(
+      @Mixin Shape shape,
+      @Option(
+              names = "--count",
+              defaultValue = "1",
+              paramLabel = "N",
+              description = "Target count of idle guests.")
+          int count,
+      @Option(names = "--dry-run", description = "Preview the missing guests.") boolean dry)
+      throws Exception {
+    var profile = SandboxProfile.load(file);
+    var pool = new WarmPool(profile, shape.os, shape.resolve(profile));
+    if (count < 1 || count > profile.limits().maxVMs())
+      throw new IllegalArgumentException("--count must be positive and within limits.maxVMs");
+    try (var service = service(profile)) {
+      var added = service.lock(() -> pool.fill(service, count, dry));
+      return print(added.stream().map(l -> view(l, dry ? "planned" : "warm")).toList());
+    }
+  }
+
+  @Command(
+      name = "acquire",
+      description = "Claim one idle guest. Explicit --ttl sets the minimum remaining lifetime.")
+  int acquire(@Mixin Shape shape) throws Exception {
+    var profile = SandboxProfile.load(file);
+    var pool = new WarmPool(profile, shape.os, shape.resolve(profile));
+    try (var service = service(profile)) {
+      Duration minimum = shape.ttl == null ? Duration.ZERO : pool.specs().ttl();
+      var lease = service.lock(() -> pool.acquire(service, minimum));
+      return print(view(lease, "ready"));
     }
   }
 
