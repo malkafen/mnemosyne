@@ -139,6 +139,8 @@ public class HarmoniaVolumeOwnershipTest {
   /** The root volume is already in the pool. */
   private void rootVolumeExists() throws LibvirtException {
     when(pool.storageVolLookupByName("qa-a.qcow2")).thenReturn(existing);
+    var info = HarmoniaTestHost.volumeInfo(10);
+    when(existing.getInfo()).thenReturn(info);
     when(existing.getPath()).thenReturn(IMAGES + "qa-a.qcow2");
   }
 

@@ -100,6 +100,8 @@ public class HarmoniaInitTest {
     when(connect.listAllDomains(0)).thenReturn(new Domain[0]);
     when(connect.storagePoolLookupByName("default")).thenReturn(pool);
     when(pool.storageVolLookupByName("qa-a.qcow2")).thenReturn(volume);
+    var info = HarmoniaTestHost.volumeInfo(10);
+    when(volume.getInfo()).thenReturn(info);
     when(volume.getPath()).thenReturn(IMAGES + "qa-a.qcow2");
     when(connect.domainDefineXML(anyString())).thenReturn(domain);
 

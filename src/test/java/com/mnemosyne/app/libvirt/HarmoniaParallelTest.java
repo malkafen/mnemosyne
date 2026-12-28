@@ -112,6 +112,8 @@ public class HarmoniaParallelTest {
     when(connect.listAllDomains(0)).thenReturn(new Domain[0]);
     lenient().when(connect.storagePoolLookupByName("default")).thenReturn(pool);
     lenient().when(pool.storageVolLookupByName(anyString())).thenReturn(volume);
+    var info = HarmoniaTestHost.volumeInfo(10);
+    lenient().when(volume.getInfo()).thenReturn(info);
     lenient().when(volume.getPath()).thenReturn(IMAGES + "vol.qcow2");
   }
 

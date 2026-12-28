@@ -101,14 +101,14 @@ behave the same way.
 
 ## Reused volumes
 
-A volume that already exists under the expected name is **reused, never replaced**: recreating a
-VM with the same name gives it its old data disk back, reported as `reused existing volume`. The
-same goes for the root disk. Mnemosyne cannot tell such a volume from one it left behind itself, so
-it records it as reused (`<mnem:reused-disks>`) rather than created (`<mnem:disks>`), and deleting
-the VM leaves it in the pool.
+A volume left in the pool can come from an interrupted run or a previous VM with the same name.
+Mnemosyne preserves its contents, reports `reused existing volume` and records the path under
+`<mnem:reused-disks>`. Deleting the VM leaves that volume in the pool by default.
 
-The flip side: a run killed between creating a volume and defining its domain leaves the volume in
-the pool, the next run reuses it, and removing it is the operator's call.
+When creating a VM, Mnemosyne reuses a **root volume** only if its capacity matches `disk`
+exactly. A larger or smaller volume blocks the run and stays untouched. To reuse it, set
+`disk` to its current size in GiB. You can [grow it](#growing-a-disk) after creating the VM.
+To create a separate root volume, choose a different VM name.
 
 A volume already attached to a **different** domain blocks the run outright: two domains sharing
 one qcow2 corrupt it as soon as both are running.

@@ -1,7 +1,9 @@
 package com.mnemosyne.app.libvirt;
 
 import com.mnemosyne.app.exception.*;
+import com.mnemosyne.app.model.Preflight;
 import com.mnemosyne.app.model.Preflight.Problem;
+import com.mnemosyne.app.model.Server;
 import com.mnemosyne.app.utils.XmlUtil;
 import java.util.ArrayList;
 import java.util.List;
@@ -105,37 +107,59 @@ class StorageOps {
     }
   }
 
-  /**
-   * Read-only check that a clone could be made at all: the pool exists, it is running, and it holds
-   * the base image. The happy path pays for no refresh; it is spent only when the image is missing
-   * from libvirt's cache, which is exactly the case where a stale cache would be a false alarm.
-   */
-  Optional<Problem> checkBaseImage(String poolName, String volName) {
+  /** The supplied servers must share one pool and base image. */
+  void checkRootVolumes(List<Server> servers, Preflight preflight) {
+    Server first = servers.get(0);
+    String poolName = first.getPool();
+    String image = first.getVolLookup();
+    List<String> ids = servers.stream().map(Server::getId).toList();
     StoragePool pool;
     try {
       pool = connect.storagePoolLookupByName(poolName);
     } catch (LibvirtException e) {
       log.debug("Preflight: storage pool '{}' not found: {}", poolName, e.getMessage(), e);
-      return Optional.of(new Problem("pool '" + poolName + "'", "not found on the host"));
+      preflight.add(new Problem("pool '" + poolName + "'", "not found on the host"), ids);
+      return;
     }
     try {
       if (pool.isActive() != 1) {
-        return Optional.of(
-            new Problem("pool '" + poolName + "'", "not running; start it with virsh pool-start"));
+        preflight.add(
+            new Problem("pool '" + poolName + "'", "not running; start it with virsh pool-start"),
+            ids);
+        return;
       }
-      if (findExistingVolumePath(pool, volName).isPresent()) return Optional.empty();
-
-      log.debug("Preflight: base image '{}' not in pool '{}' cache, refreshing", volName, poolName);
-      pool.refresh(0);
-      if (findExistingVolumePath(pool, volName).isPresent()) return Optional.empty();
-
-      return Optional.of(
-          new Problem("image '" + volName + "'", "not found in pool '" + poolName + "'"));
+      if (!hasBaseImage(pool, image)) {
+        preflight.add(
+            new Problem("image '" + image + "'", "not found in pool '" + poolName + "'"), ids);
+        return;
+      }
+      for (Server server : servers) checkReusableRoot(pool, server, preflight);
     } catch (LibvirtException e) {
       log.debug("Preflight: checking pool '{}' failed: {}", poolName, e.getMessage(), e);
-      return Optional.of(new Problem("pool '" + poolName + "'", cause(e)));
+      preflight.add(new Problem("pool '" + poolName + "'", cause(e)), ids);
     } finally {
       freePoolQuietly(pool);
+    }
+  }
+
+  private boolean hasBaseImage(StoragePool pool, String image) throws LibvirtException {
+    if (findExistingVolumePath(pool, image, 0).isPresent()) return true;
+    log.debug("Preflight: base image '{}' not in the pool cache, refreshing", image);
+    pool.refresh(0);
+    return findExistingVolumePath(pool, image, 0).isPresent();
+  }
+
+  private void checkReusableRoot(StoragePool pool, Server server, Preflight preflight) {
+    try {
+      findExistingVolumePath(pool, server.getVolName(), server.getDisk() * VolumeSpec.GIB);
+    } catch (LibvirtException e) {
+      preflight.add(
+          new Problem(
+              "root volume '" + server.getVolName() + "'", "cannot be checked - " + cause(e)),
+          server.getId());
+    } catch (IllegalStateException e) {
+      preflight.add(
+          new Problem("root disk of '" + server.getId() + "'", e.getMessage()), server.getId());
     }
   }
 
@@ -199,7 +223,8 @@ class StorageOps {
         spec.poolName());
     StoragePool pool = lookupPool(spec.poolName());
     try {
-      Optional<String> path = findExistingVolumePath(pool, spec.volumeName());
+      Optional<String> path =
+          findExistingVolumePath(pool, spec.volumeName(), spec.targetCapacity());
       if (path.isPresent()) {
         log.debug("Volume '{}' already exists, reusing it as is", spec.volumeName());
         return new Provisioned(path.get(), true);
@@ -224,7 +249,7 @@ class StorageOps {
     StoragePool pool = lookupPool(spec.poolName());
     StorageVol vol = null;
     try {
-      Optional<String> existing = findExistingVolumePath(pool, spec.volumeName());
+      Optional<String> existing = findExistingVolumePath(pool, spec.volumeName(), 0);
       if (existing.isPresent()) {
         log.debug("Volume '{}' already exists, reusing it as is", spec.volumeName());
         return new Provisioned(existing.get(), true);
@@ -315,25 +340,37 @@ class StorageOps {
     return pool;
   }
 
-  private Optional<String> findExistingVolumePath(StoragePool pool, String domainName)
+  /** Only root volumes have a required size at reuse. Zero skips the capacity check. */
+  private Optional<String> findExistingVolumePath(StoragePool pool, String name, long requiredBytes)
       throws LibvirtException {
-    log.debug("Fetch a storage volume '{}'", domainName);
-    StorageVol vol = null;
+    StorageVol vol;
     try {
-      vol = pool.storageVolLookupByName(domainName);
-      String path = vol.getPath();
-      log.debug("Volume '{}' found (path: {})", domainName, path);
-      return Optional.of(path);
+      vol = pool.storageVolLookupByName(name);
     } catch (LibvirtException e) {
-      if (e.getError().getCode() == Error.ErrorNumber.VIR_ERR_NO_STORAGE_VOL) {
-        log.debug("Volume '{}' doesn't exist", domainName);
+      if (e.getError() != null
+          && e.getError().getCode() == Error.ErrorNumber.VIR_ERR_NO_STORAGE_VOL) {
+        log.debug("Volume '{}' doesn't exist", name);
         return Optional.empty();
       }
-      log.debug("Failed to lookup volume '{}': {}", domainName, e.getMessage(), e);
+      log.debug("Failed to lookup volume '{}': {}", name, e.getMessage(), e);
       throw e;
-    } finally {
-      if (vol != null) freeVolumeQuietly(vol);
     }
+    try {
+      if (requiredBytes > 0) requireRootSize(name, vol.getInfo().capacity, requiredBytes);
+      String path = vol.getPath();
+      log.debug("Volume '{}' found (path: {})", name, path);
+      return Optional.of(path);
+    } finally {
+      freeVolumeQuietly(vol);
+    }
+  }
+
+  private static void requireRootSize(String name, long actual, long required) {
+    if (actual == required) return;
+    String size = actual % VolumeSpec.GIB == 0 ? actual / VolumeSpec.GIB + "G" : actual + " bytes";
+    throw new IllegalStateException(
+        "cannot reuse '%s' (%s on the host, %dG in the inventory) - match disk to the volume size or choose another VM name"
+            .formatted(name, size, required / VolumeSpec.GIB));
   }
 
   private String newVolume(StoragePool pool, VolumeSpec spec) throws LibvirtException {

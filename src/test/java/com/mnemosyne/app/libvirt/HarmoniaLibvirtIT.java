@@ -37,6 +37,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
 import org.libvirt.LibvirtException;
@@ -262,6 +263,8 @@ public class HarmoniaLibvirtIT {
     InitMarker init = state("web-01").init();
     assertThat(init.isFinished()).isTrue();
     assertThat(init.finished()).isNotNull();
+    assertThat(capacityBytes(IMAGES + "web-01.qcow2")).isEqualTo(20L << 30);
+    assertThat(state("web-01").reusedPaths()).containsExactly(IMAGES + "web-01.qcow2");
     assertThat(state("web-01").ownedPaths()).containsExactly(IMAGES + "web-01-data.qcow2");
 
     Harmonia next = new Harmonia("it", connect);
@@ -271,6 +274,31 @@ public class HarmoniaLibvirtIT {
     assertThat(plan.getToDelete()).isEmpty();
     assertThat(plan.getPendingInit()).isEmpty();
     assertThat(next.preflight().ok()).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {19, 25})
+  void incompatibleRootVolumeBlocksCreationAndTheNextPlan(int requested) throws Exception {
+    Server web = server("web-01");
+    web.setDisk(requested);
+    Harmonia first = new Harmonia("it", connect);
+    Plan plan = first.plan(inventory(web), false);
+    Preflight preflight = first.preflight();
+    plan.print("it", false, preflight);
+    assertThat(out.toString(StandardCharsets.UTF_8))
+        .contains("blocked", "web-01.qcow2", "20G", requested + "G");
+    assertThat(connect.listAllDomains(0)).isEmpty();
+
+    first.reconcile(1);
+    assertThat(first.failures()).isOne();
+    assertThat(connect.listAllDomains(0)).isEmpty();
+    assertThat(capacityBytes(IMAGES + "web-01.qcow2")).isEqualTo(20L << 30);
+
+    Harmonia next = new Harmonia("it", connect);
+    next.plan(inventory(web), false);
+    assertThat(next.preflight().blockers("web-01"))
+        .isNotEmpty()
+        .isEqualTo(preflight.blockers("web-01"));
   }
 
   @Test

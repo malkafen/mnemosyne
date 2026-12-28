@@ -95,6 +95,11 @@ class HarmoniaPreflightOrderTest extends HarmoniaTestHost {
     }
     var base = reused("base");
     when(fast.storageVolLookupByName(BASE)).thenReturn(base);
+    reused("web-01");
+    reused("web-02");
+    var fastRoot = volume("web-03");
+    when(fast.storageVolLookupByName("web-03.qcow2")).thenReturn(fastRoot);
+    reused("web-05");
     reused("alternate");
     Network other = mock(Network.class);
     Network network = mock(Network.class);
@@ -124,16 +129,20 @@ class HarmoniaPreflightOrderTest extends HarmoniaTestHost {
     order.verify(offline).isActive();
     order.verify(connect).storagePoolLookupByName("default");
     order.verify(pool).storageVolLookupByName(BASE);
+    order.verify(pool).storageVolLookupByName("web-01.qcow2");
+    order.verify(pool).storageVolLookupByName("web-02.qcow2");
     order.verify(connect).storagePoolLookupByName("fast");
     order.verify(fast).storageVolLookupByName(BASE);
+    order.verify(fast).storageVolLookupByName("web-03.qcow2");
     order.verify(connect).storagePoolLookupByName("default");
     order.verify(pool).storageVolLookupByName("alternate.qcow2");
+    order.verify(pool).storageVolLookupByName("web-05.qcow2");
     order.verify(connect).networkLookupByName("default");
     order.verify(connect).networkLookupByName("other");
     verify(connect, times(6)).storagePoolLookupByName(anyString());
     verify(connect, times(2)).networkLookupByName(anyString());
-    verify(pool, times(2)).storageVolLookupByName(anyString());
-    verify(fast).storageVolLookupByName(anyString());
+    verify(pool, times(5)).storageVolLookupByName(anyString());
+    verify(fast, times(2)).storageVolLookupByName(anyString());
     verify(offline, never()).storageVolLookupByName(anyString());
     assertThat(result.getProblems().keySet())
         .extracting(Problem::resource)
@@ -144,6 +153,31 @@ class HarmoniaPreflightOrderTest extends HarmoniaTestHost {
                 .get(
                     new Problem("network 'default'", "not running; start it with virsh net-start")))
         .containsExactly("web-01", "web-02", "web-04", "web-05");
+  }
+
+  @Test
+  void rootSizeChecksRejectFractionalGiBAndUnreadableVolumesOnlyForAffectedServers()
+      throws Exception {
+    when(pool.isActive()).thenReturn(1);
+    when(pool.getXMLDesc(0)).thenReturn("<pool/>");
+    reused("base");
+    var larger = reused("web-01");
+    larger.getInfo().capacity += 1;
+    var unreadable = reused("web-02");
+    LibvirtException disappeared = missing(Error.ErrorNumber.VIR_ERR_NO_STORAGE_VOL);
+    when(unreadable.getInfo()).thenThrow(disappeared);
+    reused("web-03");
+    Network network = mock(Network.class);
+    when(network.isActive()).thenReturn(1);
+    when(connect.networkLookupByName("default")).thenReturn(network);
+    plan(server("web-01"), server("web-02"), server("web-03"));
+
+    Preflight preflight = harmonia.preflight();
+    assertThat(preflight.blockers("web-01").toString()).contains("10737418241 bytes", "10G");
+    assertThat(preflight.blockers("web-02").toString()).contains("not found");
+    assertThat(preflight.blockers("web-03")).isEmpty();
+    verify(larger).free();
+    verify(unreadable).free();
   }
 
   @Test

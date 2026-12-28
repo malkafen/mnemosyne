@@ -69,7 +69,7 @@ final class HarmoniaPreflight {
     Map<String, String> poolPaths = new LinkedHashMap<>();
     Set<String> availablePools = new LinkedHashSet<>();
     checkPools(preflight, groups.byPool(), poolPaths, availablePools);
-    checkBaseImages(preflight, groups.byImage(), availablePools);
+    checkRootVolumes(preflight, groups.byImage(), availablePools);
     checkNetworks(preflight, groups.byNetwork());
 
     preflight.checkVolumeCollisions(servers, poolPaths);
@@ -126,15 +126,11 @@ final class HarmoniaPreflight {
         });
   }
 
-  private void checkBaseImages(
+  private void checkRootVolumes(
       Preflight preflight, Map<String, List<Server>> byImage, Set<String> availablePools) {
     for (List<Server> needed : byImage.values()) {
-      Server first = needed.get(0);
-      if (availablePools.contains(first.getPool())) {
-        storageOps
-            .checkBaseImage(first.getPool(), first.getVolLookup())
-            .ifPresent(p -> preflight.add(p, ids(needed)));
-      }
+      if (availablePools.contains(needed.get(0).getPool()))
+        storageOps.checkRootVolumes(needed, preflight);
     }
   }
 

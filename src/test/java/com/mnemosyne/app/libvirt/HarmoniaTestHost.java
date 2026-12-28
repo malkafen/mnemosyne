@@ -147,10 +147,15 @@ abstract class HarmoniaTestHost {
         false);
   }
 
+  static StorageVolInfo volumeInfo(long sizeGiB) {
+    StorageVolInfo info = mock(StorageVolInfo.class);
+    info.capacity = sizeGiB * GIB;
+    return info;
+  }
+
   StorageVol volume(String name) throws LibvirtException {
     StorageVol vol = mock(StorageVol.class, name + ".qcow2");
-    StorageVolInfo info = mock(StorageVolInfo.class);
-    info.capacity = 10 * GIB;
+    StorageVolInfo info = volumeInfo(10);
     when(vol.getInfo()).thenReturn(info);
     when(vol.getPath()).thenReturn(path(name));
     when(connect.storageVolLookupByPath(path(name))).thenReturn(vol);
