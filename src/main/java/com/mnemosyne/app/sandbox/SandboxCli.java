@@ -255,6 +255,8 @@ public final class SandboxCli {
                 d.disk(),
                 "ttlSeconds",
                 d.ttl().toSeconds()),
+            "environments",
+            SandboxEnvironment.NAMES,
             "limits",
             Map.of(
                 "maxVMs",
@@ -335,9 +337,21 @@ public final class SandboxCli {
     }
   }
 
+  static final class Creation extends Shape {
+    @Option(
+        names = "--environment",
+        paramLabel = "NAME",
+        description = "Install a bundled toolchain in the guest after boot.")
+    String environment;
+
+    SandboxEnvironment recipe() throws Exception {
+      return environment == null ? null : SandboxEnvironment.load(environment);
+    }
+  }
+
   @Command(name = "create", description = "Provision guests and wait for SSH and cloud-init.")
   int create(
-      @Mixin Shape shape,
+      @Mixin Creation shape,
       @Option(names = "--count", description = "Number of guests (default 1).", paramLabel = "N")
           Integer count,
       @Option(
@@ -353,12 +367,33 @@ public final class SandboxCli {
       @Option(names = "--dry-run", description = "Preview only.") boolean dry)
       throws Exception {
     var p = SandboxProfile.load(file);
+    var recipe = shape.recipe();
     var labels = names == null ? List.<String>of() : List.of(names.split(",", -1));
     if (count == null) count = labels.isEmpty() ? 1 : labels.size();
     var request = new SandboxService.Request(shape.os, shape.resolve(p), count, name, labels);
     try (var s = service(p)) {
       var leases = s.lock(() -> s.provision(request, dry));
-      return SandboxLab.report(s, leases, dry, count == 1);
+      return SandboxLab.report(s, leases, dry, count == 1, recipe);
+    }
+  }
+
+  @Command(name = "prepare", description = "Install a bundled Debian toolchain in a running guest.")
+  int prepare(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Option(
+              names = "--environment",
+              paramLabel = "NAME",
+              required = true,
+              description = "Name from capabilities.environments.")
+          String name)
+      throws Exception {
+    Lease.uuid(id);
+    var recipe = SandboxEnvironment.load(name);
+    try (var s = service()) {
+      var lease = s.usable(id);
+      s.ready(lease);
+      recipe.install(s, lease);
+      return print(Map.of("id", id, "environment", name, "status", "ready"));
     }
   }
 
@@ -556,7 +591,7 @@ public final class SandboxCli {
       description = "Provision one guest, run a command and clean up.",
       footer = COMMAND_HELP)
   int run(
-      @Mixin Shape shape,
+      @Mixin Creation shape,
       @Option(
               names = "--keep-on-failure",
               description = "Retain the guest on failure until expiry and garbage collection.")
@@ -564,12 +599,14 @@ public final class SandboxCli {
       throws Exception {
     requireCommand();
     var p = SandboxProfile.load(file);
+    var recipe = shape.recipe();
     var request = new SandboxService.Request(shape.os, shape.resolve(p), 1, null);
     try (var s = service(p)) {
       var l = s.lock(() -> s.provision(request, false).get(0));
       boolean success = false;
       try {
         s.ready(l);
+        if (recipe != null) recipe.install(s, l);
         event("ready", l);
         int code = s.guest(l).exec(command, s.remaining(l));
         success = code == 0;
