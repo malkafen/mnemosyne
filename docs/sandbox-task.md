@@ -11,6 +11,7 @@ sandbox task -f task.yml --profile sandbox.yml --timeout 20m --output ../results
 ```
 
 The preview checks the profile, task, local paths and available resources.
+If you specify a workspace, the CLI checks that it belongs to a Git worktree before connecting.
 It returns a JSON plan without reserving a VM, uploading files or running commands.
 The real run streams output and stops at the first unsuccessful step.
 

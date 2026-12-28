@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 
 final class TaskDefinition {
@@ -65,17 +66,22 @@ final class TaskDefinition {
     return new SandboxService.Request(os, specs, 1, name);
   }
 
-  ProjectSync sync(Path file) throws IOException {
+  ProjectSync sync(Path file) throws Exception {
     if (workspace == null) return null;
     Path root = file.toRealPath().getParent();
-    Path source = root.resolve(workspace).normalize();
+    var relative = Path.of(workspace);
+    Path source = root.resolve(relative).normalize();
     if (workspace.isBlank()
-        || Path.of(workspace).isAbsolute()
+        || relative.isAbsolute()
+        || (!workspace.equals(".") && !relative.equals(relative.normalize()))
         || !source.startsWith(root)
         || !Files.isDirectory(source)
         || !source.equals(source.toRealPath()))
       throw new IllegalArgumentException(
           "workspace must be a directory under the task file's parent without symlinks");
+    var check = List.of("git", "-C", source.toString(), "rev-parse", "--show-toplevel");
+    if (GuestProcess.PROBE.run(check, Duration.ofSeconds(10)) != 0)
+      throw new IllegalArgumentException("workspace must be a Git working directory");
     return new ProjectSync(source, PROJECT);
   }
 

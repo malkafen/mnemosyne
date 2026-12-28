@@ -41,6 +41,17 @@ class SandboxTaskTest {
         "{}",
         "run: []",
         "run: [null]",
+        "run: [false]",
+        "run: [17]",
+        "run: [echo]\nworkspace: .",
+        "run: [echo]\nworkspace: nested/..",
+        "run: [echo]\nsetup: ['']",
+        "run: [echo]\nartifacts: ['logs/**']",
+        "run: [echo]\nartifacts: [null]",
+        "run: [echo]\nartifacts: ['logs/file[0]']",
+        "run: [echo]\nartifacts: ['']",
+        "run: [echo]\ncpuMode: null",
+        "run: [echo]\nkeepOnFailure: null",
         "run: [' ']",
         "run: [echo]\nkeepOnFailure: 'true'",
         "run: [echo]\nworkspace: ..",
@@ -66,6 +77,11 @@ class SandboxTaskTest {
   @Test
   void rejectsExistingOutputAndLinkedWorkspace() throws Exception {
     try (var services = services()) {
+      initRepository(dir);
+      assertEquals(
+          2,
+          SandboxCli.execute(
+              "-f", FILE, "task", "-f", task("run: [echo]\nworkspace: nested/.."), "--dry-run"));
       String file = task("run: [echo]\nartifacts: [result]");
       assertEquals(
           2, SandboxCli.execute("-f", FILE, "task", "-f", file, "--output", dir.toString()));
@@ -79,7 +95,9 @@ class SandboxTaskTest {
   @Test
   void previewsExampleWithExplicitCpuModeWithoutRunningSteps() throws Exception {
     try (var services = services()) {
-      var file = "configs/task.example.yml";
+      initRepository(dir);
+      var file =
+          Files.copy(Path.of("configs/task.example.yml"), dir.resolve("task.yml")).toString();
       assertEquals(0, SandboxCli.execute("task", "-f", file, "--profile", FILE, "--dry-run"));
       var s = services.constructed().get(0);
       verify(s)
@@ -99,6 +117,7 @@ class SandboxTaskTest {
 
   @Test
   void installsSyncsRunsInOrderAndRemovesOnSuccess() throws Exception {
+    initRepository(dir);
     when(guest.pinnedCommand(any())).thenReturn(List.of("sh", "-c", "! read line"));
     try (var services = services();
         var syncs = mockConstruction(ProjectSync.class)) {
@@ -149,5 +168,89 @@ class SandboxTaskTest {
       assertEquals(1, SandboxCli.execute("-f", FILE, "task", "-f", task("run: [build]")));
       verify(services.constructed().get(0)).removeAfterRun(L);
     }
+  }
+
+  private void initRepository(Path root) throws Exception {
+    assertEquals(0, new ProcessBuilder("git", "init", "-q", root.toString()).start().waitFor());
+  }
+
+  @Test
+  void invalidOutputAndArtifactSettingsNeverAllocateAGuest() throws Exception {
+    try (var services = services()) {
+      var file = task("run: [pwd]");
+      assertEquals(
+          2,
+          SandboxCli.execute(
+              "-f", FILE, "task", "-f", file, "--output", dir.resolve("out").toString()));
+      assertEquals(2, SandboxCli.execute("-f", FILE, "task", "-f", file, "--max-bytes", "0"));
+      file = task("run: [pwd]\nartifacts:\n" + "  - report\n".repeat(129));
+      assertEquals(2, SandboxCli.execute("-f", FILE, "task", "-f", file, "--dry-run"));
+      assertTrue(services.constructed().isEmpty());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, 19})
+  void actualShellStepsSyncAndRetrieveOnlyRequestedReports(int status) throws Exception {
+    var source = Files.createDirectory(dir.resolve("repo"));
+    initRepository(source);
+    Files.writeString(source.resolve("input"), "content");
+    Files.writeString(source.resolve(".gitignore"), "*.ignored\n");
+    Files.writeString(source.resolve("private.ignored"), "excluded");
+    var file =
+        task(
+            """
+        workspace: repo
+        setup:
+          - test ! -e private.ignored
+          - mkdir -p reports
+        run:
+          - cat input > reports/build.log
+          - printf other > reports/other
+          - exit %d
+        artifacts:
+          - reports/*.log
+        keepOnFailure: true
+        """
+                .formatted(status));
+    var out = dir.resolve("out");
+    localGuest();
+    try (var services = services()) {
+      assertEquals(
+          status, SandboxCli.execute("-f", FILE, "task", "-f", file, "--output", out.toString()));
+      assertEquals("content", Files.readString(out.resolve("reports/build.log")));
+      assertFalse(Files.exists(out.resolve("reports/other")));
+      assertFalse(Files.exists(out.resolve("input")));
+      verify(services.constructed().get(0), times(status == 0 ? 1 : 0)).removeAfterRun(L);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void artifactOverflowKeepsNoPartialOutputAndRespectsRetention(boolean keep) throws Exception {
+    var file = task("run: ['printf hello > report']\nartifacts: [report]\nkeepOnFailure: " + keep);
+    var out = dir.resolve("out");
+    localGuest();
+    try (var services = services()) {
+      assertEquals(
+          1,
+          SandboxCli.execute(
+              "-f", FILE, "task", "-f", file, "--output", out.toString(), "--max-bytes", "4"));
+      assertFalse(Files.exists(out));
+      verify(services.constructed().get(0), times(keep ? 0 : 1)).removeAfterRun(L);
+    }
+  }
+
+  private void localGuest() throws Exception {
+    var project = dir.resolve("guest's working directory").toString();
+    when(guest.pinnedCommand(anyList()))
+        .thenAnswer(
+            i -> {
+              List<String> args = i.getArgument(0);
+              assertEquals("/tmp/project", args.get(4));
+              var command = new java.util.ArrayList<>(args);
+              command.set(4, project);
+              return command;
+            });
   }
 }
