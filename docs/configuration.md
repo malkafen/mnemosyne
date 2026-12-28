@@ -151,8 +151,8 @@ Setting --http-port = 8080 (default)
 
 ## Templates
 
-Five templates are rendered per VM. Paths are set in a `templates` block at group or server level;
-each one not given falls back to the default:
+Five templates are rendered per VM. Server paths override group paths one field at a time.
+An omitted or null group `templates` block uses the defaults shown below.
 
 ```yaml
 templates:

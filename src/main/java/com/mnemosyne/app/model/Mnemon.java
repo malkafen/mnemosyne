@@ -49,6 +49,10 @@ public class Mnemon {
   @jakarta.validation.Valid @com.fasterxml.jackson.annotation.JsonMerge
   private Templates templates = Templates.defaults();
 
+  public void setTemplates(Templates templates) {
+    this.templates = templates == null ? Templates.defaults() : templates;
+  }
+
   @NotBlank(message = "volLookup must not be blank")
   private String volLookup = "noble-server-cloudimg-amd64.img";
 

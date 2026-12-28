@@ -106,6 +106,41 @@ public class MnemonTest {
     assertThat(result).hasSize(2).allSatisfy(m -> assertThat(m.getServers()).isEmpty());
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "'', /app/templates/volume.xml",
+    "templates: null, /app/templates/volume.xml",
+    "templates:, /app/templates/volume.xml",
+    "templates: {volTmpl: custom/volume.xml}, custom/volume.xml"
+  })
+  void mergesServerOverridesOverGroupTemplatesOrDefaults(
+      String groupTemplates, String volume, @TempDir Path directory) throws IOException {
+    Path inventory = directory.resolve("servers.yml");
+    Files.writeString(
+        inventory,
+        """
+        - group: lab
+          %s
+          servers:
+            web: {}
+            worker:
+              templates: {serverTmpl: custom/server.xml}
+        """
+            .formatted(groupTemplates));
+    Config config = mock(Config.class);
+    when(config.getServersPath()).thenReturn(inventory.toString());
+
+    Mnemon group = Mnemon.loadMnemones(config).get(0);
+    Templates web = group.getServers().get("web").getTemplates();
+    Templates worker = group.getServers().get("worker").getTemplates();
+
+    assertThat(web.getServerTmpl()).isEqualTo("/app/templates/server.xml");
+    assertThat(worker.getServerTmpl()).isEqualTo("custom/server.xml");
+    assertThat(web.getVolTmpl()).isEqualTo(volume);
+    assertThat(worker.getVolTmpl()).isEqualTo(volume);
+    assertThat(worker.getMetaDataTmpl()).isEqualTo("/app/templates/meta-data.yml");
+  }
+
   @Test
   void loadMnemones_groupWithoutAKey_takesTheDefaultOne() throws IOException {
     // --key / MNEM_KEY fill in only what the inventory leaves out: a group's own key wins.

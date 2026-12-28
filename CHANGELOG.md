@@ -38,6 +38,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   phones home or a disk is attached (#123).
 - Empty cloud-init documents, including a lone `---`, report the affected template
   and VM name (#125).
+- A null group `templates` block uses the default paths, including when a server
+  overrides only some templates (#174).
 - `sandbox restore` sets the guest clock from the runner before reporting readiness,
   even without NTP. Keep the guest SSH pin and provide GNU `date` in the image.
 - A partial rollback reports each volume separately and marks only the remaining
