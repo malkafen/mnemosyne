@@ -26,6 +26,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - `sandbox exec ID` and `copy` look up the target UUID directly, avoiding host-wide domain scans.
 - `sandbox inspect ID` looks up the requested domain by UUID without reading
   unrelated guests (#173).
+- The [README](README.md) now opens with the Mnemosyne banner.
 
 ### Added
 
