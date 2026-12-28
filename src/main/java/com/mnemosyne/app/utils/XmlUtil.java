@@ -1,6 +1,7 @@
 package com.mnemosyne.app.utils;
 
 import com.mnemosyne.app.exception.*;
+import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.model.DomainState;
 import com.mnemosyne.app.model.DomainState.Disk;
 import com.mnemosyne.app.model.InitMarker;
@@ -50,11 +51,9 @@ public class XmlUtil {
     return nodes.getLength() == 0 ? null : (Element) nodes.item(0);
   }
 
-  private static String domainUuid(Document doc) {
-    for (Node node = doc.getDocumentElement().getFirstChild();
-        node != null;
-        node = node.getNextSibling()) {
-      if ("uuid".equals(node.getNodeName())) return clean(node.getTextContent());
+  private static Element directChild(Element parent, String name) {
+    for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+      if (node instanceof Element child && name.equals(child.getTagName())) return child;
     }
     return null;
   }
@@ -107,12 +106,27 @@ public class XmlUtil {
 
       String name = firstText(doc, "name");
       int cpu = Integer.parseInt(firstText(doc, "vcpu").trim());
+      Element cpuElement = directChild(doc.getDocumentElement(), "cpu");
+      String cpuMode = cpuElement == null ? null : attr(cpuElement, "mode");
       long ram = Long.parseLong(firstText(doc, "memory").trim()) / KIB_PER_MIB;
 
       Element meta = firstNS(doc, MNEM_NS, "mnemosyne");
       if (meta == null) {
         return new DomainState(
-            name, cpu, ram, null, null, null, disks(doc), false, false, List.of(), List.of(), null);
+            name,
+            cpu,
+            cpuMode,
+            ram,
+            null,
+            null,
+            null,
+            disks(doc),
+            false,
+            false,
+            List.of(),
+            List.of(),
+            null,
+            null);
       }
 
       // <mnem:disks> lists the volumes Mnemosyne created; only those go when the domain does.
@@ -126,10 +140,12 @@ public class XmlUtil {
           disks(doc).stream().map(d -> owned.contains(d.path()) ? d.markOwned() : d).toList();
       List<String> attached = disks.stream().map(Disk::path).toList();
       List<String> detached = owned.stream().filter(p -> !attached.contains(p)).toList();
+      Element uuid = directChild(doc.getDocumentElement(), "uuid");
 
       return new DomainState(
           name,
           cpu,
+          cpuMode,
           ram,
           textNS(meta, MNEM_NS, "serverId"),
           // textNS(meta, MNEM_NS, "specHash"),
@@ -141,7 +157,7 @@ public class XmlUtil {
           detached,
           List.copyOf(reused),
           init(meta),
-          domainUuid(doc));
+          uuid == null ? null : clean(uuid.getTextContent()));
     } catch (ParserConfigurationException | SAXException | IOException e) {
       throw new XmlParseException("Failed to parse domain XML", e);
     }
@@ -182,17 +198,45 @@ public class XmlUtil {
    * Leaving {@code currentMemory} behind would boot the domain with the old balloon size.
    */
   public static String withMemory(String domainXml, long ramMiB) {
+    return withBootConfig(domainXml, ramMiB, null);
+  }
+
+  /** Changes only the requested boot settings in the persistent XML. */
+  public static String withBootConfig(String domainXml, Long ramMiB, CpuMode cpuMode) {
     try {
       Document doc = parse(domainXml);
-      setMemory(doc, "memory", ramMiB);
-      // libvirt always emits currentMemory, but a hand-edited domain may not carry it.
-      if (doc.getElementsByTagName("currentMemory").getLength() > 0) {
-        setMemory(doc, "currentMemory", ramMiB);
+      if (cpuMode != null) setCpuMode(doc, cpuMode);
+      if (ramMiB != null) {
+        setMemory(doc, "memory", ramMiB);
+        if (doc.getElementsByTagName("currentMemory").getLength() > 0) {
+          setMemory(doc, "currentMemory", ramMiB);
+        }
       }
-      return serialize(doc, "domain memory patch");
+      return serialize(doc, "domain boot settings");
     } catch (ParserConfigurationException | SAXException | IOException e) {
       throw new XmlParseException("Failed to parse domain XML", e);
     }
+  }
+
+  /** Selects a host CPU mode while retaining topology, NUMA and explicit feature policies. */
+  public static void setCpuMode(Document doc, CpuMode mode) {
+    Element domain = doc.getDocumentElement();
+    Element cpu = directChild(domain, "cpu");
+    if (cpu == null) {
+      cpu = doc.createElement("cpu");
+      domain.appendChild(cpu);
+    }
+    if (mode.value().equals(cpu.getAttribute("mode"))) return;
+
+    // Named models and their matching rules are incompatible with host CPU modes.
+    for (String name : List.of("model", "vendor")) {
+      Element child = directChild(cpu, name);
+      if (child != null) cpu.removeChild(child);
+    }
+    cpu.removeAttribute("match");
+    cpu.removeAttribute("check");
+    if (mode == CpuMode.HOST_MODEL) cpu.removeAttribute("migratable");
+    cpu.setAttribute("mode", mode.value());
   }
 
   /**

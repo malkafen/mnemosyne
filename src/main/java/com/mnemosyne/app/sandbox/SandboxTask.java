@@ -59,14 +59,14 @@ final class SandboxTask implements Callable<Integer> {
     }
     try (var s = cli.service(profile)) {
       var lease = s.lock(() -> s.provision(request, dry).get(0));
-      if (dry) return preview(lease, task);
+      if (dry) return preview(lease, task, request.specs());
       return execute(s, lease, task, sync);
     }
   }
 
-  private int preview(Lease lease, TaskDefinition task) {
+  private int preview(Lease lease, TaskDefinition task, SandboxProfile.Specs specs) {
     var view = SandboxCli.view(lease, "planned");
-    if (task.cpuMode != null) view.put("cpuMode", task.cpuMode);
+    view.put("cpuMode", specs.cpuMode().value());
     if (task.environment != null) view.put("environment", task.environment);
     view.put("artifacts", task.artifacts);
     view.put("steps", task.setup.size() + task.run.size());

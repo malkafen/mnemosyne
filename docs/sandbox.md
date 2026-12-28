@@ -101,7 +101,42 @@ virsh -c qemu:///system net-destroy lab-net
 virsh -c qemu:///system net-undefine lab-net
 ```
 
+## Checking the runner, host and guest
+
+Run `sandbox doctor` before provisioning. It validates the selected profile, looks
+for `ssh`, `scp` and `genisoimage`, checks key files and connects to libvirt over
+SSH with host key checking. It reports x86_64 KVM and `q35` support, CPU features
+advertised by libvirt, active network and directory pool, a free slot and address,
+and space for one guest with the default RAM and disk plus the usual reserves.
+Every image alias gets a provisioning preflight. These checks do not create a
+guest, reserve resources or change host configuration.
+
+```bash
+java -jar mnemosyne.jar sandbox doctor -f sandbox.yml
+java -jar mnemosyne.jar sandbox doctor -f sandbox.yml "$id" --timeout 30s
+java -jar mnemosyne.jar sandbox doctor -f sandbox.yml "$id" --dns-name service.example.com
+```
+
+With an ID, the command verifies the running lease and uses the existing SSH pin
+to check guest identity, cloud-init completion, configured resolvers and the
+first virtual CPU's Linux flags. The guest probe is bounded by `--timeout` and
+lease expiry. A missing pin requires a separate `sandbox wait ID`. The optional
+`--dns-name` runs `getent ahostsv4` in the guest for a hostname you choose. Guest
+name resolution can also use local hosts files or caches. Use a trailing dot for
+an absolute name. Without this flag the probe reads resolver configuration only.
+If SSH succeeds but the diagnostic output is malformed or too long, check
+`guest.probe` and the guest's shell startup scripts.
+
+Read the JSON `checks` object by check name. Each entry contains a `status` and
+`message`. A `failed` check sets `ok` to false and returns exit code 1. A
+`warning` or `skipped` check is informational. For example, `guest.nested` checks
+for `vmx` or `svm` and read/write access to `/dev/kvm` as the guest SSH user.
+Launching a nested VM is outside the probe. Invalid arguments and malformed
+profiles return the usual JSON error on stderr and exit code 2.
+
 ## Discovering commands
+
+Connect a coding agent to the [MCP server](sandbox-mcp.md) with `sandbox mcp`.
 
 Use `sandbox --help` and `sandbox create --help` without a profile. Agents can
 read `sandbox capabilities` with a profile to discover commands, arguments,
@@ -120,6 +155,48 @@ distinct IDs or `--session`. For example, inspect both rules with
 A container needs the profile and keys mounted read-only at the configured paths
 and a writable state directory shared with the collector. The local file
 `configs/sandbox.yml` is excluded from both Git and the Docker build context.
+
+## Automatic host selection
+
+Use `sandbox place` to provision one guest on a fleet of KVM hypervisors. Keep the fleet file
+and the profiles under operator control outside agent workspaces. Set up one normal
+[sandbox profile](sandbox-profile.md) per distinct hypervisor. Use separate networks or
+disjoint address ranges. Each profile needs its own expiry collection.
+
+```yaml
+profiles:
+  east: east.yml
+  west: west.yml
+```
+
+```bash
+sandbox place --fleet fleet.yml --os debian-13 --cpu 2 --dry-run
+guest=$(sandbox place --fleet fleet.yml --os debian-13 --cpu 2) || exit 1
+id=$(printf '%s' "$guest" | jq -er .id) || exit 1
+alias=$(printf '%s' "$guest" | jq -er .profile) || exit 1
+sandbox inspect --profile "./$alias.yml" "$id"
+```
+
+`--fleet` provides all candidate profiles. Omit `-f` and `--profile` on `place`.
+The command ignores the `MNEM_SANDBOX_FILE` default and rejects an explicit single
+profile. Relative profile paths resolve against the fleet file's directory.
+The returned `profile` is the selected alias. Use the corresponding file with
+`--profile` for all later commands. The example names each file after its alias.
+
+The image alias and each requested `--cpu`, `--ram`, `--disk` and `--ttl` must fit the
+candidate's own policy. Omitted settings use that profile's defaults. Specify
+`--require-cpu avx2,aes` to require exact feature names in libvirt's host CPU capabilities.
+Each comma-separated item must be a nonempty host feature name. Verify guest-visible
+flags separately. If no host qualifies, the error lists each rejected alias with its reason.
+
+Only reachable x86_64 KVM hosts that pass the normal creation preview qualify. Placement
+estimates available logical CPUs by subtracting the vCPU counts of all active guests.
+It subtracts a 1 GiB reserve from both free RAM and pool capacity. The host fitting the
+most copies of this guest by these three resources wins. Ties favor more available RAM
+and then the alphabetically first alias. `capacityAtSelection` records this snapshot.
+The preview reserves nothing. Placement rechecks the winner under the allocation lock
+before provisioning and never retries a create on another host. If the connection fails,
+check the `selected` event on stderr and list that profile's guests before retrying.
 
 ## Multi-guest labs
 
@@ -183,6 +260,43 @@ TTL begins at provisioning. Readiness uses `--timeout` (default 3m, maximum 7d) 
 by the remaining lifetime. The offline `capabilities` command also validates
 `--timeout` as a positive duration of at most 7d.
 See [guest access](sandbox-guest.md) and [ownership](sandbox-leases.md).
+
+## Ready guest pool
+
+Preboot guests during idle time and claim each one once. Use the same runner, private state
+directory, profile, and Mnemosyne version for all clients. Only cooperative clients can
+share the pool. Direct SSH or libvirt access and older clients can change idle guests
+outside the reservation checks. Stop using a pool before changing profiles or images.
+
+```bash
+sandbox warm --os debian-13 --count 2 --ttl 1h --dry-run
+sandbox warm --os debian-13 --count 2 --ttl 1h
+guest=$(sandbox acquire --os debian-13 --ttl 15m) || exit 1
+id=$(printf '%s' "$guest" | jq -er .id) || exit 1
+sandbox exec "$id" -- hostname
+```
+
+Both commands accept the same `--os`, `--cpu`, `--ram` and `--disk` options as `create`.
+`warm` fills up to the requested idle count (default 1) for that shape and original TTL.
+Changing the profile CPU mode excludes guests prepared with the previous mode.
+The JSON array lists only the newly added guests. Before counting idle guests, `warm`
+checks their reservation, storage, snapshot state and saved SSH key, then rechecks
+readiness over pinned SSH. Preview checks capacity and prerequisites and skips SSH.
+The allocation lock covers provisioning and readiness. Idle VMs consume slots, addresses
+and resources like any other VM. Their TTL starts when they are created.
+
+`list` and `inspect` show `warming` until cloud-init and SSH succeed, then `warm`.
+An interrupted or failed readiness check leaves unclaimed guests for inspection and
+cleanup. Destroy them by ID or use expiry collection. Only `acquire` makes a ready guest
+available to ordinary commands. It prefers the earliest expiry matching the shape, with
+at least the explicitly requested `--ttl` left (default any unexpired guest). A failed
+ownership, storage, pinned SSH or readiness check blocks assignment. A missing pin
+cannot be replaced during a claim. Inspect and destroy an unusable idle guest before
+refilling the pool.
+
+Acquisition returns a single ready guest with a fresh session and unchanged ID and expiry.
+There is no return to the pool. Use `destroy` when finished, and run `warm` again to refill.
+If the client loses its connection while claiming, check `list` before retrying.
 
 ## Expiry
 

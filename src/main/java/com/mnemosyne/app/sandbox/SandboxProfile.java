@@ -33,6 +33,7 @@ public record SandboxProfile(
     String ipRange,
     String guestKey,
     String owner,
+    CpuMode cpuMode,
     Map<String, String> images,
     Specs defaults,
     Limits limits) {
@@ -51,6 +52,7 @@ public record SandboxProfile(
 
   private static class Fields {
     public String host, user, key, pool, network, gateway, ipRange, guestKey, owner;
+    public String cpuMode = CpuMode.HOST_MODEL.value();
     public List<String> dns = List.of();
     public Map<String, String> images;
     public int port = 22;
@@ -73,7 +75,8 @@ public record SandboxProfile(
     Fields fields = readYaml(file, Fields.class, "profile");
     Defaults d = fields.defaults;
     Bounds b = fields.limits;
-    Specs defaults = new Specs(d.cpu, d.ram, d.disk, parseDuration("defaults.ttl", d.ttl));
+    var mode = CpuMode.parse(fields.cpuMode);
+    Specs defaults = new Specs(d.cpu, d.ram, d.disk, parseDuration("defaults.ttl", d.ttl), mode);
     Limits limits =
         new Limits(
             b.maxVMs, b.maxCpu, b.maxRam, b.maxDisk, parseDuration("limits.maxTtl", b.maxTtl));
@@ -89,6 +92,7 @@ public record SandboxProfile(
         fields.ipRange,
         fields.guestKey,
         fields.owner,
+        mode,
         fields.images,
         defaults,
         limits);
@@ -127,9 +131,7 @@ public record SandboxProfile(
   }
 
   public SandboxProfile {
-    require(
-        host != null && host.length() <= 253 && host.matches(LABEL + "(?:\\." + LABEL + ")*"),
-        "host must be a hostname or IPv4 address");
+    require(hostname(host), "host must be a hostname or IPv4 address");
     if (host.matches("[0-9.]+")) AddressPool.ipv4("host", host);
     checkNumber("port", port, 1, 65535);
     require(
@@ -161,6 +163,10 @@ public record SandboxProfile(
     validate(defaults, limits, "defaults.");
   }
 
+  static boolean hostname(String name) {
+    return name != null && name.length() <= 253 && name.matches(LABEL + "(?:\\." + LABEL + ")*");
+  }
+
   private static void checkKey(String field, String value) {
     require(
         value != null
@@ -184,7 +190,8 @@ public record SandboxProfile(
             cpu == null ? defaults.cpu : cpu,
             ram == null ? defaults.ram : ram,
             disk == null ? defaults.disk : disk,
-            ttl == null ? defaults.ttl : duration(ttl));
+            ttl == null ? defaults.ttl : duration(ttl),
+            cpuMode);
     validate(specs, limits, "--");
     return specs;
   }

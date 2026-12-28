@@ -35,6 +35,7 @@ class ServerInventoryTest {
         .containsExactlyInAnyOrder(
             "autostart",
             "cpu",
+            "cpuMode",
             "disk",
             "extraDisks",
             "gateway",
@@ -47,6 +48,17 @@ class ServerInventoryTest {
             "ram",
             "templates",
             "volLookup");
+  }
+
+  @Test
+  void cpuModeIsOptionalAndIndependentOfTheCpuCount() throws IOException {
+    var yaml = new YAMLMapper();
+    assertThat(yaml.readValue("cpu: 4", Server.class).getCpuMode()).isNull();
+    Server server = yaml.readValue("cpu: 4\ncpuMode: host-passthrough", Server.class);
+    assertThat(server.getCpuMode()).isEqualTo(CpuMode.HOST_PASSTHROUGH);
+    assertThat(server.getCpu()).isEqualTo(4);
+    assertThat(yaml.readValue("cpuMode: host-model", Server.class).getCpuMode())
+        .isEqualTo(CpuMode.HOST_MODEL);
   }
 
   @ParameterizedTest

@@ -25,6 +25,7 @@ import java.util.Optional;
 public record DomainState(
     String name,
     int cpu,
+    String cpuMode,
     long ram,
     String serverId,
     String specVersion,
@@ -53,6 +54,7 @@ public record DomainState(
     this(
         name,
         cpu,
+        null,
         ram,
         serverId,
         specVersion,
@@ -253,6 +255,7 @@ public record DomainState(
     return new DomainState(
         name,
         cpu,
+        cpuMode,
         ram,
         serverId,
         specVersion,
@@ -271,6 +274,7 @@ public record DomainState(
     return new DomainState(
         name,
         cpu,
+        cpuMode,
         ram,
         serverId,
         specVersion,

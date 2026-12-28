@@ -242,6 +242,7 @@ class SandboxTaskTest {
   }
 
   private void localGuest() throws Exception {
+    when(guest.id()).thenReturn(L.id());
     var project = dir.resolve("guest's working directory").toString();
     when(guest.pinnedCommand(anyList()))
         .thenAnswer(
@@ -252,5 +253,60 @@ class SandboxTaskTest {
               command.set(4, project);
               return command;
             });
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"host-model", "host-passthrough"})
+  void taskUsesProfileCpuUnlessExplicitlyOverridden(String profileMode) throws Exception {
+    var config = Files.readString(Path.of(FILE)) + "\ncpuMode: " + profileMode + "\n";
+    Path path = Files.writeString(dir.resolve("profile.yml"), config);
+    var profile = SandboxProfile.load(path);
+    var file = Path.of(task("run: [pwd]"));
+    var inherited = TaskDefinition.load(file).request(profile);
+    assertEquals(profileMode, profile.defaults().cpuMode().value());
+    assertEquals(profileMode, inherited.specs().cpuMode().value());
+    String override = profileMode.equals("host-model") ? "host-passthrough" : "host-model";
+    var other =
+        TaskDefinition.load(Path.of(task("run: [pwd]\ncpuMode: " + override))).request(profile);
+    assertEquals(override, other.specs().cpuMode().value());
+    assertEquals(
+        profileMode, profile.resolve("debian-13", null, null, null, null).cpuMode().value());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"python", "java-21", "golang", "nodejs", "docker", "android"})
+  void taskLoadsTheSameRecipesAsPrepare(String name) throws Exception {
+    var task = TaskDefinition.load(Path.of(task("environment: " + name + "\nrun: [pwd]")));
+    assertEquals(SandboxEnvironment.load(name).script(), task.environmentScript());
+  }
+
+  @Test
+  void expiredLeaseDoesNotStartTheNextCommand() throws Exception {
+    var first = dir.resolve("started");
+    var second = dir.resolve("unexpected");
+    when(guest.pinnedCommand(anyList()))
+        .thenAnswer(
+            i -> {
+              List<String> argv = i.getArgument(0);
+              return List.of("touch", (argv.get(2).endsWith("pwd") ? first : second).toString());
+            });
+    try (var services =
+        mockConstruction(
+            SandboxService.class,
+            (s, c) -> {
+              when(s.lock(any()))
+                  .thenAnswer(i -> ((SandboxService.Work<?>) i.getArgument(0)).perform());
+              when(s.provision(any(), eq(false))).thenReturn(List.of(L));
+              when(s.guest(L)).thenReturn(guest);
+              when(s.remaining(L))
+                  .thenReturn(TIME)
+                  .thenThrow(new IllegalStateException("Sandbox lease expired"));
+            })) {
+      var file = task("setup: [pwd]\nrun: [build]");
+      assertEquals(1, SandboxCli.execute("task", "-f", file, "--profile", FILE));
+      verify(services.constructed().get(0)).removeAfterRun(L);
+      assertTrue(Files.exists(first));
+      assertFalse(Files.exists(second));
+    }
   }
 }

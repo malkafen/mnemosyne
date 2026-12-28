@@ -3,7 +3,6 @@ package com.mnemosyne.app.sandbox;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.mnemosyne.app.model.CpuMode;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -86,11 +85,8 @@ final class TaskDefinition {
   }
 
   String environmentScript() throws IOException {
-    if (environment == null) return null;
-    try (var stream =
-        TaskDefinition.class.getResourceAsStream("/sandbox-environments/" + environment + ".sh")) {
-      if (stream != null) return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-    }
+    if (SandboxEnvironment.NAMES.contains(environment))
+      return SandboxEnvironment.load(environment).script();
     return "exec sh -e /usr/local/share/mnemosyne/environments/" + environment + ".sh";
   }
 }

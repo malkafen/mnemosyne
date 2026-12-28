@@ -20,9 +20,9 @@ The real run streams output and stops at the first unsuccessful step.
 | `os` | Required image alias from the operator profile. |
 | `name` | Optional guest label. |
 | `cpu`, `ram`, `disk`, `ttl` | vCPU count, MiB, GiB and lease duration. Profile defaults and limits apply. |
-| `cpuMode` | Optional `host-model` or `host-passthrough`. The latter exposes host CPU features and limits portability. |
+| `cpuMode` | Defaults to the profile CPU mode. Override with `host-model` or `host-passthrough`. The latter exposes host CPU features and limits portability. |
 | `workspace` | Optional Git working directory relative to the task file, within its parent tree. The [sync rules](sandbox-guest.md#incremental-project-uploads) apply. |
-| `environment` | Optional setup recipe. The bundled `java-21` recipe installs OpenJDK and Maven on Debian 13 with sudo and apt. For custom names install `/usr/local/share/mnemosyne/environments/NAME.sh` in the guest image. |
+| `environment` | Optional [bundled environment](sandbox-environments.md). The `java-21` recipe installs OpenJDK and Maven on Debian 13 with sudo and apt. For custom names install `/usr/local/share/mnemosyne/environments/NAME.sh` in the guest image. |
 | `setup`, `run` | Lists of shell commands. Supply at least one `run` step. |
 | `artifacts` | Up to 128 relative paths to files or directory trees. Only the last component accepts `*` and `?`. |
 | `keepOnFailure` | Set to `true` to retain a failed guest for inspection until its lease expires. Defaults to `false`. |
