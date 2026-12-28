@@ -13,7 +13,9 @@ stores the key under the sandbox ID in a private state directory. Keep that dire
 across CLI invocations, including when running in a container. A new VM must have a
 fresh ID even if it reuses an IP address.
 A missing or changed key blocks command execution and uploads. Destroying a sandbox
-removes its individual host key file.
+removes its individual host key file. Destroy and expiry collection also reclaim
+abandoned `.pending` files for that ID. Active readiness probes keep their own
+temporary files until they finish.
 
 The readiness probe waits for a successful `cloud-init status --wait` and verifies
 `/etc/mnemosyne-id` against the requested ID. SSH connection errors are retried until

@@ -71,7 +71,8 @@ public record Guest(
       return;
     }
     Path provisional = Files.createTempFile(stateDir, id + "-", ".pending");
-    try {
+    try (var channel = PendingPins.open(provisional);
+        var lock = channel.lock()) {
       GuestProcess.PROBE.waitForProbe(probe.apply(provisional), timeout);
       if (Files.size(provisional) == 0)
         throw new IOException("SSH did not save the guest host key");
@@ -166,10 +167,11 @@ public record Guest(
     }
   }
 
-  /** Removes only this sandbox's SSH host key file. */
+  /** Removes this sandbox's pin and provisional keys abandoned by interrupted probes. */
   public void forget() throws IOException {
     checkState();
     Files.deleteIfExists(pin());
+    PendingPins.cleanup(stateDir, id);
   }
 
   List<String> ssh(Path file) {
