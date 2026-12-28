@@ -75,10 +75,11 @@ selection, including a session with no matching guests.
 
 ### Run several commands on one guest
 
-`exec ID` and `copy` look up the requested UUID directly and check the live and
-persistent guest definitions. The cost of this lookup is independent of the
-number of other domains. Volume checks across domains still run before deletion
-and snapshot operations.
+`inspect ID`, `exec ID` and `copy` look up the requested UUID directly and check
+that live and persistent leases match when both exist. `inspect` also works on
+stopped or expired guests. The cost of this lookup is independent of the number
+of other domains. Volume checks across domains still run before deletion and
+snapshot operations.
 
 Each invocation opens a libvirt connection and an SSH connection. For short
 commands, share both connections by sending one script through `exec`. The pinned

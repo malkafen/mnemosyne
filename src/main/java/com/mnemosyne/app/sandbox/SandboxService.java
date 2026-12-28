@@ -72,11 +72,7 @@ final class SandboxService implements AutoCloseable {
   }
 
   SandboxStore.Entry find(String id) throws Exception {
-    Lease.uuid(id);
-    return list().stream()
-        .filter(e -> e.lease().id().equals(id))
-        .findFirst()
-        .orElseThrow(() -> new IllegalArgumentException("Sandbox not found in this profile"));
+    return store.find(id);
   }
 
   Lease usable(String id) throws Exception {

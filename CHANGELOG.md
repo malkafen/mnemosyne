@@ -16,6 +16,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - `sandbox exec` accepts `--session SESSION` to run a command in parallel with closed
   stdin and return JSON with each guest's exit code and bounded output.
 - `sandbox exec ID` and `copy` look up the target UUID directly, avoiding host-wide domain scans.
+- `sandbox inspect ID` looks up the requested domain by UUID without reading
+  unrelated guests (#173).
 
 ### Added
 

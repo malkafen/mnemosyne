@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.util.*;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
+import org.libvirt.Error;
+import org.libvirt.LibvirtException;
 import org.libvirt.StorageVol;
 import org.w3c.dom.Element;
 
@@ -17,6 +19,16 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
 
   boolean owns(Lease l) {
     return owner.equals(l.owner()) && pool.equals(l.pool()) && network.equals(l.network());
+  }
+
+  private Domain lookup(String id) throws LibvirtException {
+    try {
+      return connection.domainLookupByUUIDString(Lease.uuid(id));
+    } catch (LibvirtException e) {
+      if (e.getError() != null && e.getError().getCode() == Error.ErrorNumber.VIR_ERR_NO_DOMAIN)
+        throw new IllegalArgumentException("Sandbox not found in this profile", e);
+      throw e;
+    }
   }
 
   List<Entry> all() throws Exception {
@@ -36,6 +48,27 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
           }
         });
     return leases;
+  }
+
+  Entry find(String id) throws Exception {
+    Domain d = lookup(id);
+    try {
+      boolean persistent = d.isPersistent() == 1;
+      boolean running = d.isActive() == 1;
+      var lease = Lease.parse(xml(d, persistent ? Domain.XMLFlags.INACTIVE : 0));
+      if (persistent && running && !lease.equals(Lease.parse(xml(d, 0))))
+        throw new IllegalStateException("Active and persistent leases disagree");
+      var owned =
+          lease
+              .filter(this::owns)
+              .filter(l -> l.id().equals(id))
+              .orElseThrow(() -> new IllegalArgumentException("Sandbox not found in this profile"));
+      if (!owned.uuid().equals(d.getUUIDString()))
+        throw new IllegalStateException("Unexpected sandbox UUID");
+      return new Entry(owned, running);
+    } finally {
+      d.free();
+    }
   }
 
   private interface Visitor {
