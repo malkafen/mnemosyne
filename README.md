@@ -205,6 +205,8 @@ A plan looks like this ([more output examples](docs/output.md)):
 
 ## Documentation
 
+Browse the [guide index](docs/index.md) for sandbox workflows, AI agents and inventory management.
+
 | Document | What is in it |
 | --- | --- |
 | [Agent sandbox](docs/sandbox.md) | Test runs, JSON discovery, VM lifecycle and scheduled cleanup |

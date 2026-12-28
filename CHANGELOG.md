@@ -8,6 +8,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Changed
 
+- The [documentation](docs/index.md) now groups guides by workflow and includes
+  a GitHub Pages layout with a sitemap and a machine-readable index.
 - Inventory loading rejects floating-point resource sizes and port numbers (#170).
   Use integer values for `cpu`, `ram`, `disk`, `extraDisks[].size` and `port`.
 - `sandbox exec --name` accepts a unique guest role. Define roles and their resources

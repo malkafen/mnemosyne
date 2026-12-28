@@ -1,0 +1,50 @@
+:root {
+  color-scheme: dark;
+  --paper: #060c1b;
+  --line: #233650;
+  --accent: #66e4ff;
+  color: #d2ddf0;
+  background: var(--paper);
+  font: 112.5%/1.65 system-ui, sans-serif;
+}
+body { margin: 0; }
+main, nav, footer { max-width: 49rem; margin: auto; padding: 1rem 5%; }
+nav, footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem min(4vw, 1.8rem);
+  font-size: .88rem;
+}
+header { border-bottom: 1px solid var(--line); }
+footer { border-top: 1px solid var(--line); margin-top: 3rem; padding-block: 2rem; }
+a { color: var(--accent); text-underline-offset: .2em; }
+nav a, footer a { color: inherit; text-decoration: none; }
+.brand { margin-right: auto; font-size: 1.2rem; font-weight: 750; letter-spacing: -.05em; }
+.brand::before { content: "◇"; margin-right: .4em; color: var(--accent); }
+a:hover, a:focus-visible { color: white; text-decoration: underline; }
+main { overflow-wrap: anywhere; }
+h1, h2, h3 { color: #f5f9ff; line-height: 1.15; letter-spacing: -.035em; }
+h1 { font-size: clamp(2rem, 5vw, 2.8rem); margin: .8em 0 .4em; text-wrap: balance; }
+h1 + p { font-size: 1.08rem; }
+h2, h3 { margin-top: 1.75em; scroll-margin-top: 1rem; }
+h2 { padding-top: 1em; border-top: 1px solid var(--line); }
+li { margin-block: .4em; }
+li::marker { color: var(--accent); }
+ul, ol { padding-left: 1.4em; }
+img { display: block; width: 100%; height: auto; aspect-ratio: auto 2 / 1; margin-top: 1.8rem; }
+code { color: #a7caff; font: .91em/1.6 ui-monospace, monospace; }
+pre, img { border: 1px solid var(--line); border-radius: .6rem; box-sizing: border-box; }
+pre { overflow-x: auto; padding: 1rem; background: #0c192e; }
+pre code { color: #e1edfd; }
+.highlight .c, .highlight .c1 { color: #a2b4cd; }
+.highlight .s1, .highlight .s2, .highlight .nt { color: #80eddd; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+th, td { text-align: left; vertical-align: top; padding: .6em; border-bottom: 1px solid var(--line); }
+th { color: var(--accent); }
+@media (max-width: 36rem) {
+  :root { font-size: 100%; }
+  nav, footer { column-gap: 3vw; }
+  td, th { padding-inline: .3em; }
+  table { display: block; overflow-x: auto; overflow-wrap: normal; }
+}
