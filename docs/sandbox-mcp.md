@@ -19,6 +19,7 @@ An example client configuration follows. Adjust the JAR and profile paths on the
 The server loads the [operator profile](sandbox-profile.md) at startup. Restart it after
 profile changes. Use a dedicated owner and isolated network. Share the runner's private
 `MNEM_SANDBOX_STATE` directory with the [expiry collector](sandbox.md#expiry).
+The tool catalog reports the image aliases and CPU, RAM and disk limits from this profile.
 Only connect trusted clients. Require user approval in the client before running a command,
 reading guest data, changing a lease or deleting a VM. The client can execute arbitrary
 commands as the guest administrator and act on any lease in this profile.
@@ -37,7 +38,8 @@ commands as the guest administrator and act on any lease in this profile.
 The server accepts one UTF-8 JSON-RPC message per line up to 256 KiB and runs requests
 serially. Use `initialize`, `notifications/initialized`, `tools/list` and `tools/call`.
 It supports protocol versions 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05.
-Closing stdin ends the session after pending work completes. Guests keep their leases.
+Closing stdin ends the session after pending work completes. A failed response write
+stops further requests. Guests keep their leases.
 
 Tool responses carry JSON as text on success. Check `isError` on every result. Command
 and file tools report the exit code, stdout and stderr with 64 KiB limits per stream

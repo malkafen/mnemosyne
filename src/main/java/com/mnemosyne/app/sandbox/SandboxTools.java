@@ -8,7 +8,7 @@ record SandboxTools(SandboxCli cli, SandboxProfile profile) {
   private static final int OUTPUT_LIMIT = 64 * 1024;
 
   List<Object> catalog() {
-    return Arrays.stream(McpTool.values()).map(t -> t.schema(profile.images().keySet())).toList();
+    return Arrays.stream(McpTool.values()).map(t -> t.schema(profile)).toList();
   }
 
   Object run(McpTool tool, JsonNode args) throws Exception {

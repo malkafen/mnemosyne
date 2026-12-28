@@ -1,7 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,11 +33,14 @@ class McpServerTest {
   private static final Lease LEASE = SandboxCliTest.L;
 
   private List<JsonNode> session(String input) throws Exception {
+    return session(input.getBytes(UTF_8));
+  }
+
+  private List<JsonNode> session(byte[] input) throws Exception {
     var output = new ByteArrayOutputStream();
     var profile = SandboxProfile.load(Path.of(SandboxCliTest.FILE));
     when(cli.service(profile)).thenReturn(service);
-    new McpServer(new SandboxTools(cli, profile))
-        .serve(new ByteArrayInputStream(input.getBytes(UTF_8)), output);
+    new McpServer(new SandboxTools(cli, profile)).serve(new ByteArrayInputStream(input), output);
     var replies = new ArrayList<JsonNode>();
     for (var line : output.toString(UTF_8).lines().toList()) replies.add(JSON.readTree(line));
     return replies;
@@ -185,5 +188,103 @@ class McpServerTest {
     assertThat(command.path("stdoutTruncated").asBoolean()).isTrue();
     assertThat(command.path("stderr").asText()).isEqualTo("err\n");
     assertThat(command.path("exitCode").intValue()).isEqualTo(4);
+  }
+
+  @Test
+  void rejectsConflictingRpcEnvelopesWithoutCallingTools() throws Exception {
+    var destroy = call("destroy", Map.of("id", LEASE.id(), "confirm", true));
+    var responses =
+        session(
+            INIT
+                + READY
+                + destroy.replaceFirst("\\{", "{\"result\":{},")
+                + destroy.replaceFirst("\\{", "{\"error\":{},")
+                + LIST);
+    assertThat(responses).hasSize(4);
+    assertThat(responses.get(1).at("/error/code").intValue()).isEqualTo(-32600);
+    assertThat(responses.get(2).at("/error/code").intValue()).isEqualTo(-32600);
+    assertThat(responses.get(3).at("/result/tools")).hasSize(8);
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void handlesExactByteLimitsInvalidUtf8AndDuplicateKeys() throws Exception {
+    var ping = "{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":\"🚀\"}";
+    var exact = ping + " ".repeat(256 * 1024 - ping.getBytes(UTF_8).length);
+    var frames = new ByteArrayOutputStream();
+    frames.write((exact + "\n" + exact + " \n").getBytes(UTF_8));
+    frames.write(new byte[] {(byte) 0xc3, '\n'});
+    frames.write(
+        (ping.replace("\"id\":", "\"id\":1,\"id\":") + "\n" + ping + "\r\n").getBytes(UTF_8));
+    var responses = session(frames.toByteArray());
+    assertThat(responses).hasSize(5);
+    assertThat(responses.get(0).get("id").asText()).isEqualTo("🚀");
+    assertThat(responses.get(1).at("/error/code").intValue()).isEqualTo(-32600);
+    assertThat(responses.get(2).at("/error/code").intValue()).isEqualTo(-32700);
+    assertThat(responses.get(3).at("/error/code").intValue()).isEqualTo(-32700);
+    assertThat(responses.get(4)).isEqualTo(responses.get(0));
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void stopsBeforeFurtherToolCallsWhenClientOutputCloses() throws Exception {
+    var closed = new PrintStream(OutputStream.nullOutputStream());
+    closed.close();
+    String input = INIT + READY + call("destroy", Map.of("id", LEASE.id(), "confirm", true));
+    var tools = mock(SandboxTools.class);
+    assertThatThrownBy(
+            () ->
+                new McpServer(tools).serve(new ByteArrayInputStream(input.getBytes(UTF_8)), closed))
+        .isInstanceOf(IOException.class);
+    verifyNoInteractions(tools);
+  }
+
+  @Test
+  void malformedInitializationCanBeRetriedAndUnknownMethodsDoNotBreakTheSession() throws Exception {
+    var replies =
+        session(
+            READY
+                + INIT.replace("clientInfo", "other")
+                + INIT
+                + LIST
+                + READY
+                + LIST.replace("tools/list", "unknown")
+                + LIST.replace("\"id\":2", "\"id\":2,\"params\":[]")
+                + LIST);
+    assertThat(replies).hasSize(6);
+    assertThat(replies.get(0).at("/error/code").intValue()).isEqualTo(-32602);
+    assertThat(replies.get(1).at("/result/serverInfo/name").asText()).isEqualTo("mnemosyne");
+    assertThat(replies.get(2).at("/error/code").intValue()).isEqualTo(-32002);
+    assertThat(replies.get(3).at("/error/code").intValue()).isEqualTo(-32601);
+    assertThat(replies.get(4).at("/error/code").intValue()).isEqualTo(-32602);
+    assertThat(replies.get(5).at("/result/tools")).hasSize(8);
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void toolsAdvertiseTheActiveResourcePolicy() throws Exception {
+    var catalog = session(INIT + READY + LIST).get(1).at("/result/tools");
+    var create =
+        catalog
+            .valueStream()
+            .filter(t -> t.path("name").asText().equals("sandbox_create"))
+            .findFirst()
+            .orElseThrow()
+            .at("/inputSchema/properties");
+    assertThat(create.at("/cpu/maximum").intValue()).isEqualTo(4);
+    assertThat(create.at("/ram/minimum").intValue()).isEqualTo(256);
+    assertThat(create.at("/ram/maximum").intValue()).isEqualTo(4096);
+    assertThat(create.at("/disk/maximum").intValue()).isEqualTo(40);
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void unexpectedServiceErrorsStayPrivateAndDoNotAbortTheSession() throws Exception {
+    when(service.list()).thenThrow(new IOException("/keys/guest"));
+    var replies = session(INIT + READY + call("list", Map.of()) + LIST);
+    assertThat(replies.get(1).at("/result/isError").asBoolean()).isTrue();
+    assertThat(replies.get(1).toString()).doesNotContain("/keys/");
+    assertThat(replies.get(2).at("/result/tools")).hasSize(8);
+    verify(service).close();
   }
 }

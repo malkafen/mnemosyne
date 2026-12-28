@@ -10,6 +10,7 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -53,6 +54,9 @@ final class McpServer {
         output.write(JSON.writeValueAsBytes(response));
         output.write('\n');
         output.flush();
+        // System.out reports broken pipes via checkError instead of throwing IOException.
+        if (output instanceof PrintStream stream && stream.checkError())
+          throw new IOException("MCP output closed");
       }
       size = 0;
     }
@@ -70,6 +74,8 @@ final class McpServer {
     String method = request.path("method").textValue();
     if (!"2.0".equals(request.path("jsonrpc").textValue())
         || method == null
+        || request.has("result")
+        || request.has("error")
         || (id != null && !id.isTextual() && !id.isIntegralNumber()))
       return error(NullNode.instance, -32600, "Invalid request");
     JsonNode params = request.has("params") ? request.get("params") : JSON.createObjectNode();

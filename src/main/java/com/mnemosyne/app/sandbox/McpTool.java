@@ -1,6 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** The MCP allowlist and its accepted argument shapes. */
@@ -45,16 +46,20 @@ enum McpTool {
     return null;
   }
 
-  Object schema(Set<String> images) {
+  Object schema(SandboxProfile profile) {
+    var limits = profile.limits();
     var properties = new LinkedHashMap<String, Object>();
     for (var key : fields) {
       Object schema =
           switch (key) {
-            case "os" -> Map.of("type", "string", "enum", new TreeSet<>(images));
+            case "os" -> Map.of("type", "string", "enum", new TreeSet<>(profile.images().keySet()));
             case "id" -> Map.of("type", "string", "pattern", "^sb-[0-9a-f]{32}$");
             case "argv" ->
                 Map.of("type", "array", "minItems", 1, "items", Map.of("type", "string"));
-            case "cpu", "ram", "disk" -> Map.of("type", "integer", "minimum", 1);
+            case "cpu" -> resource(1, limits.maxCpu());
+            case "ram" -> resource(256, limits.maxRam());
+            case "disk" -> resource(1, limits.maxDisk());
+            case "path" -> Map.of("type", "string", "pattern", "^/");
             case "dryRun", "confirm" -> Map.of("type", "boolean");
             default -> Map.of("type", "string", "minLength", 1);
           };
@@ -75,6 +80,10 @@ enum McpTool {
             required,
             "additionalProperties",
             false));
+  }
+
+  private static Object resource(int min, int max) {
+    return Map.of("type", "integer", "minimum", min, "maximum", max);
   }
 
   void validate(JsonNode args) {
@@ -110,6 +119,8 @@ enum McpTool {
   }
 
   private static boolean validText(JsonNode value) {
-    return value.isTextual() && value.textValue().indexOf(0) < 0;
+    return value.isTextual()
+        && value.textValue().indexOf(0) < 0
+        && StandardCharsets.UTF_8.newEncoder().canEncode(value.textValue());
   }
 }
