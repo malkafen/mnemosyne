@@ -10,7 +10,7 @@ import picocli.CommandLine.*;
 
 @Command(
     name = "sandbox",
-    subcommands = SandboxLab.class,
+    subcommands = {SandboxLab.class, SandboxTask.class},
     versionProvider = Config.PomVersionProvider.class,
     description = "Disposable libvirt guests. JSON by default.")
 public final class SandboxCli {
@@ -56,7 +56,7 @@ public final class SandboxCli {
   @Option(
       names = "--json",
       scope = ScopeType.INHERIT,
-      description = "JSON output (default). exec ID and run stream guest output.")
+      description = "JSON output (default). exec ID, run and task stream guest output.")
   boolean json;
 
   private List<String> command = List.of();
@@ -70,7 +70,8 @@ public final class SandboxCli {
       args = Arrays.copyOf(args, split);
     }
     var cmd = new CommandLine(cli).setExpandAtFiles(false);
-    SandboxLab.configure(cmd);
+    SandboxLab.configure(cmd, "up");
+    SandboxLab.configure(cmd, "task");
     cmd.setParameterExceptionHandler((ex, a) -> error("usage", ex, 2));
     cmd.setExecutionExceptionHandler(
         (ex, c, r) ->
@@ -210,6 +211,10 @@ public final class SandboxCli {
                                   String.join(" ", o.description())))
                       .toList());
               if (STREAM.contains(name)) details.put("requiredTail", TAIL);
+              if (name.equals("task")) {
+                details.put("output", "stream");
+                details.put("outputByOption", Map.of("--dry-run", "json"));
+              }
               if (name.equals("exec")) {
                 details.put("outputByOption", Map.of("--session", "json"));
                 details.put("exactlyOneOf", List.of("ID", "--name", "--session"));

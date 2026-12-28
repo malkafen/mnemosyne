@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.mnemosyne.app.model.CpuMode;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -36,7 +37,11 @@ public record SandboxProfile(
     Specs defaults,
     Limits limits) {
 
-  public record Specs(int cpu, int ram, int disk, Duration ttl) {}
+  public record Specs(int cpu, int ram, int disk, Duration ttl, CpuMode cpuMode) {
+    public Specs(int cpu, int ram, int disk, Duration ttl) {
+      this(cpu, ram, disk, ttl, CpuMode.HOST_MODEL);
+    }
+  }
 
   public record Limits(int maxVMs, int maxCpu, int maxRam, int maxDisk, Duration maxTtl) {}
 

@@ -8,13 +8,14 @@ root = Path(sys.argv[1])
 out = sys.stdout.buffer
 
 
-def send(path):
+def send(path, recursive=True):
     mode = path.lstat().st_mode
     name = str(path.relative_to(root)).encode('utf-8')
     if stat.S_ISDIR(mode):
         out.write(struct.pack('>Hq', len(name), -1) + name)
-        for child in path.iterdir():
-            send(child)
+        if recursive:
+            for child in path.iterdir():
+                send(child)
     elif stat.S_ISREG(mode):
         with open(path, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW)) as f:
             left = os.fstat(f.fileno()).st_size
@@ -29,10 +30,41 @@ def send(path):
         sys.exit('Pull only regular files and directories without symlinks')
 
 
+def artifacts(patterns):
+    if root.is_symlink() or not root.is_dir():
+        sys.exit('Invalid task workspace')
+    send(root, recursive=False)
+    sent = {root}
+    selected = set()
+    for pattern in patterns:
+        relative = Path(pattern)
+        if relative.is_absolute() or '..' in relative.parts or not relative.name:
+            sys.exit('Invalid artifact path')
+        parent = root / relative.parent
+        if parent.is_symlink() or any(p.is_symlink() for p in parent.parents):
+            sys.exit('Artifact path contains a symlink')
+        matches = list(parent.glob(relative.name))
+        if not matches:
+            print('No artifact matched ' + pattern, file=sys.stderr)
+        selected.update(matches)
+    for path in sorted(selected):
+        if any(p in selected for p in path.parents):
+            continue
+        for ancestor in reversed(path.relative_to(root).parents):
+            directory = root / ancestor
+            if directory not in sent:
+                send(directory, recursive=False)
+                sent.add(directory)
+        send(path)
+
+
 if any(p.is_symlink() for p in root.parents):
     sys.exit('Use a guest path without symlinks')
 try:
-    send(root)
+    if len(sys.argv) > 2:
+        artifacts(sys.argv[2:])
+    else:
+        send(root)
     out.write(bytes(2))
 except OSError as error:
     sys.exit(str(error))

@@ -41,7 +41,13 @@ record GuestPull(String id, String source, Path target, long limit) {
   }
 
   void download(Guest guest, Duration timeout) throws Exception {
-    var command = guest.pinnedCommand(List.of("python3", "-I", "-c", senderScript(), source));
+    download(guest, timeout, List.of());
+  }
+
+  void download(Guest guest, Duration timeout, List<String> patterns) throws Exception {
+    var argv = new ArrayList<>(List.of("python3", "-I", "-c", senderScript(), source));
+    argv.addAll(patterns);
+    var command = guest.pinnedCommand(argv);
     Path stage = Files.createTempDirectory(target.getParent(), ".mnemosyne-pull-");
     try {
       Path root = stage.resolve("output");
