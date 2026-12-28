@@ -1,0 +1,73 @@
+---
+title: Build a KVM test command
+layout: default
+---
+<div class="builder">
+  <p class="version">Mnemosyne 0.5.0 &nbsp; / &nbsp; Debian 13</p>
+  <h1>Build a KVM test command</h1>
+  <p>Choose what to run in a fresh Linux VM. This preview stays in your browser.
+    It never connects to a host or creates a guest.</p>
+
+  <fieldset id="settings" disabled>
+    <legend>Guest settings</legend>
+    <div class="options">
+      <label>Task
+        <select id="task">
+          <option value="uname -r">Check the kernel</option>
+          <option value="cat /etc/os-release">Identify the OS</option>
+          <option value="bash -s &lt; test.sh">Run test.sh</option>
+        </select>
+      </label>
+      <label>vCPUs
+        <select id="cpu">
+          <option>1</option><option>2</option><option>4</option>
+        </select>
+      </label>
+      <label>Memory
+        <select id="ram">
+          <option value="1024">1 GiB</option>
+          <option value="2048">2 GiB</option>
+          <option value="4096">4 GiB</option>
+        </select>
+      </label>
+      <label>Lease
+        <select id="ttl">
+          <option value="15m">15 min</option>
+          <option value="30m" selected>30 min</option>
+          <option value="1h">1 hour</option>
+          <option value="2h">2 hours</option>
+        </select>
+      </label>
+    </div>
+    <label><input type="checkbox" id="keep"> Keep the guest if the command fails</label>
+  </fieldset>
+
+  <noscript>Enable JavaScript to change the examples and copy commands.</noscript>
+  <p>On a <a href="sandbox.html#operator-setup">configured runner</a>, use the
+    <a href="https://github.com/malkafen/mnemosyne/releases/tag/v0.5.0">release JAR</a>
+    and set <code>MNEM_SANDBOX_FILE</code> to your operator profile. These choices use
+    the <a href="https://github.com/malkafen/mnemosyne/blob/v0.5.0/configs/sandbox.example.yml">example limits</a>.</p>
+
+  <div class="action">
+    <h2>1. Check capacity</h2>
+    <button hidden type="button" data-copy="preview">Copy check</button>
+  </div>
+  <pre><code id="preview">java -jar mnemosyne-0.5.0.jar sandbox create --os debian-13 --cpu 1 --ram 1024 --ttl 30m --dry-run</code></pre>
+  <p>This command contacts the hypervisor and checks the requested resources without reserving them.</p>
+
+  <div class="action">
+    <h2>2. Run in a fresh VM</h2>
+    <button hidden type="button" data-copy="run">Copy run</button>
+  </div>
+  <pre><code id="run">java -jar mnemosyne-0.5.0.jar sandbox run --os debian-13 --cpu 1 --ram 1024 --ttl 30m -- uname -r</code></pre>
+  <p id="script-note" hidden>Review the local <code>test.sh</code> before running it.
+    Only its contents travel over stdin. The script runs as the guest administrator.</p>
+  <p id="cleanup">The runner returns the guest exit code and removes the VM even on failure.</p>
+  <p>For retained guests and interrupted runs,
+    <a href="sandbox.html#expiry">schedule expiry cleanup</a>. A lease deadline alone leaves the VM running.</p>
+
+  <p class="links"><a href="https://github.com/malkafen/mnemosyne">☆ Star Mnemosyne on GitHub</a>
+    <a href="./#ai-agents">Use with an AI agent</a></p>
+  <span role="status" id="copy-status"></span>
+</div>
+<script src="try.js" defer></script>

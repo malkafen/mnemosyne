@@ -32,6 +32,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- [Build a sandbox command](https://malkafen.github.io/mnemosyne/try.html) in the browser
+  with the example profile and copy it to a configured runner.
 - Install the [Mnemosyne sandbox skill](skills/mnemosyne-sandbox/SKILL.md) to preview
   VMs and run tests from a coding agent. [llms.txt](llms.txt) indexes the guides.
 - [`sandbox task -f task.yml`](docs/sandbox-task.md) runs a disposable build with optional workspace sync, setup, artifacts and retention on failure.

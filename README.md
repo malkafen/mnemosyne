@@ -11,6 +11,9 @@ Start a clean VM, run an integration test over SSH, and get the test's exit code
 Each VM boots from a fresh QCOW2 overlay with a cloud-init seed. You can also manage
 long-lived VMs declaratively from a YAML inventory.
 
+[Build a sandbox command in your browser](https://malkafen.github.io/mnemosyne/try.html)
+using the example profile. No installation or KVM host required for the preview.
+
 [JAR](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0.jar) ·
 [Docker image](https://github.com/malkafen/mnemosyne/pkgs/container/mnemosyne) ·
 [Offline archive (Linux amd64)](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0-linux-amd64.tar.gz) ·
