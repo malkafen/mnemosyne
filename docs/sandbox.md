@@ -199,7 +199,7 @@ name. Verify guest-visible flags separately. If no host qualifies, the error lis
 
 Only reachable x86_64 KVM hosts that pass the normal creation preview qualify. Placement
 estimates available logical CPUs by subtracting the vCPU counts of all active guests.
-It subtracts a 1 GiB reserve from both free RAM and pool capacity. The host fitting the
+It subtracts a 1 GiB reserve from both available RAM and pool capacity. The host fitting the
 most copies of this guest by these three resources wins. Ties favor more available RAM
 and then the alphabetically first alias. `capacityAtSelection` records this snapshot.
 The preview reserves nothing. Placement rechecks the winner under the allocation lock
@@ -262,7 +262,12 @@ returns exit code 1 with `failed`. The [cleanup commands](#teardown) report fail
 | `gc` | Preview expired leases. Only `gc --apply` removes them. A failed cleanup is reported separately and makes the operation exit 1. |
 
 The sandbox count limit includes other owners and stopped or expired sandboxes on the host.
-Admission checks current free host RAM and pool space with a 1 GiB reserve for each.
+Admission checks available host RAM and free pool space with a 1 GiB reserve for each.
+On QEMU hosts, admission, placement and doctor read Linux `MemAvailable` from the
+hypervisor's `/proc/meminfo` over SSH using the profile credentials and strict host
+key checking. This includes reclaimable memory without treating all cache as free.
+The probe times out after five seconds. When SSH commands are restricted or the
+measurement is unavailable, the checks fall back to libvirt's free memory count.
 Per-guest limits come from the profile. These checks do not reserve future disk growth.
 TTL begins at provisioning. Readiness uses `--timeout` (default 3m, maximum 7d) bounded
 by the remaining lifetime. The offline `capabilities` command also validates

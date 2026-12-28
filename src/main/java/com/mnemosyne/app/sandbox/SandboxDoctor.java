@@ -123,10 +123,12 @@ final class SandboxDoctor {
     checks.putIfAbsent("host.cpu", new Check("skipped", "Check host capabilities first"));
     probe(
         "host.ram",
-        "Check free memory for defaults.ram plus 1 GiB",
+        "Check available memory for defaults.ram plus 1 GiB",
         () -> {
-          long mib = conn.getFreeMemory() >> 20;
-          return mib >= profile.defaults().ram() + 1024 ? mib + " MiB free" : null;
+          long mib = HostMemory.availableMiB(conn, profile);
+          return mib >= profile.defaults().ram() + HostMemory.RESERVE_MIB
+              ? mib + " MiB available"
+              : null;
         });
     probe(
         "host.pool",

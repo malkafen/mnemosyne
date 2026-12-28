@@ -236,6 +236,19 @@ class SandboxDoctorTest {
   }
 
   @Test
+  void reportsAvailableMemoryAndKeepsTheReserve() throws Exception {
+    try (var hypervisor = mockStatic(Hypervisor.class);
+        var memory = mockStatic(HostMemory.class)) {
+      var conn = readyHost(hypervisor);
+      memory.when(() -> HostMemory.availableMiB(eq(conn), any())).thenReturn(2048L, 2047L);
+      assertThat(run(0, null, null).at("/host.ram/message").asText())
+          .isEqualTo("2048 MiB available");
+      assertThat(run(1, null, null).at("/host.ram/status").asText()).isEqualTo("failed");
+      verify(conn, never()).getFreeMemory();
+    }
+  }
+
+  @Test
   void defaultReserveFitsExactlyAndOneByteLessFails() throws Exception {
     try (var hypervisor = mockStatic(Hypervisor.class)) {
       var conn = readyHost(hypervisor);
