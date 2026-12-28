@@ -59,6 +59,68 @@ public class MnemonTest {
     assertThat(result.get(2).getServers()).hasSize(2);
   }
 
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          cpu: 2.9 | cpu | vCPUs
+          ram: 768.7 | ram | MiB
+          disk: 21.2 | disk | GiB
+          'extraDisks: [{name: data, size: 4.5}]' | extraDisks[0].size | GiB
+          """)
+  void rejectsFractionalResources(String yaml, String field, String unit, @TempDir Path directory)
+      throws IOException {
+    Path inventory = directory.resolve("servers.yml");
+    Files.writeString(inventory, "- group: lab\n  servers:\n    web:\n      " + yaml);
+    Config config = mock(Config.class);
+    when(config.getServersPath()).thenReturn(inventory.toString());
+
+    assertThatThrownBy(() -> Mnemon.loadMnemones(config))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("inventory[0].servers.web." + field + " must be a whole number of " + unit);
+  }
+
+  @Test
+  void rejectsFractionalPort(@TempDir Path directory) throws IOException {
+    Path inventory = directory.resolve("servers.yml");
+    Files.writeString(inventory, "- group: lab\n  port: 22.5\n");
+    Config config = mock(Config.class);
+    when(config.getServersPath()).thenReturn(inventory.toString());
+
+    assertThatThrownBy(() -> Mnemon.loadMnemones(config))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("inventory[0].port must be a whole number");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1, 256, 10, 1", "128, 1048576, 40, 65536"})
+  void loadsIntegerResources(int cpu, long ram, int disk, int size, @TempDir Path directory)
+      throws IOException {
+    Path inventory = directory.resolve("servers.yml");
+    Files.writeString(
+        inventory,
+        """
+        - group: lab
+          servers:
+            web:
+              cpu: %d
+              ram: %d
+              disk: %d
+              extraDisks: [{name: data, size: %d}]
+        """
+            .formatted(cpu, ram, disk, size));
+    Config config = mock(Config.class);
+    when(config.getServersPath()).thenReturn(inventory.toString());
+
+    Server server = Mnemon.loadMnemones(config).get(0).getServers().get("web");
+
+    assertThat(server.getCpu()).isEqualTo(cpu);
+    assertThat(server.getRam()).isEqualTo(ram);
+    assertThat(server.getDisk()).isEqualTo(disk);
+    assertThat(server.getExtraDisks().get(0).getSize()).isEqualTo(size);
+  }
+
   @Test
   void loadMnemones_extraDiskWithoutAPool_inheritsTheServersOwn() throws IOException {
     // A VM's disks stay together unless one is deliberately moved, and the value is filled in at
