@@ -4,6 +4,7 @@ import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.mnemosyne.app.utils.Sha256Util;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -133,7 +134,12 @@ public class Server {
   private String network = "default";
 
   /** Whether the VM should be running; reconciled on every run, not only at creation. */
-  @JsonProperty private boolean launch = true;
+  private boolean launch = true;
+
+  @JsonSetter("launch")
+  private void readLaunch(Boolean value) {
+    launch = !Boolean.FALSE.equals(value);
+  }
 
   /** Libvirt autostart; {@code null} leaves whatever the domain already has. */
   @JsonProperty private Boolean autostart;

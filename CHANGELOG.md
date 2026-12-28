@@ -13,6 +13,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - Inventory validation rejects internal server fields (#127). On upgrade, remove
   `id`, `init`, `volPath`, `extraVolPaths`, `reusedVolPaths`, `specHash`, `cloudInitSerial`,
   `diskSource` and `interfaceNetwork` from server entries. Keep the key under `servers` as the ID.
+- Empty and null inventory `launch` values default to running (#165). On upgrade,
+  set `launch: false` explicitly for VMs that should stay off.
 - `sandbox exec` accepts `--session SESSION` to run a command in parallel with closed
   stdin and return JSON with each guest's exit code and bounded output.
 - `sandbox exec ID` and `copy` look up the target UUID directly, avoiding host-wide domain scans.

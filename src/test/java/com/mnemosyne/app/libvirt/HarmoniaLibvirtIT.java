@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.mnemosyne.app.http.CloudInitServer;
 import com.mnemosyne.app.model.DomainState;
 import com.mnemosyne.app.model.ExtraDisk;
@@ -306,6 +307,24 @@ public class HarmoniaLibvirtIT {
     next.plan(inventory(web), false);
     // Assert
     assertThat(next.pendingInit()).containsExactly("web-01");
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "'launch:',true",
+    "'launch: null',true",
+    "'launch: true',true",
+    "'launch: false',false"
+  })
+  void inventoryLaunchControlsThePlanAndPowerState(String yaml, boolean running) throws Exception {
+    createAndInitialize(server("web-01"));
+    Server wanted = server("web-01");
+    new YAMLMapper().readerForUpdating(wanted).readValue(yaml);
+
+    Plan plan = new Harmonia("it", connect).plan(inventory(wanted), false);
+    assertThat(plan.getToUpdate().isEmpty()).isEqualTo(running);
+    assertThat(apply(inventory(wanted), 1).failures()).isZero();
+    assertThat(state("web-01").active()).isEqualTo(running);
   }
 
   @Test
