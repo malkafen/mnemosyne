@@ -53,6 +53,8 @@ record Seed(
   String userData() {
     return """
         #cloud-config
+        runcmd:
+          - if getent group kvm >/dev/null; then usermod -aG kvm admin; fi
         users:
           - name: admin
             shell: /bin/bash

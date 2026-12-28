@@ -196,6 +196,42 @@ class ProvisionerTest {
   }
 
   @Test
+  void seedGrantsTheGuestAccountKvmGroupAccessWithoutChangingDevicePermissions() {
+    var seed = new Seed(ID, CIDR, null, List.of(), KEY);
+    Map<String, Object> config = new Yaml().load(seed.userData());
+    assertThat(config).doesNotContainKey("groups");
+    var users = (List<?>) config.get("users");
+    assertThat(users).hasSize(1);
+    var admin = (Map<?, ?>) users.get(0);
+    assertThat(admin.get("name")).isEqualTo("admin");
+    assertThat(config.get("runcmd"))
+        .isEqualTo(List.of("if getent group kvm >/dev/null; then usermod -aG kvm admin; fi"));
+    assertThat(admin.get("lock_passwd")).isEqualTo(true);
+    assertThat(config.get("ssh_pwauth")).isEqualTo(false);
+    assertThat(config.get("disable_root")).isEqualTo(true);
+    assertThat(seed.userData()).doesNotContain("chmod", "chown", "groupadd");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0,0,true", "2,0,false", "0,7,true"})
+  void guestSetupSkipsMissingGroupsAndPropagatesMembershipFailures(
+      int lookup, int add, boolean present) throws Exception {
+    var seed = new Seed(ID, CIDR, null, List.of(), KEY);
+    Map<String, Object> config = new Yaml().load(seed.userData());
+    String command = (String) ((List<?>) config.get("runcmd")).get(0);
+    String functions =
+        """
+        getent() { test "$*" = 'group kvm' || exit 9; return %d; }
+        usermod() { echo "$*"; return %d; }
+        """
+            .formatted(lookup, add);
+    var shell = new ProcessBuilder("/bin/sh", "-c", functions + command).start();
+    assertThat(shell.waitFor()).isEqualTo(add);
+    assertThat(new String(shell.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+        .isEqualTo(present ? "-aG kvm admin\n" : "");
+  }
+
+  @Test
   void seedConfiguresResolversOnTheStaticGuestInterface() {
     var dns = List.of("192.0.2.3", "192.0.2.2");
     Seed seed = new Seed(ID, CIDR, "192.0.2.1", dns, KEY);
@@ -213,7 +249,7 @@ class ProvisionerTest {
     byte[] iso = new Seed(ID, CIDR, null, List.of("192.0.2.53"), KEY).iso();
     assertThat(new String(iso, StandardCharsets.ISO_8859_1))
         .contains("CD001", "cidata", "meta-data", "network-config", "user-data", ID, CIDR)
-        .contains("nameservers", "192.0.2.53");
+        .contains("nameservers", "192.0.2.53", "usermod -aG kvm admin");
   }
 
   @ParameterizedTest

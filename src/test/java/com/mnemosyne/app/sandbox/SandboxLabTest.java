@@ -103,6 +103,7 @@ class SandboxLabTest {
         order.verify(app).create(seed.capture(), anyString(), anyString(), any());
         for (Seed data : seed.getAllValues()) {
           Map<String, List<Map<String, Object>>> yaml = new Yaml().load(data.userData());
+          assertTrue(data.userData().contains("usermod -aG kvm admin"));
           var hosts = yaml.get("write_files").get(1);
           assertEquals("/etc/hosts", hosts.get("path"));
           assertEquals(true, hosts.get("append"));

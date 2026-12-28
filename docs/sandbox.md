@@ -134,6 +134,12 @@ for `vmx` or `svm` and read/write access to `/dev/kvm` as the guest SSH user.
 Launching a nested VM is outside the probe. Invalid arguments and malformed
 profiles return the usual JSON error on stderr and exit code 2.
 
+On first boot, cloud-init adds the sandbox account `admin` to the guest's `kvm`
+group if that group exists. This leaves device permissions intact. Nested workloads still require
+hardware virtualization, a CPU mode that exposes it and a guest kernel with KVM.
+Existing sandboxes and warm guests keep their original group membership. Save any
+work before recreating a sandbox or refilling the warm pool to pick up the change.
+
 ## Discovering commands
 
 Connect a coding agent to the [MCP server](sandbox-mcp.md) with `sandbox mcp`.
