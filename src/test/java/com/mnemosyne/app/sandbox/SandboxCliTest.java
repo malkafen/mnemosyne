@@ -204,6 +204,7 @@ class SandboxCliTest {
             .thenReturn(
                 "<domain><name>%s</name><uuid>%s</uuid>%s</domain>"
                     .formatted(created.id(), created.uuid(), created.metadata()));
+        when(conn.domainLookupByUUIDString(created.uuid())).thenReturn(domain);
         when(conn.listAllDomains(0)).thenReturn(new Domain[] {domain});
         assertEquals("client", SandboxCli.view(service.list().get(0)).get("name"));
         assertEquals("client", SandboxCli.view(service.find(created.id())).get("name"));

@@ -22,6 +22,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - On SIGTERM, the sandbox CLI stops its streaming SSH client and proxy so callers
   can finish reading output from cancelled commands (#171).
 - `sandbox exec ID` and `copy` look up the target UUID directly, avoiding host-wide domain scans.
+- `sandbox inspect ID` looks up the requested domain by UUID without reading
+  unrelated guests (#173).
 
 ### Added
 
