@@ -51,6 +51,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   has its own deadline and validates the worker's exit code.
 - Run [Codex, Claude Code or a guest wrapper](docs/sandbox-agent.md) with `sandbox agent` and a prompt on stdin.
 - `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.
+- `sandbox doctor [ID]` checks runner prerequisites, KVM resources, `q35` support and guest
+  readiness, CPU features and name resolution. See [diagnostics](docs/sandbox.md#checking-the-runner-host-and-guest).
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.
 - `sandbox create --names db,api` assigns labels in order within a shared session.

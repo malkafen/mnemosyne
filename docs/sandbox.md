@@ -101,6 +101,39 @@ virsh -c qemu:///system net-destroy lab-net
 virsh -c qemu:///system net-undefine lab-net
 ```
 
+## Checking the runner, host and guest
+
+Run `sandbox doctor` before provisioning. It validates the selected profile, looks
+for `ssh`, `scp` and `genisoimage`, checks key files and connects to libvirt over
+SSH with host key checking. It reports x86_64 KVM and `q35` support, CPU features
+advertised by libvirt, active network and directory pool, a free slot and address,
+and space for one guest with the default RAM and disk plus the usual reserves.
+Every image alias gets a provisioning preflight. These checks do not create a
+guest, reserve resources or change host configuration.
+
+```bash
+java -jar mnemosyne.jar sandbox doctor -f sandbox.yml
+java -jar mnemosyne.jar sandbox doctor -f sandbox.yml "$id" --timeout 30s
+java -jar mnemosyne.jar sandbox doctor -f sandbox.yml "$id" --dns-name service.example.com
+```
+
+With an ID, the command verifies the running lease and uses the existing SSH pin
+to check guest identity, cloud-init completion, configured resolvers and the
+first virtual CPU's Linux flags. The guest probe is bounded by `--timeout` and
+lease expiry. A missing pin requires a separate `sandbox wait ID`. The optional
+`--dns-name` runs `getent ahostsv4` in the guest for a hostname you choose. Guest
+name resolution can also use local hosts files or caches. Use a trailing dot for
+an absolute name. Without this flag the probe reads resolver configuration only.
+If SSH succeeds but the diagnostic output is malformed or too long, check
+`guest.probe` and the guest's shell startup scripts.
+
+Read the JSON `checks` object by check name. Each entry contains a `status` and
+`message`. A `failed` check sets `ok` to false and returns exit code 1. A
+`warning` or `skipped` check is informational. For example, `guest.nested` checks
+for `vmx` or `svm` and read/write access to `/dev/kvm` as the guest SSH user.
+Launching a nested VM is outside the probe. Invalid arguments and malformed
+profiles return the usual JSON error on stderr and exit code 2.
+
 ## Discovering commands
 
 Use `sandbox --help` and `sandbox create --help` without a profile. Agents can
