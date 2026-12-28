@@ -19,6 +19,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   set `launch: false` explicitly for VMs that should stay off.
 - `sandbox exec` accepts `--session SESSION` to run a command in parallel with closed
   stdin and return JSON with each guest's exit code and bounded output.
+- On SIGTERM, the sandbox CLI stops its streaming SSH client and proxy so callers
+  can finish reading output from cancelled commands (#171).
 - `sandbox exec ID` and `copy` look up the target UUID directly, avoiding host-wide domain scans.
 
 ### Added
