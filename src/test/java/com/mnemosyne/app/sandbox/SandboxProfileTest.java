@@ -3,6 +3,7 @@ package com.mnemosyne.app.sandbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.mnemosyne.app.model.CpuMode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +40,7 @@ class SandboxProfileTest {
     SandboxProfile profile = load(MINIMAL);
     SandboxProfile example = SandboxProfile.load(Path.of("configs/sandbox.example.yml"));
     assertThat(profile.port()).isEqualTo(22);
+    assertThat(profile.cpuMode()).isEqualTo(CpuMode.HOST_MODEL);
     assertThat(profile.gateway()).isNull();
     assertThat(profile.dns()).isEmpty();
     assertThat(example.dns()).containsExactly("192.0.2.1");
@@ -50,6 +52,15 @@ class SandboxProfileTest {
         .isEqualTo(new SandboxProfile.Specs(1, 1024, 10, Duration.ofMinutes(30)));
     assertThatThrownBy(() -> profile.images().put("other", "other.qcow2"))
         .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  @Test
+  void cpuPassthroughIsAnExplicitProfileSetting() throws IOException {
+    assertThat(load(MINIMAL + "cpuMode: host-passthrough").cpuMode())
+        .isEqualTo(CpuMode.HOST_PASSTHROUGH);
+    assertThatThrownBy(() -> load(MINIMAL + "cpuMode: host"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("cpuMode must be host-model or host-passthrough");
   }
 
   @Test

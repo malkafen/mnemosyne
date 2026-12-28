@@ -62,6 +62,7 @@ are git-ignored.
 | `servers` | group | none | The VMs of this hypervisor, keyed by server id. May be left out or written empty — the group then holds no VMs, see [a group of no VMs](#a-group-of-no-vms). |
 | `name` | server | the map key | Domain, volume and host name. Can be changed without recreating the VM. Must be an RFC 1123 host name (letters, digits, `-`, `.`); so must the map key. |
 | `cpu` | server | required | 1-128. Reconciled on every run, applied on the next boot. |
+| `cpuMode` | server | untouched | [Host CPU mode](#host-cpu-mode). Use `host-passthrough` or `host-model`. |
 | `ram` | server | required | MiB, 256-1048576. Same as `cpu`. |
 | `ip` | server | required | CIDR. Written into `network-config` at creation only. |
 | `gateway` | server | none | Optional IPv4 gateway for the first boot. If omitted, Mnemosyne removes `gateway4` from the template. Provide a route to the seed server, for example via DHCP. |
@@ -86,6 +87,28 @@ Remove any nested `id` and internal fields such as `volPath` or `init` from olde
 Mnemosyne rejects unknown fields before connecting to a hypervisor.
 
 When running in Docker, `key` and template paths are paths **inside the container**.
+
+### Host CPU mode
+
+If a guest agent needs instruction sets missing from the virtual CPU, add these fields to
+its server entry under `servers`. The vCPU count stays independent of the CPU mode.
+
+```yaml
+cpu: 4
+cpuMode: host-passthrough
+```
+
+An empty or null `cpuMode` is invalid.
+With `cpuMode` omitted, new VMs use the template's CPU settings (`host-model` in the shipped
+template) and existing VMs keep their current settings. Set `cpuMode: host-model` explicitly
+to switch back. Changing modes replaces any named CPU model and vendor. The guest keeps
+its topology, NUMA layout and explicit CPU feature policies.
+
+Review `--plan` and apply the inventory. A change to the CPU mode alone leaves a running
+VM online. Shut it down fully and start it again to use the new mode. Check the flags with
+`lscpu` inside the guest. With `host-passthrough`, avoid live migration unless both hosts have
+identical hardware, microcode, QEMU versions and configuration. See the
+[libvirt CPU mode documentation](https://libvirt.org/formatdomain.html#cpu-model-and-topology).
 
 ### A group of no VMs
 

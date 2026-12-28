@@ -71,6 +71,8 @@ public final class SandboxCli {
     }
     var cmd = new CommandLine(cli).setExpandAtFiles(false);
     SandboxLab.configure(cmd);
+    var placement = cmd.getSubcommands().get("place").getCommandSpec();
+    placement.remove(placement.findOption("--profile"));
     cmd.setParameterExceptionHandler((ex, a) -> error("usage", ex, 2));
     cmd.setExecutionExceptionHandler(
         (ex, c, r) ->
@@ -179,7 +181,9 @@ public final class SandboxCli {
               var c = sub.getCommandSpec();
               var details = new LinkedHashMap<String, Object>();
               details.put("description", String.join(" ", c.usageMessage().description()));
-              details.put("output", STREAM.contains(name) ? "stream" : "json");
+              details.put(
+                  "output", STREAM.contains(name) || name.equals("agent") ? "stream" : "json");
+              if (name.equals("agent")) details.put("stdin", "prompt");
               details.put(
                   "parameters",
                   c.positionalParameters().stream()
@@ -238,6 +242,8 @@ public final class SandboxCli {
             new TreeSet<>(p.images().keySet()),
             "owner",
             p.owner(),
+            "cpuMode",
+            p.cpuMode(),
             "defaults",
             Map.of(
                 "cpu",
@@ -269,6 +275,30 @@ public final class SandboxCli {
     try (var s = service()) {
       return print(s.list().stream().map(SandboxCli::view).toList());
     }
+  }
+
+  @Command(name = "place", description = "Choose a fleet profile and provision one sandbox.")
+  int place(
+      @Mixin Shape shape,
+      @Option(
+              names = "--fleet",
+              paramLabel = "FILE",
+              required = true,
+              description = "Operator fleet YAML mapping aliases to profile files.")
+          Path fleet,
+      @Option(
+              names = "--require-cpu",
+              paramLabel = "FEATURE,...",
+              description = "Require advertised host CPU features.")
+          List<String> features,
+      @Option(names = "--name", paramLabel = "LABEL", description = "Guest role.") String name,
+      @Option(names = "--dry-run", description = "Check all hosts without provisioning.")
+          boolean dry)
+      throws Exception {
+    if (spec.commandLine().getParseResult().hasMatchedOption("--profile"))
+      throw new IllegalArgumentException("place uses --fleet, omit --profile");
+    deadline();
+    return new SandboxPlacement(this, shape, features, name).run(fleet, dry);
   }
 
   @Command(name = "inspect", description = "Show a sandbox and its expiry.")
@@ -464,6 +494,30 @@ public final class SandboxCli {
     }
   }
 
+  @Command(
+      name = "forward",
+      description = "Forward a local loopback TCP port to the guest until timeout or lease expiry.")
+  int forward(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Option(
+              names = "--guest-port",
+              required = true,
+              paramLabel = "PORT",
+              description = "Guest loopback service port.")
+          int port,
+      @Option(
+              names = "--local-port",
+              paramLabel = "PORT",
+              description = "Local loopback port (default: guest port).")
+          Integer local)
+      throws Exception {
+    var forward = new GuestForward(id, local == null ? port : local, port);
+    try (var service = service()) {
+      var lease = service.store.runningGuest(id);
+      return forward.run(service.guest(lease), service.remaining(lease));
+    }
+  }
+
   @Command(name = "copy", description = "Upload a local file or directory to a sandbox.")
   int copy(
       @Parameters(index = "0", paramLabel = "SOURCE") String source,
@@ -533,6 +587,13 @@ public final class SandboxCli {
         else event("retained", l);
       }
     }
+  }
+
+  @Command(
+      name = "agent",
+      description = "Run a coding agent in a sandbox. Read the prompt from stdin.")
+  int agent(@Mixin SandboxAgent agent) throws Exception {
+    return agent.run(this);
   }
 
   @Command(

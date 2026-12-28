@@ -37,6 +37,29 @@ Uploads use recursive `scp` from a local path to a guest path. Only regular file
 directories are accepted. The runner checks for symlinks before uploading. Use a trusted
 source tree that will stay unchanged during the transfer.
 
+## Forward a TCP port
+
+To reach a service on a running sandbox, keep this command in the foreground
+in a separate terminal. Run `sandbox wait "$id"` first to establish the pin.
+
+```bash
+sandbox forward "$id" --guest-port 8080 --local-port 18080 --timeout 20m
+```
+
+After verifying the pinned guest key and sandbox ID, OpenSSH listens on
+`127.0.0.1:18080` on the runner and forwards TCP through the hypervisor
+to `127.0.0.1:8080` inside the guest. The guest SSH server must allow local TCP
+forwarding. Omit `--local-port` to use the guest port on both sides. Both ports
+must be in the range 1-65535. Other processes on the runner can also use the
+listener. In a container it is reachable only in that network namespace.
+
+SSH setup errors use the CLI's JSON error format without raw SSH diagnostics.
+The JSON reply with `status: forwarding`, `host`, `localPort` and `guestPort`
+confirms the local listener. Check application readiness separately. An occupied
+port or unexpected disconnect exits with an error. Stop with Ctrl+C or let the
+command exit at the earlier of the `--timeout` deadline and lease expiry. The
+timeout includes SSH setup and defaults to three minutes.
+
 ## Download test results
 
 ```bash
