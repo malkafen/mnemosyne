@@ -46,6 +46,9 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   Omit the single-host `--profile` flag when using `place`.
 - `sandbox destroy` accepts several IDs or `--session SESSION`. A reset keeps the
   guest in its original session so group cleanup includes its replacement.
+- `sandbox up` accepts per-role `dependsOn`, `setup` and `healthcheck` in
+  [YAML labs](docs/sandbox-lab.md). Setup waits for healthy dependencies
+  and checks their leases before each step.
 - Run [background jobs](docs/sandbox-guest.md#background-jobs) with `sandbox job-start`
   and reconnect with `job-status`, `job-logs` or `job-result`. Each result query
   has its own deadline and validates the worker's exit code.

@@ -15,7 +15,7 @@ final class SandboxLab implements Callable<Integer> {
       names = "--file",
       paramLabel = "LAB",
       required = true,
-      description = "YAML sandbox definitions.")
+      description = "YAML roles with optional dependsOn, setup and healthcheck.")
   Path file;
 
   @Option(names = "--dry-run", description = "Preview only.")
@@ -24,10 +24,12 @@ final class SandboxLab implements Callable<Integer> {
   @Override
   public Integer call() throws Exception {
     var profile = SandboxProfile.load(cli.file);
-    var requests = load(file, profile);
+    var plan = plan(file, profile);
     try (var service = cli.service(profile)) {
-      var leases = service.lock(() -> service.lab(requests, dry));
-      return report(service, leases, dry, false, null);
+      var leases = service.lock(() -> service.lab(plan.requests(), dry));
+      if (plan.setup().isEmpty()) return report(service, leases, dry, false, null);
+      if (dry) return LabSetup.preview(leases, plan.setup());
+      return LabSetup.run(service, leases, plan.setup());
     }
   }
 
@@ -57,6 +59,8 @@ final class SandboxLab implements Callable<Integer> {
   private static class Role {
     public String os, ttl;
     public Integer cpu, ram, disk;
+    public List<String> dependsOn = List.of(), setup = List.of();
+    public String healthcheck;
   }
 
   static void configure(CommandLine cli) {
@@ -70,6 +74,12 @@ final class SandboxLab implements Callable<Integer> {
   }
 
   static List<SandboxService.Request> load(Path file, SandboxProfile profile) throws IOException {
+    return plan(file, profile).requests();
+  }
+
+  private record Plan(List<SandboxService.Request> requests, List<LabSetup> setup) {}
+
+  private static Plan plan(Path file, SandboxProfile profile) throws IOException {
     var roles = SandboxProfile.readYaml(file, Definition.class, "lab").sandboxes;
     if (roles == null || roles.isEmpty())
       throw new IllegalArgumentException("sandboxes must contain at least one role");
@@ -77,6 +87,7 @@ final class SandboxLab implements Callable<Integer> {
       throw new IllegalArgumentException("Too many sandboxes for limits.maxVMs");
     var unique = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
     var requests = new ArrayList<SandboxService.Request>();
+    var setup = new LinkedHashMap<String, LabSetup>();
     for (var entry : roles.entrySet()) {
       String name = entry.getKey();
       if (!name.matches("[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
@@ -87,12 +98,13 @@ final class SandboxLab implements Callable<Integer> {
       try {
         var specs = profile.resolve(role.os, role.cpu, role.ram, role.disk, role.ttl);
         requests.add(new SandboxService.Request(role.os, specs, 1, name));
+        setup.put(name, new LabSetup(name, role.dependsOn, role.setup, role.healthcheck));
       } catch (IllegalArgumentException e) {
         throw new IllegalArgumentException(
             "sandboxes." + name + "." + e.getMessage().replace("--", ""));
       }
     }
-    return requests;
+    return new Plan(requests, LabSetup.order(setup));
   }
 
   static String resolve(List<SandboxStore.Entry> entries, String name) {
