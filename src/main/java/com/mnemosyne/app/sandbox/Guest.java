@@ -1,6 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -75,10 +76,19 @@ public record Guest(
       GuestProcess.PROBE.waitForProbe(probe.apply(provisional), timeout);
       if (Files.size(provisional) == 0)
         throw new IOException("SSH did not save the guest host key");
-      // Publish only after the ID check. A concurrent probe must never replace a verified pin.
-      Files.createLink(pin(), provisional);
+      publishPin(provisional);
     } finally {
       Files.deleteIfExists(provisional);
+    }
+  }
+
+  private void publishPin(Path provisional) throws IOException {
+    try {
+      Files.createLink(pin(), provisional);
+    } catch (FileAlreadyExistsException concurrentWait) {
+      requirePin();
+      if (Files.mismatch(pin(), provisional) != -1)
+        throw new IOException("Received a conflicting SSH host key for " + id);
     }
   }
 
