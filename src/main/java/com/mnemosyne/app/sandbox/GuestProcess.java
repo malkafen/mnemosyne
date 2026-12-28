@@ -11,6 +11,7 @@ import java.util.concurrent.TimeoutException;
 
 enum GuestProcess {
   STREAM,
+  SETUP,
   PROBE,
   RESTORE;
 
@@ -43,11 +44,15 @@ enum GuestProcess {
     long deadline = System.nanoTime() + nanos;
     var builder = new ProcessBuilder(command);
     if (this == STREAM) builder.inheritIO();
+    else if (this == SETUP)
+      builder
+          .redirectError(ProcessBuilder.Redirect.INHERIT)
+          .redirectOutput(ProcessBuilder.Redirect.DISCARD);
     else builder.redirectError(ProcessBuilder.Redirect.DISCARD);
     if (this == PROBE) builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
     try (var transport = new GuestTransport()) {
       Process process = transport.start(builder);
-      if (this == PROBE) process.getOutputStream().close();
+      if (this == PROBE || this == SETUP) process.getOutputStream().close();
       if (this == RESTORE) sendTime(process, deadline);
       if (!process.waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS))
         throw new TimeoutException("Guest command timed out");

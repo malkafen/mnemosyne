@@ -287,4 +287,41 @@ class McpServerTest {
     assertThat(replies.get(2).at("/result/tools")).hasSize(8);
     verify(service).close();
   }
+
+  @Test
+  void interruptDuringReadinessStopsFurtherRequestsAndClosesService() throws Exception {
+    when(service.usable(LEASE.id())).thenReturn(LEASE);
+    doThrow(new InterruptedException("cancel")).when(service).ready(LEASE);
+    var input = INIT + READY + call("wait", Map.of("id", LEASE.id())) + call("list", Map.of());
+    assertThatThrownBy(() -> session(input)).isInstanceOf(InterruptedException.class);
+    verify(service).close();
+    verify(service, never()).list();
+  }
+
+  @Test
+  void missingAndNonObjectArgumentsDoNotReachServices() throws Exception {
+    for (Object args : List.of(List.of(), false, Map.of(), Map.of("id", LEASE.id(), "other", 1))) {
+      assertThat(invoke("inspect", args).at("/result/isError").asBoolean()).isTrue();
+    }
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void commandLineRestoresStdoutAndKeepsFramesSeparate() throws Exception {
+    var input = System.in;
+    var output = System.out;
+    var bytes = new ByteArrayOutputStream();
+    try (var protocol = new PrintStream(bytes, true, UTF_8)) {
+      System.setIn(new ByteArrayInputStream((INIT + READY + LIST).getBytes(UTF_8)));
+      System.setOut(protocol);
+      assertThat(SandboxCli.execute("mcp", "--profile", SandboxCliTest.FILE)).isZero();
+      assertThat(System.out).isSameAs(protocol);
+    } finally {
+      System.setIn(input);
+      System.setOut(output);
+    }
+    var replies = bytes.toString(UTF_8).lines().toList();
+    assertThat(replies).hasSize(2);
+    assertThat(JSON.readTree(replies.get(1)).at("/result/tools").size()).isEqualTo(8);
+  }
 }

@@ -211,4 +211,25 @@ class McpToolsTest {
         .isInstanceOf(IllegalArgumentException.class);
     verifyNoInteractions(cli);
   }
+
+  @Test
+  void commandTimeoutStopsTheProcessAndClosesTheService() throws Exception {
+    var store = mock(SandboxStore.class);
+    connect(store);
+    var connected = spy(cli.service(profile));
+    when(cli.service(profile)).thenReturn(connected);
+    when(store.runningGuest(ID)).thenReturn(lease);
+    doReturn(Duration.ofMillis(100)).when(connected).remaining(lease);
+    try (var guests =
+        mockConstruction(
+            Guest.class,
+            (guest, context) ->
+                when(guest.pinnedCommand(anyList())).thenReturn(List.of("sleep", "10")))) {
+      assertThatThrownBy(() -> run(McpTool.EXEC, Map.of("id", ID, "argv", List.of("test"))))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessage("Guest command timed out")
+          .hasCauseInstanceOf(java.util.concurrent.TimeoutException.class);
+      verify(connected).close();
+    }
+  }
 }

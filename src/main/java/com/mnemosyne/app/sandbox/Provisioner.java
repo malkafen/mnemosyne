@@ -1,5 +1,6 @@
 package com.mnemosyne.app.sandbox;
 
+import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.model.Sandbox;
 import com.mnemosyne.app.utils.XmlUtil;
 import java.io.IOException;
@@ -17,7 +18,7 @@ import org.libvirt.Stream;
 import org.w3c.dom.Element;
 
 /** Creates persistent sandbox domains with new volumes in a directory pool. */
-record Provisioner(Connect connection, String pool, String network) {
+record Provisioner(Connect connection, String pool, String network, CpuMode cpuMode) {
 
   /** Boots a fresh guest using an immutable qcow2 base. The caller handles SSH readiness. */
   public void create(Seed seed, String metadataXml, String baseImage, SandboxProfile.Specs specs)
@@ -260,7 +261,7 @@ record Provisioner(Connect connection, String pool, String network) {
           <memory unit='MiB'>%s</memory><vcpu>%s</vcpu>
           <os><type arch='x86_64' machine='q35'>hvm</type><boot dev='hd'/></os>
           <features><acpi/><apic/></features>
-          <cpu mode='host-model'/>
+          <cpu mode='%s'/>
           <clock offset='utc'><timer name='rtc' tickpolicy='catchup'/><timer name='pit' tickpolicy='delay'/><timer name='hpet' present='no'/></clock>
           <devices>
             <disk type='file' device='disk'>
@@ -286,6 +287,7 @@ record Provisioner(Connect connection, String pool, String network) {
             metadata,
             ram,
             cpu,
+            cpuMode.value(),
             XmlUtil.escapeAttribute(root),
             XmlUtil.escapeAttribute(iso),
             seed.mac(),

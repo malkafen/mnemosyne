@@ -1,5 +1,6 @@
 package com.mnemosyne.app.libvirt;
 
+import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.model.DomainState;
 import com.mnemosyne.app.utils.XmlUtil;
 import java.util.ArrayList;
@@ -440,19 +441,14 @@ class DomainOps {
     return diskPaths;
   }
 
-  boolean updateRam(String name, long ramMiB) throws LibvirtException {
+  void updateBootConfig(String name, Long ramMiB, CpuMode cpuMode) throws LibvirtException {
     Domain d = lookupForUpdate(name);
     try {
-      log.debug("Domain '{}': setting memory to {} MiB (config only)", name, ramMiB);
-      // libvirt-java has no setMemoryFlags, so the persistent config is redefined instead.
-      // INACTIVE is the stored config, so a running domain keeps its live memory untouched.
-      String patched = XmlUtil.withMemory(d.getXMLDesc(Domain.XMLFlags.INACTIVE), ramMiB);
+      // The live XML may contain an expanded CPU model that would pin the next boot to it.
+      String patched =
+          XmlUtil.withBootConfig(d.getXMLDesc(Domain.XMLFlags.INACTIVE), ramMiB, cpuMode);
       freeDomainQuietly(connect.domainDefineXML(patched));
-      log.debug("Domain '{}': ram updated (applies after restart)", name);
-      return true;
-    } catch (LibvirtException e) {
-      log.debug("Failed to update ram for domain '{}'", name, e);
-      throw e;
+      log.debug("Domain '{}': boot settings updated (applies after restart)", name);
     } finally {
       freeDomainQuietly(d);
     }

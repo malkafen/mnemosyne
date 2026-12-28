@@ -68,6 +68,10 @@ public final class Plan {
       return server.getCpu() != actual.cpu();
     }
 
+    public boolean cpuModeChanged() {
+      return server.getCpuMode() != null && !server.getCpuMode().value().equals(actual.cpuMode());
+    }
+
     public boolean ramChanged() {
       return server.getRam() != actual.ram();
     }
@@ -100,6 +104,7 @@ public final class Plan {
     boolean actionable() {
       return nameChanged()
           || cpuChanged()
+          || cpuModeChanged()
           || ramChanged()
           || autostartChanged()
           || powerChanged()
@@ -111,6 +116,10 @@ public final class Plan {
       StringBuilder sb = new StringBuilder();
       if (nameChanged()) sb.append(String.format(", name %s->%s", actual.name(), server.getName()));
       if (cpuChanged()) sb.append(String.format(", cpu %d->%d", actual.cpu(), server.getCpu()));
+      if (cpuModeChanged()) {
+        String previous = actual.cpuMode() == null ? "default" : actual.cpuMode();
+        sb.append(String.format(", cpuMode %s->%s", previous, server.getCpuMode().value()));
+      }
       if (ramChanged()) sb.append(String.format(", ram %d->%d", actual.ram(), server.getRam()));
       if (autostartChanged())
         sb.append(String.format(", autostart %b->%b", actual.autostart(), server.getAutostart()));
@@ -137,9 +146,7 @@ public final class Plan {
    */
   private final Map<String, Server> toAdopt;
 
-  /**
-   * Managed domains whose live vCPU count, RAM, power, autostart or disk set differs from config.
-   */
+  /** Managed domains whose CPU, RAM, power, autostart or disk set differs from config. */
   private final Map<String, Update> toUpdate;
 
   /**

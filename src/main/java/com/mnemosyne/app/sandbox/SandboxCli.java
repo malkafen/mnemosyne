@@ -17,6 +17,7 @@ public final class SandboxCli {
   private static final ObjectMapper JSON = new ObjectMapper();
 
   private static final Set<String> STREAM = Set.of("exec", "run");
+  private static final Set<String> WITH_COMMAND = Set.of("run", "exec", "job-start");
   private static final String TAIL = "-- COMMAND [ARG...]";
   private static final String COMMAND_HELP =
       "Append "
@@ -71,6 +72,8 @@ public final class SandboxCli {
     }
     var cmd = new CommandLine(cli).setExpandAtFiles(false);
     SandboxLab.configure(cmd);
+    var placement = cmd.getSubcommands().get("place").getCommandSpec();
+    placement.remove(placement.findOption("--profile"));
     cmd.setParameterExceptionHandler((ex, a) -> error("usage", ex, 2));
     cmd.setExecutionExceptionHandler(
         (ex, c, r) ->
@@ -86,8 +89,8 @@ public final class SandboxCli {
             throw new ParameterException(cmd, "Specify a sandbox command");
           if (split >= 0
               && (!parsed.hasSubcommand()
-                  || !STREAM.contains(parsed.subcommand().commandSpec().name())))
-            throw new ParameterException(cmd, "Only exec and run accept -- COMMAND");
+                  || !WITH_COMMAND.contains(parsed.subcommand().commandSpec().name())))
+            throw new ParameterException(cmd, "Only exec, run and job-start accept -- COMMAND");
           return new RunLast().execute(parsed);
         });
     return cmd.execute(args);
@@ -125,6 +128,8 @@ public final class SandboxCli {
     var info = new LinkedHashMap<String, Object>();
     info.put("id", l.id());
     if (l.name() != null) info.put("name", l.name());
+    if ("running".equals(status) && l.reserved())
+      status = l.session().startsWith("warming-") ? "warming" : "warm";
     info.put("status", status);
     info.put("session", l.session());
     info.put("owner", l.owner());
@@ -179,7 +184,9 @@ public final class SandboxCli {
               var c = sub.getCommandSpec();
               var details = new LinkedHashMap<String, Object>();
               details.put("description", String.join(" ", c.usageMessage().description()));
-              details.put("output", STREAM.contains(name) ? "stream" : "json");
+              details.put(
+                  "output", STREAM.contains(name) || name.equals("agent") ? "stream" : "json");
+              if (name.equals("agent")) details.put("stdin", "prompt");
               details.put(
                   "parameters",
                   c.positionalParameters().stream()
@@ -209,7 +216,7 @@ public final class SandboxCli {
                                   "description",
                                   String.join(" ", o.description())))
                       .toList());
-              if (STREAM.contains(name)) details.put("requiredTail", TAIL);
+              if (WITH_COMMAND.contains(name)) details.put("requiredTail", TAIL);
               if (name.equals("mcp")) details.put("output", "json-rpc");
               if (name.equals("exec")) {
                 details.put("outputByOption", Map.of("--session", "json"));
@@ -239,6 +246,8 @@ public final class SandboxCli {
             new TreeSet<>(p.images().keySet()),
             "owner",
             p.owner(),
+            "cpuMode",
+            p.cpuMode(),
             "defaults",
             Map.of(
                 "cpu",
@@ -249,6 +258,8 @@ public final class SandboxCli {
                 d.disk(),
                 "ttlSeconds",
                 d.ttl().toSeconds()),
+            "environments",
+            SandboxEnvironment.NAMES,
             "limits",
             Map.of(
                 "maxVMs",
@@ -283,6 +294,43 @@ public final class SandboxCli {
     try (var s = service()) {
       return print(s.list().stream().map(SandboxCli::view).toList());
     }
+  }
+
+  @Command(name = "doctor", description = "Check the runner, KVM host and optional guest.")
+  int doctor(
+      @Parameters(index = "0", arity = "0..1", paramLabel = "ID") String id,
+      @Option(
+              names = "--dns-name",
+              paramLabel = "NAME",
+              description = "Check IPv4 name resolution from the guest. Requires ID.")
+          String dnsName)
+      throws Exception {
+    deadline();
+    return new SandboxDoctor(System.getenv().getOrDefault("PATH", "")).run(this, id, dnsName);
+  }
+
+  @Command(name = "place", description = "Choose a fleet profile and provision one sandbox.")
+  int place(
+      @Mixin Shape shape,
+      @Option(
+              names = "--fleet",
+              paramLabel = "FILE",
+              required = true,
+              description = "Operator fleet YAML mapping aliases to profile files.")
+          Path fleet,
+      @Option(
+              names = "--require-cpu",
+              paramLabel = "FEATURE,...",
+              description = "Require advertised host CPU features.")
+          List<String> features,
+      @Option(names = "--name", paramLabel = "LABEL", description = "Guest role.") String name,
+      @Option(names = "--dry-run", description = "Check all hosts without provisioning.")
+          boolean dry)
+      throws Exception {
+    if (spec.commandLine().getParseResult().hasMatchedOption("--profile"))
+      throw new IllegalArgumentException("place uses --fleet, omit --profile");
+    deadline();
+    return new SandboxPlacement(this, shape, features, name).run(fleet, dry);
   }
 
   @Command(name = "inspect", description = "Show a sandbox and its expiry.")
@@ -320,9 +368,21 @@ public final class SandboxCli {
     }
   }
 
+  static final class Creation extends Shape {
+    @Option(
+        names = "--environment",
+        paramLabel = "NAME",
+        description = "Install a bundled toolchain in the guest after boot.")
+    String environment;
+
+    SandboxEnvironment recipe() throws Exception {
+      return environment == null ? null : SandboxEnvironment.load(environment);
+    }
+  }
+
   @Command(name = "create", description = "Provision guests and wait for SSH and cloud-init.")
   int create(
-      @Mixin Shape shape,
+      @Mixin Creation shape,
       @Option(names = "--count", description = "Number of guests (default 1).", paramLabel = "N")
           Integer count,
       @Option(
@@ -338,12 +398,33 @@ public final class SandboxCli {
       @Option(names = "--dry-run", description = "Preview only.") boolean dry)
       throws Exception {
     var p = SandboxProfile.load(file);
+    var recipe = shape.recipe();
     var labels = names == null ? List.<String>of() : List.of(names.split(",", -1));
     if (count == null) count = labels.isEmpty() ? 1 : labels.size();
     var request = new SandboxService.Request(shape.os, shape.resolve(p), count, name, labels);
     try (var s = service(p)) {
       var leases = s.lock(() -> s.provision(request, dry));
-      return SandboxLab.report(s, leases, dry, count == 1);
+      return SandboxLab.report(s, leases, dry, count == 1, recipe);
+    }
+  }
+
+  @Command(name = "prepare", description = "Install a bundled Debian toolchain in a running guest.")
+  int prepare(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Option(
+              names = "--environment",
+              paramLabel = "NAME",
+              required = true,
+              description = "Name from capabilities.environments.")
+          String name)
+      throws Exception {
+    Lease.uuid(id);
+    var recipe = SandboxEnvironment.load(name);
+    try (var s = service()) {
+      var lease = s.usable(id);
+      s.ready(lease);
+      recipe.install(s, lease);
+      return print(Map.of("id", id, "environment", name, "status", "ready"));
     }
   }
 
@@ -372,6 +453,40 @@ public final class SandboxCli {
     var targets = new SandboxCleanup.Targets(ids, session);
     try (var s = service()) {
       return s.lock(() -> new SandboxCleanup(s).destroy(targets, dry));
+    }
+  }
+
+  @Command(name = "warm", description = "Fill a pool of unused ready guests with this shape.")
+  int warm(
+      @Mixin Shape shape,
+      @Option(
+              names = "--count",
+              defaultValue = "1",
+              paramLabel = "N",
+              description = "Target count of idle guests.")
+          int count,
+      @Option(names = "--dry-run", description = "Preview the missing guests.") boolean dry)
+      throws Exception {
+    var profile = SandboxProfile.load(file);
+    var pool = new WarmPool(profile, shape.os, shape.resolve(profile));
+    if (count < 1 || count > profile.limits().maxVMs())
+      throw new IllegalArgumentException("--count must be positive and within limits.maxVMs");
+    try (var service = service(profile)) {
+      var added = service.lock(() -> pool.fill(service, count, dry));
+      return print(added.stream().map(l -> view(l, dry ? "planned" : "warm")).toList());
+    }
+  }
+
+  @Command(
+      name = "acquire",
+      description = "Claim one idle guest. Explicit --ttl sets the minimum remaining lifetime.")
+  int acquire(@Mixin Shape shape) throws Exception {
+    var profile = SandboxProfile.load(file);
+    var pool = new WarmPool(profile, shape.os, shape.resolve(profile));
+    try (var service = service(profile)) {
+      Duration minimum = shape.ttl == null ? Duration.ZERO : pool.specs().ttl();
+      var lease = service.lock(() -> pool.acquire(service, minimum));
+      return print(view(lease, "ready"));
     }
   }
 
@@ -428,6 +543,39 @@ public final class SandboxCli {
     }
   }
 
+  @Command(
+      name = "job-start",
+      description = "Start a background guest command with closed stdin.",
+      footer = "Append -- COMMAND [ARG...]. Arguments including @file are literal.")
+  int jobStart(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
+    requireCommand();
+    return GuestJob.start(id, command).run(this);
+  }
+
+  @Command(name = "job-status", description = "Read the background job state and exit code.")
+  int jobStatus(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(index = "1", paramLabel = "JOB") String job)
+      throws Exception {
+    return new GuestJob(id, job, "status", List.of()).run(this);
+  }
+
+  @Command(name = "job-logs", description = "Read bounded stdout and stderr for a guest job.")
+  int jobLogs(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(index = "1", paramLabel = "JOB") String job)
+      throws Exception {
+    return new GuestJob(id, job, "logs", List.of()).run(this);
+  }
+
+  @Command(name = "job-result", description = "Wait for a job and return its output and exit code.")
+  int jobResult(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(index = "1", paramLabel = "JOB") String job)
+      throws Exception {
+    return new GuestJob(id, job, "result", List.of()).run(this);
+  }
+
   @Command(name = "sync", description = "Upload changed project files from a Git working tree.")
   int sync(
       @Parameters(index = "0", paramLabel = "SOURCE") Path source,
@@ -440,8 +588,34 @@ public final class SandboxCli {
     var sync = new ProjectSync(source, Path.of(target.substring(colon + 1)));
     try (var s = service()) {
       var l = s.store.runningGuest(id);
-      int uploaded = sync.run(s.guest(l), s.remaining(l));
-      return print(Map.of("id", id, "status", "synced", "uploaded", uploaded));
+      var result = sync.run(s.guest(l), s.remaining(l));
+      return print(
+          Map.of(
+              "id", id, "status", "synced", "uploaded", result.uploaded(), "base", result.base()));
+    }
+  }
+
+  @Command(
+      name = "forward",
+      description = "Forward a local loopback TCP port to the guest until timeout or lease expiry.")
+  int forward(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Option(
+              names = "--guest-port",
+              required = true,
+              paramLabel = "PORT",
+              description = "Guest loopback service port.")
+          int port,
+      @Option(
+              names = "--local-port",
+              paramLabel = "PORT",
+              description = "Local loopback port (default: guest port).")
+          Integer local)
+      throws Exception {
+    var forward = new GuestForward(id, local == null ? port : local, port);
+    try (var service = service()) {
+      var lease = service.store.runningGuest(id);
+      return forward.run(service.guest(lease), service.remaining(lease));
     }
   }
 
@@ -457,6 +631,41 @@ public final class SandboxCli {
       var l = s.store.runningGuest(target.substring(0, colon));
       int status = s.guest(l).copy(source, target.substring(colon + 1), s.remaining(l));
       return status == 0 ? print(Map.of("id", l.id(), "status", "copied")) : status;
+    }
+  }
+
+  @Command(name = "patch", description = "Export guest edits as a Git patch for review.")
+  int patch(
+      @Parameters(index = "0", paramLabel = "SOURCE") Path source,
+      @Parameters(index = "1", paramLabel = "ID:/absolute/path") String workspace,
+      @Parameters(index = "2", paramLabel = "PATCH") Path output,
+      @Option(
+              names = "--base",
+              required = true,
+              paramLabel = "DIGEST",
+              description = "Base digest returned by sandbox sync.")
+          String base,
+      @Option(
+              names = "--max-bytes",
+              paramLabel = "N",
+              defaultValue = "268435456",
+              description = "Maximum file bytes per tree (default 256 MiB).")
+          long limit)
+      throws Exception {
+    var request = ProjectPatch.parse(source, workspace, output, base, limit);
+    try (var s = service()) {
+      var l = s.store.runningGuest(request.id());
+      long bytes = request.write(s.guest(l), s.remaining(l));
+      return print(
+          Map.of(
+              "id",
+              l.id(),
+              "status",
+              "exported",
+              "path",
+              request.target().toString(),
+              "bytes",
+              bytes));
     }
   }
 
@@ -484,7 +693,7 @@ public final class SandboxCli {
       description = "Provision one guest, run a command and clean up.",
       footer = COMMAND_HELP)
   int run(
-      @Mixin Shape shape,
+      @Mixin Creation shape,
       @Option(
               names = "--keep-on-failure",
               description = "Retain the guest on failure until expiry and garbage collection.")
@@ -492,12 +701,14 @@ public final class SandboxCli {
       throws Exception {
     requireCommand();
     var p = SandboxProfile.load(file);
+    var recipe = shape.recipe();
     var request = new SandboxService.Request(shape.os, shape.resolve(p), 1, null);
     try (var s = service(p)) {
       var l = s.lock(() -> s.provision(request, false).get(0));
       boolean success = false;
       try {
         s.ready(l);
+        if (recipe != null) recipe.install(s, l);
         event("ready", l);
         int code = s.guest(l).exec(command, s.remaining(l));
         success = code == 0;
@@ -512,6 +723,13 @@ public final class SandboxCli {
         else event("retained", l);
       }
     }
+  }
+
+  @Command(
+      name = "agent",
+      description = "Run a coding agent in a sandbox. Read the prompt from stdin.")
+  int agent(@Mixin SandboxAgent agent) throws Exception {
+    return agent.run(this);
   }
 
   @Command(

@@ -1,6 +1,7 @@
 package com.mnemosyne.app.model;
 
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
@@ -102,6 +103,16 @@ public class Mnemon {
         throw new IllegalArgumentException(
             "Inventory contains a second YAML document - use one list of groups");
       }
+    } catch (JsonMappingException e) {
+      if (e.getPath().isEmpty()) throw e;
+      var field = e.getPath().get(e.getPath().size() - 1);
+      if (field.getFrom() instanceof Server && "cpuMode".equals(field.getFieldName()))
+        throw new IllegalArgumentException(fieldPath(e) + " " + CpuMode.REQUIREMENT);
+      if (e instanceof InvalidFormatException format
+          && format.getValue() instanceof Number
+          && (format.getTargetType() == int.class || format.getTargetType() == long.class))
+        throw new IllegalArgumentException(integerFieldError(format));
+      throw e;
     }
 
     // An empty document deserializes to null, not to an empty list.
@@ -112,12 +123,16 @@ public class Mnemon {
     return mnemones;
   }
 
-  private static String integerFieldError(InvalidFormatException error) {
+  private static String fieldPath(JsonMappingException error) {
     StringBuilder path = new StringBuilder("inventory");
     for (var part : error.getPath()) {
       if (part.getFieldName() == null) path.append('[').append(part.getIndex()).append(']');
       else path.append('.').append(part.getFieldName());
     }
+    return path.toString();
+  }
+
+  private static String integerFieldError(InvalidFormatException error) {
     String unit =
         switch (error.getPath().get(error.getPath().size() - 1).getFieldName()) {
           case "cpu" -> " vCPUs";
@@ -125,21 +140,13 @@ public class Mnemon {
           case "disk", "size" -> " GiB";
           default -> "";
         };
-    return path + " must be a whole number" + (unit.isEmpty() ? "" : " of" + unit);
+    return fieldPath(error) + " must be a whole number" + (unit.isEmpty() ? "" : " of" + unit);
   }
 
   public static List<Mnemon> loadMnemones(Config config) throws IOException {
     String path = config.getServersPath();
     log.debug("Loading servers from {}", path);
-    List<Mnemon> mnemones;
-    try {
-      mnemones = readInventory(path);
-    } catch (InvalidFormatException e) {
-      if (!(e.getValue() instanceof Number)
-          || e.getPath().isEmpty()
-          || (e.getTargetType() != int.class && e.getTargetType() != long.class)) throw e;
-      throw new IllegalArgumentException(integerFieldError(e));
-    }
+    List<Mnemon> mnemones = readInventory(path);
     log.debug("Loaded {} groups", mnemones.size());
 
     for (int index = 0; index < mnemones.size(); index++) {
