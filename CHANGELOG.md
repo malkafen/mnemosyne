@@ -71,6 +71,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   complete guest identity before binding and reports setup failures as JSON.
 - `sandbox extend ID --ttl 15m` adds time to a running lease within `limits.maxTtl`.
   Reset preserves the original lease start and restore keeps the extended expiry.
+- [Contributors](CONTRIBUTORS.md) lists project contributors and links to their merged pull requests.
 
 ### Fixed
 

@@ -212,6 +212,8 @@ device and cannot attach a disk to the persistent config, so growing and adding 
 by the unit tests only. On macOS, `brew install libvirt` is enough: a Maven profile points JNA at
 Homebrew's `lib`. Without the library the integration tests are skipped locally and fail in CI.
 
+See the [contributor guidelines](AGENTS.md). Thanks to all [contributors](CONTRIBUTORS.md).
+
 ## License
 
 Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
