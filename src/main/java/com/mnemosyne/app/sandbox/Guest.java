@@ -21,13 +21,33 @@ public record Guest(
     String guestKey,
     String ip,
     String id,
-    Path stateDir) {
+    Path stateDir,
+    String socket) {
+
+  public Guest(
+      String host,
+      int port,
+      String user,
+      String key,
+      String guestKey,
+      String ip,
+      String id,
+      Path stateDir) {
+    this(host, port, user, key, guestKey, ip, id, stateDir, null);
+  }
 
   public Guest {
-    if (!host.matches("[a-zA-Z0-9][a-zA-Z0-9._-]*")
-        || !user.matches("[a-zA-Z0-9_][a-zA-Z0-9_.-]*")
-        || port < 1
-        || port > 65535) {
+    if (socket != null
+        && (!socket.matches("/[A-Za-z0-9_./-]+")
+            || !socket.endsWith("/" + id + "/ssh.sock")
+            || !socket.equals(Path.of(socket).normalize().toString())))
+      throw new IllegalArgumentException("Invalid guest SSH socket");
+    boolean local = socket != null && host == null;
+    if (!local
+        && (!host.matches("[a-zA-Z0-9][a-zA-Z0-9._-]*")
+            || !user.matches("[a-zA-Z0-9_][a-zA-Z0-9_.-]*")
+            || port < 1
+            || port > 65535)) {
       throw new IllegalArgumentException("Invalid SSH host, user or port");
     }
     if (!id.matches("sb-[0-9a-f]{32}")) throw new IllegalArgumentException("Invalid sandbox ID");
@@ -38,7 +58,7 @@ public record Guest(
     }
     stateDir = stateDir.toAbsolutePath().normalize();
     // OpenSSH expands tokens in configuration options and invokes ProxyCommand via a shell.
-    for (String path : List.of(key, guestKey, stateDir.toString())) {
+    for (String path : List.of(local ? socket : key, guestKey, stateDir.toString())) {
       if (!path.matches("/[a-zA-Z0-9_./+-]+"))
         throw new IllegalArgumentException("Use an absolute SSH path with simple characters");
     }
@@ -198,19 +218,25 @@ public record Guest(
     return command;
   }
 
+  private int connectTimeout() {
+    return socket == null ? 5 : 20;
+  }
+
+  private String proxy() {
+    String relay = "/usr/bin/nc -U " + socket;
+    if (host == null) return relay;
+    String login = user + "@" + host;
+    return "ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+        + " -o ConnectTimeout="
+        + connectTimeout()
+        + " -o LogLevel=ERROR -i "
+        + key
+        + " -p "
+        + port
+        + (socket == null ? " -W " + ip + ":22 " + login : " " + login + " " + relay);
+  }
+
   private List<String> options(Path file) {
-    String proxy =
-        "ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
-            + " -o ConnectTimeout=5 -o LogLevel=ERROR -i "
-            + key
-            + " -p "
-            + port
-            + " -W "
-            + ip
-            + ":22 "
-            + user
-            + "@"
-            + host;
     return List.of(
         "-F",
         "/dev/null",
@@ -218,12 +244,12 @@ public record Guest(
         guestKey,
         "-oBatchMode=yes",
         "-oIdentitiesOnly=yes",
-        "-oConnectTimeout=5",
+        "-oConnectTimeout=" + connectTimeout(),
         "-oLogLevel=ERROR",
         "-oGlobalKnownHostsFile=/dev/null",
         "-oUserKnownHostsFile=" + file,
         "-oHostKeyAlias=" + id,
         "-oStrictHostKeyChecking=" + (file.equals(pin()) ? "yes" : "accept-new"),
-        "-oProxyCommand=" + proxy);
+        "-oProxyCommand=" + proxy());
   }
 }

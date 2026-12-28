@@ -16,7 +16,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ProjectPatchTest {
   private static final Duration TIMEOUT = Duration.ofSeconds(6);
   private static final String ID = SandboxCliTest.L.id();
-  @TempDir Path temp;
+
+  @TempDir(factory = RealTempDir.class)
+  Path temp;
+
   private Path source;
   private Path remote;
   private Path patch;

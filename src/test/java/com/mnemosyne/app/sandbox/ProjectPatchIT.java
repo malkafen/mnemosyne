@@ -20,7 +20,9 @@ import org.libvirt.Connect;
 @Timeout(20)
 class ProjectPatchIT {
   private static final String ID = SandboxCliTest.L.id();
-  @TempDir Path temp;
+
+  @TempDir(factory = RealTempDir.class)
+  Path temp;
 
   @ParameterizedTest
   @ValueSource(strings = {"sha1", "sha256"})

@@ -28,12 +28,15 @@ final class SandboxDoctor {
 
     var profile = SandboxProfile.load(cli.file);
     ok("profile", "Valid sandbox profile");
-    if (runner(profile)) {
+    if (profile.macos() != null) {
+      if (runner(profile)) mac(cli, profile, id, dnsName);
+      else skip("host.qemu", "Check runner SSH access first");
+    } else if (runner(profile)) {
       connect(cli, profile, id, dnsName);
     } else {
       skip("host.libvirt", "Fix runner.ssh and runner.key first");
     }
-    if (!passed("host.libvirt")) {
+    if (profile.macos() == null && !passed("host.libvirt")) {
       for (var name :
           List.of(
               "host.kvm",
@@ -51,6 +54,18 @@ final class SandboxDoctor {
     return healthy ? 0 : 1;
   }
 
+  private void mac(SandboxCli cli, SandboxProfile profile, String id, String dnsName)
+      throws Exception {
+    try (var service = cli.service(profile)) {
+      try {
+        ok("host.qemu", ((MacHost) service.store).doctor());
+      } catch (java.io.IOException e) {
+        fail("host.qemu", e.getMessage());
+      }
+      if (id != null) guest(service, id, dnsName);
+    }
+  }
+
   private void skipGuest(String id) {
     var reason = id == null ? "Pass ID to check a guest" : "Check host and guest access first";
     for (var name :
@@ -59,14 +74,16 @@ final class SandboxDoctor {
   }
 
   private boolean runner(SandboxProfile profile) throws Exception {
-    for (var tool : List.of("ssh", "scp", "genisoimage")) {
+    var tools =
+        profile.macos() == null ? List.of("ssh", "scp", "genisoimage") : List.of("ssh", "scp");
+    for (var tool : tools) {
       boolean installed =
           Arrays.stream(searchPath.split(File.pathSeparator))
               .map(dir -> Path.of(dir, tool))
               .anyMatch(p -> Files.isRegularFile(p) && Files.isExecutable(p));
       check("runner." + tool, installed, "Executable found", "Install " + tool + " on PATH");
     }
-    key("key", profile.key());
+    if (profile.host() != null) key("key", profile.key());
     key("guestKey", profile.guestKey());
     probe(
         "runner.guestKey.pub",
@@ -77,7 +94,7 @@ final class SandboxDoctor {
           Seed.validatePublicKey(Files.readString(key));
           return "OpenSSH public key present";
         });
-    return passed("runner.ssh") && passed("runner.key");
+    return passed("runner.ssh") && (profile.host() == null || passed("runner.key"));
   }
 
   private void key(String field, String value) throws Exception {
@@ -111,7 +128,7 @@ final class SandboxDoctor {
     }
     try (service) {
       ok("host.libvirt", "Connected over SSH with host key checking");
-      host(profile, service.store);
+      host(profile, service.libvirt());
       if (id != null) guest(service, id, dnsName);
     }
   }

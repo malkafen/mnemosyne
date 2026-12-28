@@ -11,7 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class GuestPullIT {
-  @TempDir Path dir;
+  @TempDir(factory = RealTempDir.class)
+  Path dir;
+
   private static final String ID = SandboxCliTest.L.id();
 
   private Guest local() throws Exception {

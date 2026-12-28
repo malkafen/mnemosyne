@@ -32,6 +32,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Run disposable Linux VMs with [QEMU on macOS](docs/sandbox-macos.md), locally or from CI over SSH.
+
 - [Build a sandbox command](https://malkafen.github.io/mnemosyne/try.html) in the browser
   with the example profile and copy it to a configured runner.
 - Install the [Mnemosyne sandbox skill](skills/mnemosyne-sandbox/SKILL.md) to preview

@@ -15,7 +15,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 
 class SandboxTaskTest {
-  @TempDir Path dir;
+  @TempDir(factory = RealTempDir.class)
+  Path dir;
+
   private final Guest guest = mock(Guest.class);
   private static final Duration TIME = Duration.ofSeconds(10);
 

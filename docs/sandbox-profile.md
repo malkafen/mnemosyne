@@ -4,6 +4,8 @@ A profile is a trusted operator configuration for temporary VMs. Keep it separat
 ordinary VM inventory. Start with [sandbox.example.yml](../configs/sandbox.example.yml) and
 replace the example settings. Git ignores the local copy at `configs/sandbox.yml`.
 
+For a Mac host, use the [macOS profile](sandbox-macos.md) instead of the libvirt settings below.
+
 ## Before the first run
 
 - Use a dedicated libvirt account, storage pool and network. Restrict the account's permissions

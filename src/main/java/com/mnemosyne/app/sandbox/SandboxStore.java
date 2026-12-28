@@ -14,10 +14,12 @@ import org.libvirt.StorageVol;
 import org.w3c.dom.Element;
 
 /** Reads leases from libvirt and confines destructive operations to verified sandbox resources. */
-record SandboxStore(Connect connection, String owner, String pool, String network) {
+record SandboxStore(Connect connection, String owner, String pool, String network)
+    implements LeaseStore {
   record Entry(Lease lease, boolean running) {}
 
-  boolean owns(Lease l) {
+  @Override
+  public boolean owns(Lease l) {
     return owner.equals(l.owner()) && pool.equals(l.pool()) && network.equals(l.network());
   }
 
@@ -31,7 +33,8 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
     }
   }
 
-  List<Entry> all() throws Exception {
+  @Override
+  public List<Entry> all() throws Exception {
     List<Entry> leases = new ArrayList<>();
     Map<String, Optional<Lease>> seen = new HashMap<>();
     visit(
@@ -50,7 +53,8 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
     return leases;
   }
 
-  Entry find(String id) throws Exception {
+  @Override
+  public Entry find(String id) throws Exception {
     Domain d = lookup(id);
     try {
       boolean persistent = d.isPersistent() == 1;
@@ -91,7 +95,8 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
     return XmlUtil.parse(d.getXMLDesc(flags)).getDocumentElement();
   }
 
-  Lease runningGuest(String id) throws Exception {
+  @Override
+  public Lease runningGuest(String id) throws Exception {
     Domain d = lookup(id);
     try {
       boolean running = d.isActive() == 1;
@@ -113,7 +118,8 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
     }
   }
 
-  Lease extend(String id, Duration extra, Duration maximum) throws Exception {
+  @Override
+  public Lease extend(String id, Duration extra, Duration maximum) throws Exception {
     var lease = runningGuest(id);
     var next = lease.extend(extra, maximum);
     checked(
@@ -196,11 +202,17 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
     void run(Domain d) throws Exception;
   }
 
+  @Override
+  public void verify(Lease lease) throws Exception {
+    checked(lease, d -> {});
+  }
+
   void checked(Lease l, Action action) throws Exception {
     operate(l, action, false);
   }
 
-  void destroy(Lease l) throws Exception {
+  @Override
+  public void destroy(Lease l) throws Exception {
     operate(l, null, true);
   }
 

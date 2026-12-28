@@ -54,6 +54,8 @@ final class TaskDefinition {
   }
 
   SandboxService.Request request(SandboxProfile profile) {
+    if (profile.macos() != null && cpuMode != null)
+      throw new IllegalArgumentException("Omit cpuMode for macos");
     var s = profile.resolve(os, cpu, ram, disk, ttl);
     var specs =
         new SandboxProfile.Specs(

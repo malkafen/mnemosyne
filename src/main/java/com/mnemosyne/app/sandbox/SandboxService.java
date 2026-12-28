@@ -11,7 +11,7 @@ import org.libvirt.Connect;
 final class SandboxService implements AutoCloseable {
   private final SandboxProfile profile;
   private final Path state;
-  final SandboxStore store;
+  final LeaseStore store;
   private final Connect connection;
   private final Duration timeout;
 
@@ -19,12 +19,22 @@ final class SandboxService implements AutoCloseable {
     profile = p;
     this.state = state;
     this.timeout = timeout;
+    if (p.macos() != null) {
+      connection = null;
+      store = new MacHost(p);
+      return;
+    }
     connection = Hypervisor.connect(p.user(), p.key(), p.host(), p.port(), false);
     store = new SandboxStore(connection, p.owner(), p.pool(), p.network());
   }
 
   public void close() throws Exception {
-    connection.close();
+    if (connection != null) connection.close();
+  }
+
+  SandboxStore libvirt() {
+    if (store instanceof SandboxStore libvirt) return libvirt;
+    throw new IllegalArgumentException("This command requires a libvirt profile");
   }
 
   interface Work<T> {
@@ -56,7 +66,8 @@ final class SandboxService implements AutoCloseable {
         profile.guestKey(),
         l.ip(),
         l.id(),
-        state);
+        state,
+        profile.macos() == null ? null : profile.macos().directory() + "/" + l.id() + "/ssh.sock");
   }
 
   // Session workers share one libvirt connection but open independent SSH sessions.
@@ -81,7 +92,7 @@ final class SandboxService implements AutoCloseable {
     l.requireAssigned();
     if (l.expired(Instant.now()) || !entry.running())
       throw new IllegalStateException("Sandbox expired or stopped");
-    store.checked(l, d -> {});
+    store.verify(l);
     return l;
   }
 
@@ -131,6 +142,7 @@ final class SandboxService implements AutoCloseable {
   List<Lease> provision(Request request, boolean dryRun) throws Exception {
     if (request.count() < 1 || request.count() > profile.limits().maxVMs())
       throw new IllegalArgumentException("Requested count exceeds available sandbox slots");
+    if (store instanceof MacHost mac) return mac.provision(request, dryRun);
     return provision(Collections.nCopies(request.count(), request), dryRun, null, Batch.NORMAL);
   }
 
@@ -149,6 +161,7 @@ final class SandboxService implements AutoCloseable {
   }
 
   Lease reset(String id) throws Exception {
+    libvirt();
     var old = find(id).lease();
     old.requireAssigned();
     remaining(old);
@@ -180,6 +193,7 @@ final class SandboxService implements AutoCloseable {
 
   private List<Lease> provision(
       List<Request> requests, boolean dryRun, Lease replacement, Batch batch) throws Exception {
+    libvirt();
     boolean lab = batch == Batch.LAB;
     var entries = store.all().stream().filter(e -> !e.lease().equals(replacement)).toList();
     var addresses = allocate(profile, entries, requests.size());
@@ -313,7 +327,7 @@ final class SandboxService implements AutoCloseable {
   }
 
   void previewRemoval(Lease l) throws Exception {
-    store.checked(l, d -> {});
+    store.verify(l);
   }
 
   void removeAfterRun(Lease original) throws Exception {
@@ -329,7 +343,7 @@ final class SandboxService implements AutoCloseable {
   }
 
   void checkSnapshotSpace(Lease l) throws Exception {
-    var pool = connection.storagePoolLookupByName(l.pool());
+    var pool = libvirt().connection().storagePoolLookupByName(l.pool());
     try {
       if (pool.getInfo().available / (1L << 20) < ((long) l.disk() + 1) * 1024 + l.ram())
         throw new IllegalStateException("Insufficient pool space for snapshot");
