@@ -76,6 +76,16 @@ class ProjectPatchIT {
     assertThat(Files.readString(patch))
         .contains("GIT binary patch", "gone.bin", "new.bin", "image.bin");
     git(source, "apply", "--check", patch.toString());
+    git(source, "apply", patch.toString());
+    assertThat(data).hasBinaryContent(Files.readAllBytes(guest.resolve("image.bin")));
+    assertThat(source.resolve("new.bin"))
+        .hasBinaryContent(Files.readAllBytes(guest.resolve("new.bin")));
+    assertThat(source.resolve("gone.bin")).doesNotExist();
+
+    git(source, "apply", "--reverse", patch.toString());
+    assertThat(data).hasBinaryContent(new byte[] {0, 1, 2, 3});
+    assertThat(source.resolve("gone.bin")).hasBinaryContent(new byte[] {0, 42, 0});
+    assertThat(source.resolve("new.bin")).doesNotExist();
   }
 
   private static void git(Path source, String... args) throws Exception {
