@@ -44,7 +44,20 @@ public class MnemonTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"host", "custom", "1", "true", "''", "[host-model]", "{}"})
+  @ValueSource(
+      strings = {
+        "host",
+        "custom",
+        "1",
+        "true",
+        "null",
+        "~",
+        "",
+        "HOST_MODEL",
+        "''",
+        "[host-model]",
+        "{}"
+      })
   void rejectsInvalidCpuModes(String mode, @TempDir Path directory) throws IOException {
     Path inventory = directory.resolve("servers.yml");
     Files.writeString(inventory, "- group: lab\n  servers:\n    web:\n      cpuMode: " + mode);

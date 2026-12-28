@@ -5,6 +5,7 @@ import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.mnemosyne.app.utils.Sha256Util;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -60,7 +61,9 @@ public class Server {
   private int cpu;
 
   /** Omit to keep the template's CPU on creation and the stored CPU on later runs. */
-  @JsonProperty private CpuMode cpuMode;
+  @JsonProperty
+  @JsonSetter(nulls = Nulls.FAIL)
+  private CpuMode cpuMode;
 
   @Min(value = 256, message = "RAM must be at least 256 MiB")
   @Max(value = 1048576, message = "RAM must not exceed 1048576 MiB (1 TiB)")

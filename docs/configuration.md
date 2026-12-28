@@ -98,6 +98,7 @@ cpu: 4
 cpuMode: host-passthrough
 ```
 
+An empty or null `cpuMode` is invalid.
 With `cpuMode` omitted, new VMs use the template's CPU settings (`host-model` in the shipped
 template) and existing VMs keep their current settings. Set `cpuMode: host-model` explicitly
 to switch back. Changing modes replaces any named CPU model and vendor. The guest keeps

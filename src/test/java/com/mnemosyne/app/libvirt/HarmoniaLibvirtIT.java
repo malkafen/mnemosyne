@@ -387,6 +387,7 @@ public class HarmoniaLibvirtIT {
     }
     DomainState before = state("web-01");
     web.setName("renamed");
+    web.setCpuMode(CpuMode.HOST_PASSTHROUGH);
     web.setCpu(3);
     web.setRam(1536);
     web.setLaunch(launch);
@@ -416,6 +417,7 @@ public class HarmoniaLibvirtIT {
     assertThat(after.autostart()).isTrue();
     assertThat(after.active()).isEqualTo(launch);
     assertThat(after.cpu()).isEqualTo(3);
+    assertThat(after.cpuMode()).isEqualTo("host-passthrough");
     assertThat(after.ram()).isEqualTo(1536);
     assertThat(h.plan(inventory(web), false).getToUpdate()).isEmpty();
   }
@@ -724,6 +726,29 @@ public class HarmoniaLibvirtIT {
     web.setCpuMode(CpuMode.HOST_MODEL);
     assertThat(apply(inventory(web), 1).failures()).isZero();
     assertThat(state(web.getName())).isEqualTo(before);
+  }
+
+  @Test
+  void nextBootUsesRequestedModeEvenWhenTheInventoryNoLongerSpecifiesIt() throws Exception {
+    Server web = server("web-01");
+    createAndInitialize(web);
+    String uuid = state(web.getName()).uuid();
+    web.setCpuMode(CpuMode.HOST_PASSTHROUGH);
+    assertThat(apply(inventory(web), 1).failures()).isZero();
+    web.setCpuMode(null);
+    web.setLaunch(false);
+    assertThat(apply(inventory(web), 1).failures()).isZero();
+    assertThat(state(web.getName()).active()).isFalse();
+    web.setLaunch(true);
+    assertThat(apply(inventory(web), 1).failures()).isZero();
+    Domain running = connect.domainLookupByUUIDString(uuid);
+    try {
+      assertThat(running.isActive()).isOne();
+      assertThat(XmlUtil.getShortState(running.getXMLDesc(0)).cpuMode())
+          .isEqualTo("host-passthrough");
+    } finally {
+      running.free();
+    }
   }
 
   @Test

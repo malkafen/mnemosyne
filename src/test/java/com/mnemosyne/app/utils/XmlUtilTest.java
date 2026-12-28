@@ -145,6 +145,47 @@ public class XmlUtilTest {
       """;
 
   @Test
+  void addsMissingCpuAndPreservesNamespacedMetadataOnRepeatedUpdates() {
+    String original =
+        DOMAIN_2_GIB.replace(
+            "<devices/>",
+            """
+        <metadata><config xmlns='urn:example'><cpu mode='metadata'/></config></metadata>
+        <devices/>
+        """);
+    assertThat(XmlUtil.getShortState(original).cpuMode()).isNull();
+    String first = XmlUtil.withBootConfig(original, 1024L, CpuMode.HOST_PASSTHROUGH);
+    String second = XmlUtil.withBootConfig(first, null, CpuMode.HOST_PASSTHROUGH);
+    assertThat(second).containsOnlyOnce("mode=\"host-passthrough\"").contains("mode=\"metadata\"");
+    assertThat(XmlUtil.getShortState(second).cpuMode()).isEqualTo("host-passthrough");
+    assertThat(XmlUtil.getShortState(second).ram()).isEqualTo(1024);
+  }
+
+  @Test
+  void ramOnlyChangeKeepsCustomCpuAndExplicitFeatures() {
+    String original =
+        DOMAIN_2_GIB.replace(
+            "<devices/>",
+            """
+        <cpu mode='custom' match='exact' check='full'>
+          <model>Haswell</model><vendor>Intel</vendor>
+          <feature policy='disable' name='aes'/>
+        </cpu>
+        <devices/>
+        """);
+    String patched = XmlUtil.withBootConfig(original, 3072L, null);
+    assertThat(patched)
+        .contains(
+            "mode=\"custom\"",
+            "match=\"exact\"",
+            "check=\"full\"",
+            "<model>Haswell</model>",
+            "<vendor>Intel</vendor>",
+            "name=\"aes\"");
+    assertThat(XmlUtil.getShortState(patched).ram()).isEqualTo(3072);
+  }
+
+  @Test
   void changingCpuModePreservesTopologyFeaturesAndUnrelatedXml() {
     String xml =
         DOMAIN_2_GIB.replace(
