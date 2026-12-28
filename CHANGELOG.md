@@ -12,6 +12,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   Use integer values for `cpu`, `ram`, `disk`, `extraDisks[].size` and `port`.
 - `sandbox exec --name` accepts a unique guest role. Define roles and their resources
   in a [YAML lab](docs/sandbox-lab.md) and manage the session with `sandbox up` and `down`.
+- Sandbox removal cleans up provisional SSH keys left by interrupted readiness
+  checks and skips files still in use (#176).
 - Inventory validation rejects internal server fields (#127). On upgrade, remove
   `id`, `init`, `volPath`, `extraVolPaths`, `reusedVolPaths`, `specHash`, `cloudInitSerial`,
   `diskSource` and `interfaceNetwork` from server entries. Keep the key under `servers` as the ID.
