@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% assign home = '/' | absolute_url %}
+  {% assign canonical = page.url | replace: 'index.html', '' | absolute_url %}
+  {% assign description = site.descriptions[page.name] %}
+  {% capture title %}{{ page.title }} · {{ site.title }}{% endcapture %}
+  <title>{{ title | escape }}</title>
+  <meta name="description" content="{{ description | escape }}">
+  <link rel="canonical" href="{{ canonical }}">
+  <meta property="og:title" content="{{ title | escape }}">
+  <meta property="og:description" content="{{ description | escape }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{{ '/mnemosyne-wide.png' | absolute_url }}">
+  <meta property="og:image:alt" content="Mnemosyne — Linux VM management for humans and AI agents">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
+  {% if canonical == home %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "Mnemosyne",
+    "url": {{ home | jsonify }},
+    "description": {{ description | jsonify }},
+    "programmingLanguage": "Java",
+    "codeRepository": "https://github.com/malkafen/mnemosyne",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0"
+  }
+  </script>
+  {% endif %}
+</head>
+<body>
+  <header>
+    <nav aria-label="Main">
+      <a class="brand" href="{{ home }}">Mnemosyne</a>
+      <a href="{{ home }}#ai-agents">Agents</a>
+      <a href="{{ home }}#sandbox-guides">Guides</a>
+      <a href="https://github.com/malkafen/mnemosyne">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    {{ content | replace: 'href="../', 'href="https://github.com/malkafen/mnemosyne/blob/main/' }}
+  </main>
+  <footer>
+    <a href="{{ home }}#try-the-cli">Quick start</a>
+    <a href="https://github.com/malkafen/mnemosyne/releases">Releases</a>
+    <a href="{{ '/llms.txt' | relative_url }}">llms.txt</a>
+    <a href="{{ '/sitemap.xml' | relative_url }}">Sitemap</a>
+    <a href="https://github.com/malkafen/mnemosyne/blob/main/docs/{{ page.path }}">Source</a>
+  </footer>
+</body>
+</html>

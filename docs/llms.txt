@@ -1,0 +1,16 @@
+---
+layout: null
+---
+# Mnemosyne - Linux VM management for humans and AI agents
+
+> {{ site.descriptions['index.md'] }}
+
+## Documentation
+
+- [Sandbox skill](https://raw.githubusercontent.com/malkafen/mnemosyne/main/skills/mnemosyne-sandbox/SKILL.md) — Check a profile, preview a guest or run an authorized test.
+{% assign guides = site.pages | sort: "name" -%}
+{% for guide in guides -%}
+{% if site.descriptions[guide.name] -%}
+- [{{ guide.title }}]({{ guide.url | replace: 'index.html', '' | absolute_url }}) — {{ site.descriptions[guide.name] }}
+{% endif -%}
+{% endfor -%}

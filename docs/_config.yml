@@ -1,0 +1,38 @@
+title: Mnemosyne
+repository: malkafen/mnemosyne
+url: https://malkafen.github.io
+baseurl: /mnemosyne
+theme: null
+plugins:
+  - jekyll-optional-front-matter
+  - jekyll-titles-from-headings
+  - jekyll-relative-links
+  - jekyll-sitemap
+optional_front_matter:
+  remove_originals: true
+titles_from_headings:
+  strip_title: false
+defaults:
+  - scope:
+      path: ""
+      type: pages
+    values:
+      layout: default
+
+descriptions:
+  index.md: Run integration tests in disposable Linux VMs on self-hosted KVM with Mnemosyne. Get started with the CLI, an AI agent or a YAML inventory.
+  sandbox.md: Set up a libvirt lab, boot a disposable Linux VM, run a test over SSH and schedule cleanup of expired guests.
+  sandbox-profile.md: Configure the sandbox runner, cloud images, IP range, resource limits and lease duration.
+  sandbox-guest.md: Check readiness, run commands, forward ports and transfer test files and results over SSH.
+  sandbox-task.md: Define a repeatable VM build in YAML with workspace sync, setup steps and artifact collection.
+  sandbox-environments.md: Prepare a development environment inside a sandbox using a bundled recipe or a custom installer.
+  sandbox-lab.md: Start a group of KVM guests from YAML with role names, dependencies and health checks.
+  sandbox-snapshots.md: Save and restore checkpoints in a disposable VM and check QCOW2 storage requirements.
+  sandbox-leases.md: Understand how Mnemosyne identifies each sandbox and verifies its storage before cleanup.
+  sandbox-agent.md: Run Codex, Claude Code or a custom agent inside a guest with a separate workspace and credentials.
+  sandbox-mcp.md: Connect an MCP client to the Mnemosyne stdio server to inspect guests, run commands and manage leases.
+  configuration.md: Define long-lived VMs, networks, resources and templates in a YAML inventory. Review CLI flags and exit codes.
+  how-it-works.md: Follow an inventory run through planning, preflight checks, adoption and reconciliation.
+  cloud-init.md: Configure NoCloud templates and track VM initialization with the seed server and phone_home.
+  disks.md: Configure root and data disks, grow volumes and check how Mnemosyne handles reused storage.
+  output.md: Read a Mnemosyne inventory plan and interpret the results of applying it.
