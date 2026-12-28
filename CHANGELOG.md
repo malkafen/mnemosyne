@@ -34,6 +34,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - `sandbox sync SOURCE ID:/absolute/path` uploads changed project files, respects
   Git ignore rules for untracked files and keeps guest-only files. It requires
   Git on the runner and Python 3 on the guest.
+- `sandbox place` selects a KVM host by profile, image, CPU features and available resources.
+  Use `--fleet` with operator-managed profiles and `--dry-run` to preview the selection.
 - `sandbox destroy` accepts several IDs or `--session SESSION`. A reset keeps the
   guest in its original session so group cleanup includes its replacement.
 - `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.

@@ -121,6 +121,45 @@ A container needs the profile and keys mounted read-only at the configured paths
 and a writable state directory shared with the collector. The local file
 `configs/sandbox.yml` is excluded from both Git and the Docker build context.
 
+## Automatic host selection
+
+Use `sandbox place` to provision one guest on a fleet of KVM hypervisors. Keep the fleet file
+and the profiles under operator control outside agent workspaces. Set up one normal
+[sandbox profile](sandbox-profile.md) per distinct hypervisor. Use separate networks or
+disjoint address ranges. Each profile needs its own expiry collection.
+
+```yaml
+profiles:
+  east: east.yml
+  west: west.yml
+```
+
+```bash
+sandbox place --fleet fleet.yml --os debian-13 --cpu 2 --dry-run
+guest=$(sandbox place --fleet fleet.yml --os debian-13 --cpu 2) || exit 1
+id=$(printf '%s' "$guest" | jq -er .id) || exit 1
+alias=$(printf '%s' "$guest" | jq -er .profile) || exit 1
+sandbox inspect --profile "./$alias.yml" "$id"
+```
+
+`--fleet` selects the YAML file for this command. Relative profile paths resolve against its
+directory. The returned `profile` is the selected alias. Use the corresponding file with
+`--profile` for all later commands. The example names each file after its alias.
+
+The image alias and each requested `--cpu`, `--ram`, `--disk` and `--ttl` must fit the
+candidate's own policy. Omitted settings use that profile's defaults. Specify
+`--require-cpu avx2,aes` to require exact feature names in libvirt's host CPU capabilities.
+This checks explicitly advertised host features. Verify guest-visible flags separately.
+
+Only reachable x86_64 KVM hosts that pass the normal creation preview qualify. Placement
+estimates available logical CPUs by subtracting the vCPU counts of all active guests.
+It subtracts a 1 GiB reserve from both free RAM and pool capacity. The host fitting the
+most copies of this guest by these three resources wins. Ties favor more available RAM
+and then the alphabetically first alias. `capacityAtSelection` records this snapshot.
+The preview reserves nothing. Placement rechecks the winner under the allocation lock
+before provisioning and never retries a create on another host. If the connection fails,
+check the `selected` event on stderr and list that profile's guests before retrying.
+
 ## Multi-guest labs
 
 Use [YAML sandbox labs](sandbox-lab.md) to start different guest roles in one

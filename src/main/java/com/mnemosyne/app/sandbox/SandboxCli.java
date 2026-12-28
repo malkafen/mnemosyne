@@ -269,6 +269,29 @@ public final class SandboxCli {
     }
   }
 
+  @Command(name = "place", description = "Choose a fleet profile and provision one sandbox.")
+  int place(
+      @Mixin Shape shape,
+      @Option(
+              names = "--fleet",
+              paramLabel = "FILE",
+              required = true,
+              description = "Operator fleet YAML mapping aliases to profile files.")
+          Path fleet,
+      @Option(
+              names = "--require-cpu",
+              paramLabel = "FEATURE",
+              split = ",",
+              description = "Require advertised host CPU features.")
+          List<String> features,
+      @Option(names = "--name", paramLabel = "LABEL", description = "Guest role.") String name,
+      @Option(names = "--dry-run", description = "Check all hosts without provisioning.")
+          boolean dry)
+      throws Exception {
+    deadline();
+    return new SandboxPlacement(this, shape, features, name).run(fleet, dry);
+  }
+
   @Command(name = "inspect", description = "Show a sandbox and its expiry.")
   int inspect(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     try (var s = service()) {
