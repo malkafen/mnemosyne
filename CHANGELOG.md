@@ -41,6 +41,9 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   Omit the single-host `--profile` flag when using `place`.
 - `sandbox destroy` accepts several IDs or `--session SESSION`. A reset keeps the
   guest in its original session so group cleanup includes its replacement.
+- Run [background jobs](docs/sandbox-guest.md#background-jobs) with `sandbox job-start`
+  and reconnect with `job-status`, `job-logs` or `job-result`. Each result query
+  has its own deadline and validates the worker's exit code.
 - Run [Codex, Claude Code or a guest wrapper](docs/sandbox-agent.md) with `sandbox agent` and a prompt on stdin.
 - `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.

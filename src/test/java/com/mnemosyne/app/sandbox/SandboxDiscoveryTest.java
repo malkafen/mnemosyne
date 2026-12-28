@@ -44,7 +44,7 @@ class SandboxDiscoveryTest {
               assertThat(help).contains(name);
               var usage = output(name, "--help");
               assertThat(usage).contains("sandbox " + name, desc);
-              if (name.equals("exec") || name.equals("run")) {
+              if (name.equals("exec") || name.equals("run") || name.equals("job-start")) {
                 assertThat(usage).contains("-- COMMAND [ARG...]", "@file");
                 assertThat(entry.getValue().path("requiredTail").asText())
                     .isEqualTo("-- COMMAND [ARG...]");

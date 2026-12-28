@@ -17,6 +17,7 @@ public final class SandboxCli {
   private static final ObjectMapper JSON = new ObjectMapper();
 
   private static final Set<String> STREAM = Set.of("exec", "run");
+  private static final Set<String> WITH_COMMAND = Set.of("run", "exec", "job-start");
   private static final String TAIL = "-- COMMAND [ARG...]";
   private static final String COMMAND_HELP =
       "Append "
@@ -88,8 +89,8 @@ public final class SandboxCli {
             throw new ParameterException(cmd, "Specify a sandbox command");
           if (split >= 0
               && (!parsed.hasSubcommand()
-                  || !STREAM.contains(parsed.subcommand().commandSpec().name())))
-            throw new ParameterException(cmd, "Only exec and run accept -- COMMAND");
+                  || !WITH_COMMAND.contains(parsed.subcommand().commandSpec().name())))
+            throw new ParameterException(cmd, "Only exec, run and job-start accept -- COMMAND");
           return new RunLast().execute(parsed);
         });
     return cmd.execute(args);
@@ -213,7 +214,7 @@ public final class SandboxCli {
                                   "description",
                                   String.join(" ", o.description())))
                       .toList());
-              if (STREAM.contains(name)) details.put("requiredTail", TAIL);
+              if (WITH_COMMAND.contains(name)) details.put("requiredTail", TAIL);
               if (name.equals("exec")) {
                 details.put("outputByOption", Map.of("--session", "json"));
                 details.put("exactlyOneOf", List.of("ID", "--name", "--session"));
@@ -440,6 +441,39 @@ public final class SandboxCli {
       var l = s.store.runningGuest(name == null ? id : SandboxLab.resolve(s.list(), name));
       return s.guest(l).exec(command, s.remaining(l));
     }
+  }
+
+  @Command(
+      name = "job-start",
+      description = "Start a background guest command with closed stdin.",
+      footer = "Append -- COMMAND [ARG...]. Arguments including @file are literal.")
+  int jobStart(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
+    requireCommand();
+    return GuestJob.start(id, command).run(this);
+  }
+
+  @Command(name = "job-status", description = "Read the background job state and exit code.")
+  int jobStatus(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(index = "1", paramLabel = "JOB") String job)
+      throws Exception {
+    return new GuestJob(id, job, "status", List.of()).run(this);
+  }
+
+  @Command(name = "job-logs", description = "Read bounded stdout and stderr for a guest job.")
+  int jobLogs(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(index = "1", paramLabel = "JOB") String job)
+      throws Exception {
+    return new GuestJob(id, job, "logs", List.of()).run(this);
+  }
+
+  @Command(name = "job-result", description = "Wait for a job and return its output and exit code.")
+  int jobResult(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Parameters(index = "1", paramLabel = "JOB") String job)
+      throws Exception {
+    return new GuestJob(id, job, "result", List.of()).run(this);
   }
 
   @Command(name = "sync", description = "Upload changed project files from a Git working tree.")
