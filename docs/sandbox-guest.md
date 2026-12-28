@@ -73,6 +73,8 @@ sandbox job-result "$id" "$job" --timeout 20m
 
 `job-start` returns a JSON object with `id`, `job` and `status: started` after
 launching a detached worker. Stdin is closed. Pass literal arguments after `--`.
+The command inherits the SSH user's file creation mask. The worker keeps logs
+and metadata private to that user.
 If SSH disconnects before the reply, use the job ID in the `starting` event on
 stderr to check status before retrying. Each new start runs another command.
 
@@ -86,9 +88,11 @@ an interrupted worker. A transport failure also exits 1 with an error on stderr.
 The start command's `--timeout` (default 3m) limits the job to at most the
 remaining lease at launch. At timeout the worker kills the command's process
 group. Detached descendants outside that group can continue running. A later
-extension does not extend the job. Each query has its own timeout. Disconnecting
-a query leaves the job running. Job state lives inside the guest and is subject
-to snapshot restore, reset and destruction. Use `pull` for larger artifacts.
+extension does not extend the job. Each query has its own timeout. If a query
+times out or disconnects, the job keeps running. Retry `job-result` with the
+same sandbox and job IDs. The CLI rejects malformed replies and invalid exit
+codes. Job state lives inside the guest and is subject to snapshot restore,
+reset and destruction. Use `pull` for larger artifacts.
 
 ## Repeated commands
 

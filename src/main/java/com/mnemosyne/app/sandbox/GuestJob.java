@@ -1,6 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -8,6 +9,11 @@ import java.time.Duration;
 import java.util.*;
 
 record GuestJob(String id, String job, String action, List<String> command) {
+
+  private static final ObjectMapper JSON =
+      new ObjectMapper()
+          .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+          .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
 
   GuestJob {
     Lease.uuid(id);
@@ -53,22 +59,50 @@ record GuestJob(String id, String job, String action, List<String> command) {
 
   int report(SessionExec.Result reply) throws IOException {
     if (reply.exitCode() == 3) throw new IllegalArgumentException("Unknown job on this sandbox");
-    if (reply.exitCode() != 0 || reply.stdoutTruncated())
+    if (reply.exitCode() == 4) throw new IOException("Timed out waiting for job-result");
+    if (reply.exitCode() != 0)
       throw new IOException("Cannot " + action + " guest job (exit " + reply.exitCode() + ")");
-    var response =
-        new ObjectMapper()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .readTree(reply.stdout());
-    if (response == null
-        || !id.equals(response.path("id").asText())
-        || !job.equals(response.path("job").asText())
-        || !response.hasNonNull("status")) throw new IOException("Invalid guest job response");
+    if (reply.stdoutTruncated()) throw new IOException("Guest job response too large");
+    JsonNode response;
+    try {
+      response = JSON.readTree(reply.stdout());
+    } catch (IOException error) {
+      throw new IOException("Invalid guest job response", error);
+    }
+    if (!valid(response)) throw new IOException("Invalid guest job response");
     SandboxCli.print(response);
     if (!action.equals("result")) return 0;
-    return switch (response.path("status").asText()) {
-      case "finished" -> response.path("exitCode").asInt(1);
+    return switch (response.path("status").textValue()) {
+      case "finished" -> response.path("exitCode").intValue();
       case "timed_out" -> 124;
       default -> 1;
+    };
+  }
+
+  private boolean valid(JsonNode response) {
+    if (response == null
+        || !id.equals(response.path("id").textValue())
+        || !job.equals(response.path("job").textValue())) return false;
+    var status = response.path("status").asText();
+    var code = response.path("exitCode");
+    if (!validState(status, code)) return false;
+    if (!action.equals("logs") && !action.equals("result")) return response.size() == 4;
+    for (var stream : List.of("stdout", "stderr")) {
+      var output = response.path(stream);
+      if (!output.isTextual()
+          || output.textValue().length() > 65536
+          || !response.path(stream + "Truncated").isBoolean()) return false;
+    }
+    return response.size() == 8;
+  }
+
+  private boolean validState(String status, JsonNode code) {
+    if (action.equals("start")) return status.equals("started") && code.isNull();
+    return switch (status) {
+      case "running" -> !action.equals("result") && code.isNull();
+      case "finished" -> code.isInt() && code.intValue() >= 0 && code.intValue() <= 255;
+      case "timed_out", "interrupted" -> code.isNull();
+      default -> false;
     };
   }
 }

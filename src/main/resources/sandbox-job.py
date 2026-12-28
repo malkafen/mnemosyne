@@ -11,7 +11,7 @@ import time
 guest_id, job, action, milliseconds, expires = sys.argv[1:6]
 directory = Path.home() / '.local' / 'state' / 'mnemosyne' / guest_id / job
 limit = 64 * 1024
-os.umask(0o077)
+command_mask = os.umask(0o077)
 
 
 def respond(status, exit_code=None):
@@ -46,11 +46,14 @@ def execute(argv, deadline, logs):
     if deadline <= time.monotonic():
         return 'timed_out', None
     try:
+        os.umask(command_mask)
         proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, start_new_session=True)
     except OSError as error:
         logs[1].write(str(error).encode()[:limit + 1])
         return 'finished', 127 if isinstance(error, FileNotFoundError) else 126
+    finally:
+        os.umask(0o077)
     try:
         return monitor(proc, deadline, logs)
     finally:
@@ -62,9 +65,12 @@ def execute(argv, deadline, logs):
             proc.wait()
 
 
+def deadline():
+    return time.monotonic() + min(int(milliseconds) / 1000, int(expires) - time.time())
+
+
 def start():
-    seconds = min(int(milliseconds) / 1000, int(expires) - time.time())
-    deadline = time.monotonic() + seconds
+    end = deadline()
     directory.mkdir(parents=True)
     with (directory / 'lock').open('xb') as lock, \
             (directory / 'stdout').open('xb', buffering=0) as out, \
@@ -78,7 +84,7 @@ def start():
         with open(os.devnull, 'r+b') as null:
             for fd in (0, 1, 2):
                 os.dup2(null.fileno(), fd)
-        result = execute(sys.argv[6:], deadline, (out, err))
+        result = execute(sys.argv[6:], end, (out, err))
         temp = directory / 'result.tmp'
         temp.write_text(json.dumps(result))
         temp.rename(directory / 'result')
@@ -90,12 +96,19 @@ def inspect():
     except FileNotFoundError:
         sys.exit(3)
     with lock:
-        flags = 0 if action == 'result' else fcntl.LOCK_NB
-        try:
-            fcntl.flock(lock, fcntl.LOCK_SH | flags)
-        except BlockingIOError:
-            respond('running')
-            return
+        end = deadline()
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if action != 'result':
+                    respond('running')
+                    return
+                left = end - time.monotonic()
+                if left <= 0:
+                    sys.exit(4)
+                time.sleep(min(left, 0.1))
         result = directory / 'result'
         if result.is_file():
             respond(*json.loads(result.read_text()))
