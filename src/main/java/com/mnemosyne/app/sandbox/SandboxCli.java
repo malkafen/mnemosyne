@@ -286,16 +286,6 @@ public final class SandboxCli {
         required = true)
     String os;
 
-    @Option(
-        names = "--environment",
-        paramLabel = "NAME",
-        description = "Install a bundled toolchain in the guest after boot.")
-    String environment;
-
-    SandboxEnvironment recipe() throws Exception {
-      return environment == null ? null : SandboxEnvironment.load(environment);
-    }
-
     @Option(names = "--cpu", description = "Virtual CPUs.", paramLabel = "N")
     Integer cpu;
 
@@ -316,9 +306,21 @@ public final class SandboxCli {
     }
   }
 
+  static final class Creation extends Shape {
+    @Option(
+        names = "--environment",
+        paramLabel = "NAME",
+        description = "Install a bundled toolchain in the guest after boot.")
+    String environment;
+
+    SandboxEnvironment recipe() throws Exception {
+      return environment == null ? null : SandboxEnvironment.load(environment);
+    }
+  }
+
   @Command(name = "create", description = "Provision guests and wait for SSH and cloud-init.")
   int create(
-      @Mixin Shape shape,
+      @Mixin Creation shape,
       @Option(names = "--count", description = "Number of guests (default 1).", paramLabel = "N")
           Integer count,
       @Option(
@@ -501,7 +503,7 @@ public final class SandboxCli {
       description = "Provision one guest, run a command and clean up.",
       footer = COMMAND_HELP)
   int run(
-      @Mixin Shape shape,
+      @Mixin Creation shape,
       @Option(
               names = "--keep-on-failure",
               description = "Retain the guest on failure until expiry and garbage collection.")
