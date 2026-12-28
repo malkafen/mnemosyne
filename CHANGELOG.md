@@ -29,6 +29,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Set `cpuMode: host-passthrough` on an inventory server or in a sandbox profile to expose
+  host CPU features. Existing inventory VMs pick up the change after a full shutdown and start.
 - `sandbox capabilities` reports positional argument counts and the required choice
   of selectors for `exec` and `destroy` (#168).
 - `sandbox sync SOURCE ID:/absolute/path` uploads changed project files, respects
@@ -38,13 +40,20 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   reviewable Git patch, including binary files in SHA-1 and SHA-256 repositories.
   Use the `base` returned by
   [sandbox sync](docs/sandbox-guest.md#export-guest-edits).
+- `sandbox place` selects a KVM host by profile, image, CPU features and available resources.
+  Use `--fleet` with operator-managed profiles and `--dry-run` to preview the selection.
+  Omit the single-host `--profile` flag when using `place`.
 - `sandbox destroy` accepts several IDs or `--session SESSION`. A reset keeps the
   guest in its original session so group cleanup includes its replacement.
+- Run [Codex, Claude Code or a guest wrapper](docs/sandbox-agent.md) with `sandbox agent` and a prompt on stdin.
 - `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.
 - `sandbox create --names db,api` assigns labels in order within a shared session.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
+- [Forward a loopback TCP port](docs/sandbox-guest.md#forward-a-tcp-port) to a sandbox
+  service using `sandbox forward ID --guest-port PORT`. The command checks the
+  complete guest identity before binding and reports setup failures as JSON.
 - `sandbox extend ID --ttl 15m` adds time to a running lease within `limits.maxTtl`.
   Reset preserves the original lease start and restore keeps the extended expiry.
 

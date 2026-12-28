@@ -39,6 +39,7 @@
     # `name` omitted → libvirt domain name / hostname defaults to the key below.
     web-01.example.lan:              # server id (stable) AND, here, the domain name
       cpu: 2                         # vCPU count (1-128)
+      # cpuMode: host-passthrough     # expose host CPU features. Set host-model to switch back.
       ram: 2048                      # RAM in MiB (256-1048576)
       ip: "192.0.2.40/24"            # primary address in CIDR notation
       gateway: "192.0.2.1"           # default gateway (plain IPv4)

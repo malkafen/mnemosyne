@@ -171,11 +171,11 @@ public class DomainOpsTest {
   }
 
   @Nested
-  @DisplayName("updateRam()")
-  class UpdateRam {
+  @DisplayName("updateBootConfig()")
+  class UpdateBootConfig {
 
     @Test
-    void updateRam_redefinesPersistentConfigWithPatchedXml() throws Exception {
+    void updateBootConfig_redefinesPersistentConfigWithPatchedXml() throws Exception {
       // Arrange
       Domain redefined = mock(Domain.class);
       when(connect.domainLookupByName("test-vm.example.net")).thenReturn(domain);
@@ -183,9 +183,7 @@ public class DomainOpsTest {
       when(connect.domainDefineXML(anyString())).thenReturn(redefined);
       DomainOps domainOps = new DomainOps(connect);
       // Act
-      boolean result = domainOps.updateRam("test-vm.example.net", 4096);
-      // Assert
-      assertThat(result).isTrue();
+      domainOps.updateBootConfig("test-vm.example.net", 4096L, null);
 
       ArgumentCaptor<String> xml = ArgumentCaptor.forClass(String.class);
       verify(connect).domainDefineXML(xml.capture());
@@ -194,13 +192,14 @@ public class DomainOpsTest {
       // The fixture starts at 2 GiB; the rest of the domain must survive the patch.
       assertThat(XmlUtil.getShortState(xml.getValue()).serverId()).isEqualTo("test-vm.example.net");
       assertThat(XmlUtil.getShortState(xml.getValue()).cpu()).isEqualTo(2);
+      assertThat(XmlUtil.getShortState(xml.getValue()).cpuMode()).isEqualTo("host-passthrough");
 
       verify(domain).free();
       verify(redefined).free();
     }
 
     @Test
-    void updateRam_readsStoredConfigNotLiveState() throws Exception {
+    void updateBootConfig_readsStoredConfigNotLiveState() throws Exception {
       // INACTIVE is what keeps a running domain's live memory untouched.
       // Arrange
       when(connect.domainLookupByName("test-vm.example.net")).thenReturn(domain);
@@ -208,13 +207,13 @@ public class DomainOpsTest {
       when(connect.domainDefineXML(anyString())).thenReturn(mock(Domain.class));
       DomainOps domainOps = new DomainOps(connect);
       // Act
-      domainOps.updateRam("test-vm.example.net", 4096);
+      domainOps.updateBootConfig("test-vm.example.net", 4096L, null);
       // Assert
       verify(domain).getXMLDesc(Domain.XMLFlags.INACTIVE);
     }
 
     @Test
-    void updateRam_defineFails_rethrowsAndStillFreesHandle() throws Exception {
+    void updateBootConfig_defineFails_rethrowsAndStillFreesHandle() throws Exception {
       // Arrange
       when(connect.domainLookupByName("test-vm.example.net")).thenReturn(domain);
       when(domain.getXMLDesc(anyInt())).thenReturn(loadXml("managed-domain.xml"));
@@ -222,7 +221,8 @@ public class DomainOpsTest {
       doThrow(boom).when(connect).domainDefineXML(anyString());
       DomainOps domainOps = new DomainOps(connect);
       // Act & Assert
-      assertThatThrownBy(() -> domainOps.updateRam("test-vm.example.net", 4096)).isSameAs(boom);
+      assertThatThrownBy(() -> domainOps.updateBootConfig("test-vm.example.net", 4096L, null))
+          .isSameAs(boom);
       verify(domain).free();
     }
   }
