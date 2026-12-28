@@ -67,7 +67,7 @@ are git-ignored.
 | `disk` | server | `30` | Root disk in GiB, at least 10. Raising it [grows the disk](disks.md#growing-a-disk); lowering it blocks the run. |
 | `pool` | server | `default` | Storage pool of the root disk. |
 | `network` | server | `default` | libvirt network the first `<interface>` is attached to. |
-| `launch` | server | `true` | Desired power state. A new VM boots once regardless, for cloud-init. |
+| `launch` | server | `true` | Desired power state. Omitted, blank and null values default to running. Set `launch: false` to stop a VM. A new VM boots once regardless, for cloud-init. |
 | `autostart` | server | untouched | libvirt autostart; omitted, the domain's own setting is left alone. |
 | `extraDisks` | server | none | Up to 24 blank disks, see [disks](disks.md). |
 

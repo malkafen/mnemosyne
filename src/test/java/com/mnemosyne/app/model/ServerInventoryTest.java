@@ -49,6 +49,18 @@ class ServerInventoryTest {
             "volLookup");
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"{}", "launch:", "launch: null", "launch: ~", "launch: ''", "launch: true"})
+  void keepsTheRunningDefaultUnlessLaunchIsFalse(String yaml) throws IOException {
+    assertThat(new YAMLMapper().readValue(yaml, Server.class).isLaunch()).isTrue();
+  }
+
+  @Test
+  void explicitLaunchFalseRequestsShutdown() throws IOException {
+    assertThat(new YAMLMapper().readValue("launch: false", Server.class).isLaunch()).isFalse();
+  }
+
   @Test
   void treatsAnEmptyExtraDisksFieldAsNoDisks() throws IOException {
     Server server = new YAMLMapper().readValue("extraDisks:", Server.class);
