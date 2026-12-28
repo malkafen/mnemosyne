@@ -136,7 +136,7 @@ class Mnemosyne {
             i.harmonia.plan(
                 i.mnemon().getServers(), config.isDeleteDisable(), config.isPurgeDisks());
         Preflight preflight = config.isJoin() ? i.harmonia.joinPreflight() : i.harmonia.preflight();
-        plan.print(i.mnemon.getGroup(), config.isJoin(), preflight);
+        printPlan(i.mnemon(), plan, config.isJoin(), preflight);
         if (!preflight.ok()) blocked++;
       }
       if (blocked > 0) stop(blocked);
@@ -180,6 +180,15 @@ class Mnemosyne {
     } finally {
       shutdown();
     }
+  }
+
+  private static void printPlan(Mnemon group, Plan plan, boolean join, Preflight preflight) {
+    if (!join && group.getServers().isEmpty() && !plan.getToDelete().isEmpty()) {
+      System.out.printf(
+          "All managed VMs on %s are planned for deletion because group '%s' is empty.%n",
+          group.getHost(), group.getGroup());
+    }
+    plan.print(group.getGroup(), join, preflight);
   }
 
   /**

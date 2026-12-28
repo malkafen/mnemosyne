@@ -101,8 +101,8 @@ This is how a hypervisor is emptied. Deleting the group from the inventory inste
 from connecting to that host at all, so its VMs are left running, managed by nothing and absent
 from every plan. Unmanaged domains are not touched either way.
 
-The deletions are printed like any other: run `--plan` first, and `--no-delete` leaves them in
-place.
+Run `--plan` to review the deletion candidates. An empty group triggers a warning only when
+the plan includes deletions. Both `--no-delete` and `--join` preserve the managed VMs.
 
 ## Command line
 
