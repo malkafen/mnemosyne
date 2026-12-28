@@ -1,0 +1,22 @@
+# Mnemosyne - KVM sandboxes for AI agents and CI
+
+> Mnemosyne is an Apache-2.0 CLI for disposable Linux VMs on self-hosted libvirt and KVM. Run a test over SSH in a fresh QCOW2 overlay or manage long-lived VMs from a separate YAML inventory.
+
+Start with `sandbox capabilities` on the configured runner. It reads the profile offline. A creation preview contacts the host. The guides follow main and may describe commands missing from a release.
+
+## Agent workflows
+
+- [Mnemosyne sandbox skill](https://raw.githubusercontent.com/malkafen/mnemosyne/main/skills/mnemosyne-sandbox/SKILL.md) — Choose offline discovery, a live preview or an authorized test run.
+- [Latest release command catalog](https://github.com/malkafen/mnemosyne/releases/latest/download/sandbox-capabilities.json) — Inspect CLI options and output formats with an example profile.
+- [Sandbox CLI](https://raw.githubusercontent.com/malkafen/mnemosyne/main/docs/sandbox.md) — Set up the lab, run a test and arrange expiry cleanup.
+- [Profiles](https://raw.githubusercontent.com/malkafen/mnemosyne/main/docs/sandbox-profile.md) — Choose image aliases, quotas, networks and lease limits.
+- [Guest access](https://raw.githubusercontent.com/malkafen/mnemosyne/main/docs/sandbox-guest.md) — Transfer files, collect results and interpret exit codes.
+- [YAML tasks](https://raw.githubusercontent.com/malkafen/mnemosyne/main/docs/sandbox-task.md) — Run a build with workspace sync and artifacts.
+- [MCP server](https://raw.githubusercontent.com/malkafen/mnemosyne/main/docs/sandbox-mcp.md) — Connect a trusted client over stdio.
+- [Guest agents](https://raw.githubusercontent.com/malkafen/mnemosyne/main/docs/sandbox-agent.md) — Run Codex or Claude Code inside a guest.
+
+## Reference
+
+- [Installation and quick start](https://github.com/malkafen/mnemosyne#quick-start) — Docker, Java and Maven.
+- [Releases](https://github.com/malkafen/mnemosyne/releases) — Download the JAR, checksums and offline container archive.
+- [Inventory configuration](https://raw.githubusercontent.com/malkafen/mnemosyne/main/docs/configuration.md) — Define long-lived VMs and preview changes with `--plan`. Omitting a managed VM can delete it on apply.
