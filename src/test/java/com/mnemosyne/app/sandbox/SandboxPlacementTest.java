@@ -33,6 +33,7 @@ class SandboxPlacementTest {
   private Path fleet;
   private Connect first, second;
   private String output;
+  private boolean failReadiness;
 
   @BeforeEach
   void prepare() throws Exception {
@@ -77,7 +78,9 @@ class SandboxPlacementTest {
               i -> {
                 var service =
                     spy(new SandboxService(i.getArgument(0), dir, Duration.ofSeconds(10)));
-                doNothing().when(service).ready(any());
+                if (failReadiness)
+                  doThrow(new IOException("cloud-init failed")).when(service).ready(any());
+                else doNothing().when(service).ready(any());
                 return service;
               })
           .when(cli)
@@ -198,6 +201,11 @@ class SandboxPlacementTest {
     for (String config :
         List.of(
             "profiles: {}",
+            "profiles: {a: null}",
+            "profiles: {a: false}",
+            "profiles: {a: ' '}",
+            "profiles: {a: lab.yml}\nextra: true",
+            "profiles: {a: lab.yml}\n---\nprofiles: {b: other.yml}",
             "profiles: {a: lab.yml, b: lab.yml}",
             "profiles: {a: lab.yml, a: other.yml}")) {
       Files.writeString(fleet, config);
@@ -210,5 +218,75 @@ class SandboxPlacementTest {
     shape.os = "other";
     assertThrows(IllegalArgumentException.class, () -> run(true));
     verify(cli, never()).service(any());
+  }
+
+  @Test
+  void reportsEveryRejectedHostWhenPolicyAndRuntimeFailuresMix() throws Exception {
+    var profile = dir.resolve("other.yml");
+    Files.writeString(profile, Files.readString(profile).replace("maxCpu: 4", "maxCpu: 1"));
+    when(first.getCapabilities()).thenReturn(CAPS.replace("avx2", "avx"));
+    var failure = assertThrows(IllegalStateException.class, () -> run(false));
+    assertTrue(failure.getMessage().contains("beta=--cpu"));
+    assertTrue(failure.getMessage().contains("alpha=Missing CPU feature avx2"));
+    verify(second, never()).nodeInfo();
+    assertTrue(output.isEmpty());
+  }
+
+  @Test
+  void readinessFailureRetainsTheGuestWithoutTryingAnotherHost() throws Exception {
+    failReadiness = true;
+    var stderr = System.err;
+    var bytes = new ByteArrayOutputStream();
+    try (var p = mockConstruction(Provisioner.class);
+        var events = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
+      System.setErr(events);
+      assertThrows(IOException.class, () -> run(false));
+      assertEquals(3, p.constructed().size());
+      verify(p.constructed().get(2)).create(any(), any(), any(), any());
+      assertTrue(output.isEmpty());
+    } finally {
+      System.setErr(stderr);
+    }
+    var events = bytes.toString(StandardCharsets.UTF_8).lines().toList();
+    assertEquals(3, events.size());
+    var mapper = new ObjectMapper();
+    assertEquals("beta", mapper.readTree(events.get(0)).path("profile").asText());
+    var created = mapper.readTree(events.get(1));
+    var retained = mapper.readTree(events.get(2));
+    assertEquals("retained", retained.path("event").asText());
+    assertEquals(created.path("id"), retained.path("id"));
+    assertEquals(created.path("session"), retained.path("session"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"inactive network", "inactive pool", "wrong format", "too large"})
+  void realPreflightSkipsUnusableNetworksPoolsAndImages(String problem) throws Exception {
+    preflight(first, "");
+    preflight(second, problem);
+    assertEquals(0, run(true));
+    assertEquals("alpha", new ObjectMapper().readTree(output).path("profile").asText());
+    for (var host : List.of(first, second)) {
+      verify(host.networkLookupByName("lab-net")).free();
+      verify(host.storagePoolLookupByName("lab-images"), never()).refresh(anyInt());
+    }
+  }
+
+  private static void preflight(Connect conn, String problem) throws Exception {
+    var network = mock(Network.class);
+    when(conn.networkLookupByName("lab-net")).thenReturn(network);
+    when(network.isActive()).thenReturn(problem.equals("inactive network") ? 0 : 1);
+    var storage = conn.storagePoolLookupByName("lab-images");
+    when(storage.isActive()).thenReturn(problem.equals("inactive pool") ? 0 : 1);
+    when(storage.getXMLDesc(0)).thenReturn("<pool type='dir'/>");
+    when(storage.listVolumes()).thenReturn(new String[0]);
+    var base = mock(StorageVol.class);
+    when(storage.storageVolLookupByName(anyString())).thenReturn(base);
+    var format = problem.equals("wrong format") ? "raw" : "qcow2";
+    when(base.getXMLDesc(0))
+        .thenReturn("<volume><target><format type='" + format + "'/></target></volume>");
+    when(base.getPath()).thenReturn("/images/debian.qcow2");
+    var info = mock(StorageVolInfo.class);
+    info.capacity = (10L << 30) + (problem.equals("too large") ? 1 : 0);
+    when(base.getInfo()).thenReturn(info);
   }
 }

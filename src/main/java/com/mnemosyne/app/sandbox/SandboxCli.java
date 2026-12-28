@@ -71,6 +71,8 @@ public final class SandboxCli {
     }
     var cmd = new CommandLine(cli).setExpandAtFiles(false);
     SandboxLab.configure(cmd);
+    var placement = cmd.getSubcommands().get("place").getCommandSpec();
+    placement.remove(placement.findOption("--profile"));
     cmd.setParameterExceptionHandler((ex, a) -> error("usage", ex, 2));
     cmd.setExecutionExceptionHandler(
         (ex, c, r) ->
@@ -280,14 +282,15 @@ public final class SandboxCli {
           Path fleet,
       @Option(
               names = "--require-cpu",
-              paramLabel = "FEATURE",
-              split = ",",
+              paramLabel = "FEATURE,...",
               description = "Require advertised host CPU features.")
           List<String> features,
       @Option(names = "--name", paramLabel = "LABEL", description = "Guest role.") String name,
       @Option(names = "--dry-run", description = "Check all hosts without provisioning.")
           boolean dry)
       throws Exception {
+    if (spec.commandLine().getParseResult().hasMatchedOption("--profile"))
+      throw new IllegalArgumentException("place uses --fleet, omit --profile");
     deadline();
     return new SandboxPlacement(this, shape, features, name).run(fleet, dry);
   }

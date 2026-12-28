@@ -142,14 +142,17 @@ alias=$(printf '%s' "$guest" | jq -er .profile) || exit 1
 sandbox inspect --profile "./$alias.yml" "$id"
 ```
 
-`--fleet` selects the YAML file for this command. Relative profile paths resolve against its
-directory. The returned `profile` is the selected alias. Use the corresponding file with
+`--fleet` provides all candidate profiles. Omit `-f` and `--profile` on `place`.
+The command ignores the `MNEM_SANDBOX_FILE` default and rejects an explicit single
+profile. Relative profile paths resolve against the fleet file's directory.
+The returned `profile` is the selected alias. Use the corresponding file with
 `--profile` for all later commands. The example names each file after its alias.
 
 The image alias and each requested `--cpu`, `--ram`, `--disk` and `--ttl` must fit the
 candidate's own policy. Omitted settings use that profile's defaults. Specify
 `--require-cpu avx2,aes` to require exact feature names in libvirt's host CPU capabilities.
-This checks explicitly advertised host features. Verify guest-visible flags separately.
+Each comma-separated item must be a nonempty host feature name. Verify guest-visible
+flags separately. If no host qualifies, the error lists each rejected alias with its reason.
 
 Only reachable x86_64 KVM hosts that pass the normal creation preview qualify. Placement
 estimates available logical CPUs by subtracting the vCPU counts of all active guests.

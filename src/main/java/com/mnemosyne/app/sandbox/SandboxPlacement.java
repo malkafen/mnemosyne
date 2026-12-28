@@ -8,7 +8,10 @@ import java.util.*;
 record SandboxPlacement(
     SandboxCli cli, SandboxCli.Shape shape, List<String> features, String name) {
   SandboxPlacement {
-    features = features == null ? List.of() : List.copyOf(features);
+    features =
+        features == null
+            ? List.of()
+            : features.stream().flatMap(value -> Arrays.stream(value.split(",", -1))).toList();
     for (var flag : features)
       if (!flag.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}"))
         throw new IllegalArgumentException("--require-cpu expects comma-separated CPU features");
@@ -27,13 +30,12 @@ record SandboxPlacement(
     }
   }
 
-  private List<Target> targets(Path file) throws IOException {
+  private List<Target> targets(Path file, Map<String, String> invalid) throws IOException {
     var profiles = SandboxProfile.readYaml(file, Fleet.class, "fleet").profiles;
     if (profiles == null || profiles.isEmpty())
       throw new IllegalArgumentException("profiles must list at least one host");
     var targets = new ArrayList<Target>();
     var endpoints = new HashSet<String>();
-    var invalid = new TreeMap<String, String>();
     for (var pair : new TreeMap<>(profiles).entrySet()) {
       String alias = pair.getKey();
       SandboxProfile.checkName("profiles alias", alias);
@@ -54,7 +56,7 @@ record SandboxPlacement(
   }
 
   int run(Path file, boolean dry) throws Exception {
-    var chosen = select(targets(file));
+    var chosen = select(file);
     var target = chosen.target();
     if (dry) return report(chosen, chosen.preview(), "planned");
     System.err.println(SandboxCli.json(Map.of("event", "selected", "profile", target.alias())));
@@ -76,10 +78,10 @@ record SandboxPlacement(
     }
   }
 
-  private Candidate select(List<Target> targets) throws Exception {
+  private Candidate select(Path file) throws Exception {
     var rejected = new TreeMap<String, String>();
     var choices = new ArrayList<Candidate>();
-    for (var target : targets) {
+    for (var target : targets(file, rejected)) {
       try {
         choices.add(probe(target));
       } catch (InterruptedException interrupted) {

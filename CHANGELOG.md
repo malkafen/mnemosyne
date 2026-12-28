@@ -36,6 +36,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   Git on the runner and Python 3 on the guest.
 - `sandbox place` selects a KVM host by profile, image, CPU features and available resources.
   Use `--fleet` with operator-managed profiles and `--dry-run` to preview the selection.
+  Omit the single-host `--profile` flag when using `place`.
 - `sandbox destroy` accepts several IDs or `--session SESSION`. A reset keeps the
   guest in its original session so group cleanup includes its replacement.
 - `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.
