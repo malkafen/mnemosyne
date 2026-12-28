@@ -186,6 +186,32 @@ class SandboxPlacementTest {
   }
 
   @Test
+  void placementUsesEachProfilesAvailableMemoryAndRechecksTheWinner() throws Exception {
+    when(first.getFreeMemory()).thenReturn(0L);
+    when(second.getFreeMemory()).thenReturn(0L);
+    try (var memory = mockStatic(HostMemory.class);
+        var p = mockConstruction(Provisioner.class)) {
+      memory
+          .when(
+              () ->
+                  HostMemory.availableMiB(
+                      eq(first), argThat(profile -> profile.host().equals("hv.example.com"))))
+          .thenReturn(2048L);
+      memory
+          .when(
+              () ->
+                  HostMemory.availableMiB(
+                      eq(second), argThat(profile -> profile.host().equals("other.example.com"))))
+          .thenReturn(8192L, 8192L, 2047L);
+      assertThrows(IllegalStateException.class, () -> run(false));
+      assertEquals(2, p.constructed().size());
+      verify(second, times(2)).nodeInfo();
+      for (var provisioner : p.constructed())
+        verify(provisioner, never()).create(any(), any(), any(), any());
+    }
+  }
+
+  @Test
   void selectedHostIsRecheckedBeforeCreation() throws Exception {
     when(second.getFreeMemory()).thenReturn(8L << 30, 8L << 30, 1L << 30);
     try (var p = mockConstruction(Provisioner.class)) {

@@ -81,7 +81,7 @@ class PlacementCliTest {
                   when(service.provision(any(), eq(true))).thenReturn(List.of(SandboxCliTest.L));
                 })) {
       capacities
-          .when(() -> HostCapacity.read(any(), eq(required)))
+          .when(() -> HostCapacity.read(any(), any(SandboxProfile.class), eq(required)))
           .thenReturn(new HostCapacity(4, 8192, 100));
       assertEquals(
           0,
@@ -99,7 +99,7 @@ class PlacementCliTest {
               "--require-cpu",
               "sse4.2",
               "--dry-run"));
-      capacities.verify(() -> HostCapacity.read(any(), eq(required)));
+      capacities.verify(() -> HostCapacity.read(any(), any(SandboxProfile.class), eq(required)));
       assertEquals(1, services.constructed().size());
       var service = services.constructed().get(0);
       verify(service)

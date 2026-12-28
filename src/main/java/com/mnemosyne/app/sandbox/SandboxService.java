@@ -174,7 +174,7 @@ final class SandboxService implements AutoCloseable {
     } finally {
       pool.free();
     }
-    if (connection.getFreeMemory() / (1L << 20) - 1024 < ram)
+    if (HostMemory.availableMiB(connection, profile) - HostMemory.RESERVE_MIB < ram)
       throw new IllegalStateException("Insufficient host RAM with 1 GiB reserve");
   }
 

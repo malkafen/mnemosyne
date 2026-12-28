@@ -65,7 +65,7 @@ record SandboxPlacement(
           service.lock(
               () -> {
                 // Never retry a create on another host after a lost response.
-                admit(service, target.request());
+                admit(service, target);
                 return service.provision(target.request(), false).get(0);
               });
       try {
@@ -106,17 +106,16 @@ record SandboxPlacement(
     try (var s = cli.service(target.profile())) {
       return s.lock(
           () -> {
-            var capacity = admit(s, target.request());
+            var capacity = admit(s, target);
             var preview = s.provision(target.request(), true).get(0);
             return new Candidate(target, capacity, preview);
           });
     }
   }
 
-  private HostCapacity admit(SandboxService service, SandboxService.Request request)
-      throws Exception {
-    var capacity = HostCapacity.read(service.store, features);
-    if (capacity.fit(request.specs()) < 1)
+  private HostCapacity admit(SandboxService service, Target target) throws Exception {
+    var capacity = HostCapacity.read(service.store, target.profile(), features);
+    if (capacity.fit(target.request().specs()) < 1)
       throw new IllegalStateException("Insufficient CPU, RAM or storage");
     return capacity;
   }

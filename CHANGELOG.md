@@ -76,6 +76,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 - New sandboxes grant the guest user access through the guest's `kvm` group (#211).
 - Sandbox placement and doctor include features inherited from the host CPU model (#210).
+- Sandbox admission, placement and doctor account for reclaimable Linux host memory (#212).
 - Inventory loading rejects additional YAML documents before connecting (#166).
   Combine all groups in a single list and remove document separators between them.
 - Domain metadata updates preserve special characters in volume paths when a guest

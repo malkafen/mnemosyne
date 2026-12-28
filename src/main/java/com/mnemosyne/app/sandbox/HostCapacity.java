@@ -7,16 +7,17 @@ import javax.xml.xpath.XPathFactory;
 import org.libvirt.Connect;
 import org.libvirt.LibvirtException;
 
-/** Host resources available for new guests, including the runner's RAM and storage reserves. */
+/** Host resources available for new guests, including the host's RAM and storage reserves. */
 record HostCapacity(long cpus, long ramMiB, long diskGiB) {
-  static HostCapacity read(SandboxStore store, List<String> features) throws Exception {
+  static HostCapacity read(SandboxStore store, SandboxProfile profile, List<String> features)
+      throws Exception {
     Connect connection = store.connection();
     checkCapabilities(connection, features);
     var pool = connection.storagePoolLookupByName(store.pool());
     try {
       return new HostCapacity(
           unusedCpus(connection),
-          (connection.getFreeMemory() >> 20) - 1024,
+          HostMemory.availableMiB(connection, profile) - HostMemory.RESERVE_MIB,
           (pool.getInfo().available >> 30) - 1);
     } finally {
       pool.free();
