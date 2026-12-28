@@ -179,7 +179,9 @@ public final class SandboxCli {
               var c = sub.getCommandSpec();
               var details = new LinkedHashMap<String, Object>();
               details.put("description", String.join(" ", c.usageMessage().description()));
-              details.put("output", STREAM.contains(name) ? "stream" : "json");
+              details.put(
+                  "output", STREAM.contains(name) || name.equals("agent") ? "stream" : "json");
+              if (name.equals("agent")) details.put("stdin", "prompt");
               details.put(
                   "parameters",
                   c.positionalParameters().stream()
@@ -496,6 +498,13 @@ public final class SandboxCli {
         else event("retained", l);
       }
     }
+  }
+
+  @Command(
+      name = "agent",
+      description = "Run a coding agent in a sandbox. Read the prompt from stdin.")
+  int agent(@Mixin SandboxAgent agent) throws Exception {
+    return agent.run(this);
   }
 
   @Command(
