@@ -90,6 +90,17 @@ class ProjectPatchTest {
     assertThat(source.resolve("image.bin")).doesNotExist();
     assertThat(source.resolve("gone")).exists();
     assertThat(sync()).isEqualTo(base);
+
+    git("apply", patch.toString());
+    assertThat(script).hasContent("guest edit\n").isExecutable();
+    assertThat(untracked).hasContent("changed\n");
+    assertThat(source.resolve("tracked.log")).hasContent("guest\n");
+    assertThat(source.resolve("src/new file\n")).hasContent("added\n");
+    assertThat(source.resolve(":literal")).hasContent("added\n");
+    assertThat(source.resolve("image.bin")).hasBinaryContent(bytes);
+    assertThat(source.resolve("gone")).doesNotExist();
+    assertThat(source.resolve("ignored.log")).doesNotExist();
+    assertThat(source.resolve(".env")).doesNotExist();
   }
 
   @Test
@@ -104,7 +115,14 @@ class ProjectPatchTest {
     var export = ProjectPatch.parse(nested, ID + ":" + remote, patch, base, 100);
     export.write(guest, TIMEOUT);
     assertThat(Files.readString(patch)).contains("extra", "+after").doesNotContain("extra.log");
+    var sibling = Files.writeString(source.resolve("file"), "sibling\n");
     git("apply", "--check", "--directory=sub", patch.toString());
+    git("apply", "--directory=sub", patch.toString());
+    assertThat(nested.resolve("file")).hasContent("after\n");
+    assertThat(nested.resolve("extra")).hasContent("ok\n");
+    assertThat(nested.resolve("extra.log")).doesNotExist();
+    assertThat(source.resolve("extra")).doesNotExist();
+    assertThat(sibling).hasContent("sibling\n");
   }
 
   @Test
