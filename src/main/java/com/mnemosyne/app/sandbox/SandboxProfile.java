@@ -38,7 +38,11 @@ public record SandboxProfile(
     Specs defaults,
     Limits limits) {
 
-  public record Specs(int cpu, int ram, int disk, Duration ttl) {}
+  public record Specs(int cpu, int ram, int disk, Duration ttl, CpuMode cpuMode) {
+    public Specs(int cpu, int ram, int disk, Duration ttl) {
+      this(cpu, ram, disk, ttl, CpuMode.HOST_MODEL);
+    }
+  }
 
   public record Limits(int maxVMs, int maxCpu, int maxRam, int maxDisk, Duration maxTtl) {}
 
@@ -71,7 +75,8 @@ public record SandboxProfile(
     Fields fields = readYaml(file, Fields.class, "profile");
     Defaults d = fields.defaults;
     Bounds b = fields.limits;
-    Specs defaults = new Specs(d.cpu, d.ram, d.disk, parseDuration("defaults.ttl", d.ttl));
+    var mode = CpuMode.parse(fields.cpuMode);
+    Specs defaults = new Specs(d.cpu, d.ram, d.disk, parseDuration("defaults.ttl", d.ttl), mode);
     Limits limits =
         new Limits(
             b.maxVMs, b.maxCpu, b.maxRam, b.maxDisk, parseDuration("limits.maxTtl", b.maxTtl));
@@ -87,7 +92,7 @@ public record SandboxProfile(
         fields.ipRange,
         fields.guestKey,
         fields.owner,
-        CpuMode.parse(fields.cpuMode),
+        mode,
         fields.images,
         defaults,
         limits);
@@ -185,7 +190,8 @@ public record SandboxProfile(
             cpu == null ? defaults.cpu : cpu,
             ram == null ? defaults.ram : ram,
             disk == null ? defaults.disk : disk,
-            ttl == null ? defaults.ttl : duration(ttl));
+            ttl == null ? defaults.ttl : duration(ttl),
+            cpuMode);
     validate(specs, limits, "--");
     return specs;
   }

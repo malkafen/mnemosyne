@@ -1,0 +1,17 @@
+name: backend-tests
+os: debian-13
+environment: java-21
+cpu: 2
+cpuMode: host-passthrough
+ram: 4096
+disk: 20
+ttl: 1h
+workspace: .
+setup:
+  - mvn --version
+run:
+  - mvn -B clean verify
+artifacts:
+  - target/surefire-reports
+  - target/*.jar
+keepOnFailure: true

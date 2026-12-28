@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import java.io.*;
 import java.nio.file.*;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -53,5 +54,30 @@ class GuestPullIT {
     assertThrows(
         IllegalArgumentException.class,
         () -> GuestPull.parse(ID + ":" + logs, alias.resolve("sub"), 10));
+  }
+
+  @Test
+  void selectsTaskArtifactsOnceAndRejectsSymlinks() throws Exception {
+    var source = Files.createDirectory(dir.resolve("project"));
+    var build = Files.createDirectory(source.resolve("target"));
+    var report = Files.createDirectory(build.resolve("reports"));
+    Files.writeString(report.resolve("result"), "test");
+    Files.writeString(build.resolve("app.jar"), "jar");
+    Files.writeString(build.resolve("other"), "ignored");
+    var target = dir.resolve("artifacts");
+    var request = new GuestPull(ID, source.toString(), target, 7);
+    request.download(
+        local(),
+        Duration.ofSeconds(5),
+        List.of("target/*.jar", "target/reports", "target/reports/result", "target/missing"));
+    assertEquals("test", Files.readString(target.resolve("target/reports/result")));
+    assertEquals("jar", Files.readString(target.resolve("target/app.jar")));
+    assertFalse(Files.exists(target.resolve("target/other")));
+    Files.createSymbolicLink(source.resolve("link"), build);
+    var invalid = new GuestPull(ID, source.toString(), dir.resolve("invalid"), 7);
+    assertThrows(
+        IOException.class,
+        () -> invalid.download(local(), Duration.ofSeconds(5), List.of("link/*.jar")));
+    assertFalse(Files.exists(invalid.target()));
   }
 }

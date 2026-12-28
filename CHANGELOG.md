@@ -29,6 +29,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- [`sandbox task -f task.yml`](docs/sandbox-task.md) runs a disposable build with optional workspace sync, setup, artifacts and retention on failure.
 - `sandbox mcp` serves guest lifecycle, command and file reading tools over stdio.
   Tool discovery includes the configured image aliases and resource limits.
 - Install [development environments](docs/sandbox-environments.md) with `sandbox prepare` or `--environment` on `create` and `run`.

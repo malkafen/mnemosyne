@@ -200,6 +200,8 @@ check the `selected` event on stderr and list that profile's guests before retry
 
 ## Multi-guest labs
 
+Use [YAML tasks](sandbox-task.md) for single-guest builds with artifact collection.
+
 Use [YAML sandbox labs](sandbox-lab.md) to start different guest roles in one
 session with `sandbox up -f lab.yml`. After `up`, `-f` selects the lab file.
 Use `--profile FILE` for the operator profile.

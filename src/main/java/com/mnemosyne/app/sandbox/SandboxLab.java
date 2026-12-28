@@ -63,9 +63,9 @@ final class SandboxLab implements Callable<Integer> {
     public String healthcheck;
   }
 
-  static void configure(CommandLine cli) {
-    // Only after "up", -f selects the lab. Keep --profile bound to the operator profile.
-    var spec = cli.getSubcommands().get("up").getCommandSpec();
+  static void configure(CommandLine cli, String name) {
+    // After the command, -f selects the definition. Keep --profile bound to the operator profile.
+    var spec = cli.getSubcommands().get(name).getCommandSpec();
     var profile = spec.findOption("--profile");
     var file = spec.findOption("--file");
     spec.remove(profile).remove(file);
