@@ -15,8 +15,27 @@ long-lived VMs declaratively from a YAML inventory.
 [Docker image](https://github.com/malkafen/mnemosyne/pkgs/container/mnemosyne) ·
 [Offline archive (Linux amd64)](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0-linux-amd64.tar.gz) ·
 [Agent commands (JSON)](https://github.com/malkafen/mnemosyne/releases/latest/download/sandbox-capabilities.json) ·
-[Sandbox setup](docs/sandbox.md) · [Inventory quick start](#quick-start) ·
+[Sandbox setup](docs/sandbox.md) · [Agent skill](#for-ai-agents) ·
+[Inventory quick start](#quick-start) ·
 [Release notes](CHANGELOG.md)
+
+## For AI agents
+
+Install the [Mnemosyne sandbox skill](skills/mnemosyne-sandbox/SKILL.md) in the
+project where you run tests. With Node.js and the [skills CLI](https://skills.sh/docs/cli),
+choose your agent (Codex, Claude Code, Cursor or OpenCode) when prompted.
+
+```sh
+npx skills add malkafen/mnemosyne --skill mnemosyne-sandbox
+```
+
+The skill provides instructions. The runner still needs the CLI and an operator
+profile. Try “Read the Mnemosyne sandbox capabilities and list the available
+images and maximum lease time. Stay offline and do not create a VM.”
+
+For other clients, start with the [documentation index](llms.txt).
+Builds that list `mcp` in `sandbox --help` also support the
+[MCP server](docs/sandbox-mcp.md).
 
 ## Run a test in a disposable VM
 
@@ -34,8 +53,9 @@ sandbox run --help
 
 Before provisioning, have an operator configure a [sandbox profile](docs/sandbox-profile.md)
 for a dedicated lab network, an immutable cloud image and a reserved IP range.
-Start from [sandbox.example.yml](configs/sandbox.example.yml). Then point the runner
-at the configured file.
+Start from the example for your build
+([v0.5.0](https://github.com/malkafen/mnemosyne/blob/v0.5.0/configs/sandbox.example.yml)
+or [main](configs/sandbox.example.yml)). Then point the runner at the configured file.
 
 ```bash
 export MNEM_SANDBOX_FILE=/etc/mnemosyne/sandbox.yml

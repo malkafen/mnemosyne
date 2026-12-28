@@ -1,0 +1,3 @@
+interface:
+  display_name: "Mnemosyne Sandbox"
+  short_description: "Run tests in disposable Linux VMs on KVM"
