@@ -10,7 +10,8 @@
 
 ## Inventory
 
-The inventory is a YAML **list of groups**. A group is one hypervisor plus a **map** of the VMs
+The inventory must contain a single YAML document with one **list of groups**.
+Remove any `---` separators between groups. A group is one hypervisor plus a **map** of the VMs
 that belong on it, keyed by server id. `volLookup`, `metaUrl` and the `templates` block may be set
 once per group and are inherited by every server, which can still override them.
 
