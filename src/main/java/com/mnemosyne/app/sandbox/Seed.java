@@ -29,13 +29,17 @@ record Seed(
     for (String line : hosts)
       if (!line.matches("[0-9.]+ [A-Za-z0-9-]+"))
         throw new IllegalArgumentException("Invalid lab host");
+    publicKey = validatePublicKey(publicKey);
+  }
+
+  static String validatePublicKey(String publicKey) {
     String[] fields = publicKey.strip().split("[ \\t]+", 3);
     if (fields.length < 2
         || !fields[0].matches("(ssh-|ecdsa-|sk-)[a-zA-Z0-9@._-]+")
         || !fields[1].matches("[a-zA-Z0-9+/]+={0,2}")) {
       throw new IllegalArgumentException("guestKey requires a valid OpenSSH .pub file");
     }
-    publicKey = fields[0] + " " + fields[1];
+    return fields[0] + " " + fields[1];
   }
 
   Seed withHosts(List<String> peers) {

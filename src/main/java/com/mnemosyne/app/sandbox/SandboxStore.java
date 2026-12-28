@@ -104,6 +104,7 @@ record SandboxStore(Connect connection, String owner, String pool, String networ
       if (!running || d.isPersistent() != 1)
         throw new IllegalStateException("Sandbox is transient or stopped");
       if (l.expired(Instant.now())) throw new IllegalStateException("Sandbox lease expired");
+      l.requireAssigned();
       verifyNetwork(definition);
       verifyIdentity(xml(d, Domain.XMLFlags.INACTIVE), l);
       return l;

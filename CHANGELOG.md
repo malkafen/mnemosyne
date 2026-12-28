@@ -29,21 +29,43 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- Install [development environments](docs/sandbox-environments.md) with `sandbox prepare` or `--environment` on `create` and `run`.
+- Set `cpuMode: host-passthrough` on an inventory server or in a sandbox profile to expose
+  host CPU features. Existing inventory VMs pick up the change after a full shutdown and start.
 - `sandbox capabilities` reports positional argument counts and the required choice
   of selectors for `exec` and `destroy` (#168).
 - `sandbox sync SOURCE ID:/absolute/path` uploads changed project files, respects
   Git ignore rules for untracked files and keeps guest-only files. It requires
   Git on the runner and Python 3 on the guest.
+- `sandbox patch SOURCE ID:/path PATCH --base DIGEST` exports guest edits as a
+  reviewable Git patch, including binary files in SHA-1 and SHA-256 repositories.
+  Use the `base` returned by
+  [sandbox sync](docs/sandbox-guest.md#export-guest-edits).
+- `sandbox place` selects a KVM host by profile, image, CPU features and available resources.
+  Use `--fleet` with operator-managed profiles and `--dry-run` to preview the selection.
+  Omit the single-host `--profile` flag when using `place`.
 - `sandbox destroy` accepts several IDs or `--session SESSION`. A reset keeps the
   guest in its original session so group cleanup includes its replacement.
 - `sandbox up` accepts per-role `dependsOn`, `setup` and `healthcheck` in
   [YAML labs](docs/sandbox-lab.md). Setup waits for healthy dependencies
   and checks their leases before each step.
+- Run [background jobs](docs/sandbox-guest.md#background-jobs) with `sandbox job-start`
+  and reconnect with `job-status`, `job-logs` or `job-result`. Each result query
+  has its own deadline and validates the worker's exit code.
+- Run [Codex, Claude Code or a guest wrapper](docs/sandbox-agent.md) with `sandbox agent` and a prompt on stdin.
 - `sandbox pull ID:/path DESTINATION` downloads test results before guest cleanup.
+- `sandbox doctor [ID]` checks runner prerequisites, KVM resources, `q35` support and guest
+  readiness, CPU features and name resolution. See [diagnostics](docs/sandbox.md#checking-the-runner-host-and-guest).
 - `sandbox create --name LABEL` records a guest role visible in `list` and `inspect`.
   The label survives `reset`.
+- `sandbox warm` preboots a pool of isolated guests. `sandbox acquire` claims one guest once
+  after checking its lease, storage and readiness. Both commands recheck existing reservations
+  with the saved SSH host keys.
 - `sandbox create --names db,api` assigns labels in order within a shared session.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
+- [Forward a loopback TCP port](docs/sandbox-guest.md#forward-a-tcp-port) to a sandbox
+  service using `sandbox forward ID --guest-port PORT`. The command checks the
+  complete guest identity before binding and reports setup failures as JSON.
 - `sandbox extend ID --ttl 15m` adds time to a running lease within `limits.maxTtl`.
   Reset preserves the original lease start and restore keeps the extended expiry.
 

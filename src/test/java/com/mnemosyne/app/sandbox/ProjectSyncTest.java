@@ -27,6 +27,7 @@ class ProjectSyncTest {
     source = Files.createDirectory(temp.resolve("project")).toRealPath();
     target = temp.toRealPath().resolve("guest's directory").resolve("nested folder");
     guest = mock(Guest.class);
+    when(guest.id()).thenReturn(ID);
     when(guest.pinnedCommand(anyList())).thenAnswer(call -> call.getArgument(0));
     git("init", "-q");
   }
@@ -57,7 +58,7 @@ class ProjectSyncTest {
     assertThat(tracked.toFile().setExecutable(true)).isTrue();
 
     var sync = new ProjectSync(source, target);
-    assertThat(sync.run(guest, TIMEOUT)).isEqualTo(5);
+    assertThat(sync.run(guest, TIMEOUT).uploaded()).isEqualTo(5);
     assertThat(target.resolve("script")).hasContent("local").isExecutable();
     assertThat(target.resolve("nested").resolve(unusual)).hasBinaryContent(data);
     assertThat(target.resolve("empty")).isEmptyFile();
@@ -67,16 +68,16 @@ class ProjectSyncTest {
     var previous = Files.getLastModifiedTime(target.resolve("script"));
     var unrelated = Files.writeString(target.resolve("result"), "keep");
     Files.delete(source.resolve("empty"));
-    assertThat(sync.run(guest, TIMEOUT)).isZero();
+    assertThat(sync.run(guest, TIMEOUT).uploaded()).isZero();
     assertThat(Files.getLastModifiedTime(target.resolve("script"))).isEqualTo(previous);
     assertThat(unrelated).hasContent("keep");
     assertThat(target.resolve("empty")).isEmptyFile();
 
     Files.writeString(tracked, "equal");
-    assertThat(sync.run(guest, TIMEOUT)).isOne();
+    assertThat(sync.run(guest, TIMEOUT).uploaded()).isOne();
     assertThat(target.resolve("script")).hasContent("equal");
     assertThat(tracked.toFile().setExecutable(false)).isTrue();
-    assertThat(sync.run(guest, TIMEOUT)).isOne();
+    assertThat(sync.run(guest, TIMEOUT).uploaded()).isOne();
     assertThat(Files.isExecutable(target.resolve("script"))).isFalse();
   }
 
@@ -92,7 +93,7 @@ class ProjectSyncTest {
     var moved = Files.move(child, temp.resolve("outside"));
     Files.createSymbolicLink(child, moved);
     Files.writeString(subdir.resolve("new"), "included");
-    assertThat(new ProjectSync(subdir, target).run(guest, TIMEOUT)).isOne();
+    assertThat(new ProjectSync(subdir, target).run(guest, TIMEOUT).uploaded()).isOne();
     assertThat(target).isDirectoryContaining("glob:**/new");
     assertThat(target.resolve("sibling")).doesNotExist();
     assertThat(target.resolve("dir")).doesNotExist();

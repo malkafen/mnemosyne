@@ -78,6 +78,7 @@ final class SandboxService implements AutoCloseable {
   Lease usable(String id) throws Exception {
     var entry = find(id);
     var l = entry.lease();
+    l.requireAssigned();
     if (l.expired(Instant.now()) || !entry.running())
       throw new IllegalStateException("Sandbox expired or stopped");
     store.checked(l, d -> {});
@@ -130,21 +131,37 @@ final class SandboxService implements AutoCloseable {
   List<Lease> provision(Request request, boolean dryRun) throws Exception {
     if (request.count() < 1 || request.count() > profile.limits().maxVMs())
       throw new IllegalArgumentException("Requested count exceeds available sandbox slots");
-    return provision(Collections.nCopies(request.count(), request), dryRun, null, false);
+    return provision(Collections.nCopies(request.count(), request), dryRun, null, Batch.NORMAL);
+  }
+
+  private enum Batch {
+    NORMAL,
+    LAB,
+    WARM
+  }
+
+  List<Lease> warm(Request request, boolean dryRun) throws Exception {
+    return provision(Collections.nCopies(request.count(), request), dryRun, null, Batch.WARM);
   }
 
   List<Lease> lab(List<Request> roles, boolean dryRun) throws Exception {
-    return provision(roles, dryRun, null, true);
+    return provision(roles, dryRun, null, Batch.LAB);
   }
 
   Lease reset(String id) throws Exception {
     var old = find(id).lease();
+    old.requireAssigned();
     remaining(old);
     var spec =
         profile.resolve(
             old.os(), old.cpu(), old.ram(), old.disk(), (old.expires() - old.created()) + "s");
     var request = new Request(old.os(), spec, 1, old.name());
-    return provision(List.of(request), false, old, old.session().startsWith("lab-")).get(0);
+    return provision(
+            List.of(request),
+            false,
+            old,
+            old.session().startsWith("lab-") ? Batch.LAB : Batch.NORMAL)
+        .get(0);
   }
 
   private void checkCapacity(List<Request> requests) throws Exception {
@@ -162,20 +179,27 @@ final class SandboxService implements AutoCloseable {
   }
 
   private List<Lease> provision(
-      List<Request> requests, boolean dryRun, Lease replacement, boolean lab) throws Exception {
+      List<Request> requests, boolean dryRun, Lease replacement, Batch batch) throws Exception {
+    boolean lab = batch == Batch.LAB;
     var entries = store.all().stream().filter(e -> !e.lease().equals(replacement)).toList();
     var addresses = allocate(profile, entries, requests.size());
     checkCapacity(requests);
     if (!Files.isRegularFile(Path.of(profile.guestKey())))
       throw new IllegalArgumentException("Missing guestKey");
     String publicKey = Files.readString(Path.of(profile.guestKey() + ".pub"));
-    String session =
-        replacement == null ? (lab ? "lab-" : "") + UUID.randomUUID() : replacement.session();
+    String prefix =
+        switch (batch) {
+          case NORMAL -> "";
+          case LAB -> "lab-";
+          case WARM -> "warming-";
+        };
+    String session = replacement == null ? prefix + UUID.randomUUID() : replacement.session();
     if (lab && replacement != null) addresses = resetAddress(replacement, entries);
     List<Member> members = new ArrayList<>();
     for (int i = 0; i < requests.size(); i++) {
       var id = "sb-" + UUID.randomUUID().toString().replace("-", "");
-      var provisioner = new Provisioner(connection, profile.pool(), profile.network());
+      var provisioner =
+          new Provisioner(connection, profile.pool(), profile.network(), profile.cpuMode());
       var request = requests.get(i);
       if (lab && !dryRun && replacement == null)
         provisioner.preflight(

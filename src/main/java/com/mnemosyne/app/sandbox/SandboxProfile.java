@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.mnemosyne.app.model.CpuMode;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -32,6 +33,7 @@ public record SandboxProfile(
     String ipRange,
     String guestKey,
     String owner,
+    CpuMode cpuMode,
     Map<String, String> images,
     Specs defaults,
     Limits limits) {
@@ -46,6 +48,7 @@ public record SandboxProfile(
 
   private static class Fields {
     public String host, user, key, pool, network, gateway, ipRange, guestKey, owner;
+    public String cpuMode = CpuMode.HOST_MODEL.value();
     public List<String> dns = List.of();
     public Map<String, String> images;
     public int port = 22;
@@ -84,6 +87,7 @@ public record SandboxProfile(
         fields.ipRange,
         fields.guestKey,
         fields.owner,
+        CpuMode.parse(fields.cpuMode),
         fields.images,
         defaults,
         limits);
@@ -122,9 +126,7 @@ public record SandboxProfile(
   }
 
   public SandboxProfile {
-    require(
-        host != null && host.length() <= 253 && host.matches(LABEL + "(?:\\." + LABEL + ")*"),
-        "host must be a hostname or IPv4 address");
+    require(hostname(host), "host must be a hostname or IPv4 address");
     if (host.matches("[0-9.]+")) AddressPool.ipv4("host", host);
     checkNumber("port", port, 1, 65535);
     require(
@@ -154,6 +156,10 @@ public record SandboxProfile(
     checkNumber("limits.maxRam", limits.maxRam, 256, 1048576);
     checkNumber("limits.maxDisk", limits.maxDisk, 1, Integer.MAX_VALUE);
     validate(defaults, limits, "defaults.");
+  }
+
+  static boolean hostname(String name) {
+    return name != null && name.length() <= 253 && name.matches(LABEL + "(?:\\." + LABEL + ")*");
   }
 
   private static void checkKey(String field, String value) {

@@ -27,23 +27,28 @@ final class SandboxLab implements Callable<Integer> {
     var plan = plan(file, profile);
     try (var service = cli.service(profile)) {
       var leases = service.lock(() -> service.lab(plan.requests(), dry));
-      if (plan.setup().isEmpty()) return report(service, leases, dry, false);
+      if (plan.setup().isEmpty()) return report(service, leases, dry, false, null);
       if (dry) return LabSetup.preview(leases, plan.setup());
       return LabSetup.run(service, leases, plan.setup());
     }
   }
 
-  static int report(SandboxService s, List<Lease> leases, boolean dry, boolean single)
+  static int report(
+      SandboxService s, List<Lease> leases, boolean dry, boolean single, SandboxEnvironment recipe)
       throws Exception {
     if (!dry) {
       try {
-        for (var l : leases) s.ready(l);
+        for (var l : leases) {
+          s.ready(l);
+          if (recipe != null) recipe.install(s, l);
+        }
       } catch (Exception failure) {
         for (var retained : leases) SandboxCli.event("retained", retained);
         throw failure;
       }
     }
     var result = leases.stream().map(l -> SandboxCli.view(l, dry ? "planned" : "ready")).toList();
+    if (recipe != null) result.forEach(info -> info.put("environment", recipe.name()));
     return SandboxCli.print(single ? result.get(0) : result);
   }
 

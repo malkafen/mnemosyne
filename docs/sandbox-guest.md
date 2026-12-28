@@ -37,6 +37,29 @@ Uploads use recursive `scp` from a local path to a guest path. Only regular file
 directories are accepted. The runner checks for symlinks before uploading. Use a trusted
 source tree that will stay unchanged during the transfer.
 
+## Forward a TCP port
+
+To reach a service on a running sandbox, keep this command in the foreground
+in a separate terminal. Run `sandbox wait "$id"` first to establish the pin.
+
+```bash
+sandbox forward "$id" --guest-port 8080 --local-port 18080 --timeout 20m
+```
+
+After verifying the pinned guest key and sandbox ID, OpenSSH listens on
+`127.0.0.1:18080` on the runner and forwards TCP through the hypervisor
+to `127.0.0.1:8080` inside the guest. The guest SSH server must allow local TCP
+forwarding. Omit `--local-port` to use the guest port on both sides. Both ports
+must be in the range 1-65535. Other processes on the runner can also use the
+listener. In a container it is reachable only in that network namespace.
+
+SSH setup errors use the CLI's JSON error format without raw SSH diagnostics.
+The JSON reply with `status: forwarding`, `host`, `localPort` and `guestPort`
+confirms the local listener. Check application readiness separately. An occupied
+port or unexpected disconnect exits with an error. Stop with Ctrl+C or let the
+command exit at the earlier of the `--timeout` deadline and lease expiry. The
+timeout includes SSH setup and defaults to three minutes.
+
 ## Download test results
 
 ```bash
@@ -55,6 +78,44 @@ The parent must already exist without symlinks. Existing results are never
 overwritten. Use `--max-bytes N` to change the default 1 GiB total byte limit.
 One transfer accepts at most 10,000 entries including the root.
 The JSON result includes the final local `path`.
+
+## Background jobs
+
+After `sandbox wait`, start a command on the ready guest and save its job ID.
+The guest needs Linux and Python 3.6+ and must allow processes to outlive SSH logout.
+Use a guest with enough lease time for both the command and result collection.
+
+```bash
+started=$(sandbox job-start "$id" --timeout 20m -- \
+  sh -c 'cd /tmp/project && ./test.sh') || exit 1
+job=$(printf '%s' "$started" | jq -er .job) || exit 1
+sandbox job-status "$id" "$job"
+sandbox job-logs "$id" "$job"
+sandbox job-result "$id" "$job" --timeout 20m
+```
+
+`job-start` returns a JSON object with `id`, `job` and `status: started` after
+launching a detached worker. Stdin is closed. Pass literal arguments after `--`.
+The command inherits the SSH user's file creation mask. The worker keeps logs
+and metadata private to that user.
+If SSH disconnects before the reply, use the job ID in the `starting` event on
+stderr to check status before retrying. Each new start runs another command.
+
+`job-status` reports `running`, `finished`, `timed_out` or `interrupted` and the
+`exitCode` when known. `job-logs` adds `stdout` and `stderr`, each limited to the
+first 64 KiB of output decoded as UTF-8, plus `stdoutTruncated` and
+`stderrTruncated`. Both commands return immediately. `job-result` waits for the
+same report and exits with the command's exit code, 124 on job timeout or 1 for
+an interrupted worker. A transport failure also exits 1 with an error on stderr.
+
+The start command's `--timeout` (default 3m) limits the job to at most the
+remaining lease at launch. At timeout the worker kills the command's process
+group. Detached descendants outside that group can continue running. A later
+extension does not extend the job. Each query has its own timeout. If a query
+times out or disconnects, the job keeps running. Retry `job-result` with the
+same sandbox and job IDs. The CLI rejects malformed replies and invalid exit
+codes. Job state lives inside the guest and is subject to snapshot restore,
+reset and destruction. Use `pull` for larger artifacts.
 
 ## Repeated commands
 
@@ -128,6 +189,45 @@ files and files removed locally stay in place. Keep the source and destination
 stable during the transfer. A failure can leave some files updated. Retry the same
 command to finish.
 
-The JSON result contains `id`, `status` (`synced`) and `uploaded` (the number of
-files sent). An unchanged project returns `uploaded: 0`. One timeout covers listing,
+The JSON result contains `id`, `status` (`synced`), `uploaded` (the number of files
+sent) and `base` (a SHA-256 digest of the sandbox ID, guest path and sorted file
+manifest). An unchanged project returns `uploaded: 0`. One timeout covers listing,
 comparison and transfer, bounded by the remaining lease.
+
+## Export guest edits
+
+Start with an empty guest directory. Save the `base` from `sync` before asking an
+agent to edit it. Keep the local working tree unchanged. Use a new patch file
+outside the project in an existing directory without symlinks. Output inside
+`.git` is refused.
+
+```bash
+result=$(sandbox sync . "$id":/tmp/project)
+base=$(printf '%s' "$result" | jq -er .base)
+sandbox exec "$id" -- sh -c 'cd /tmp/project && echo example > notes.txt'
+sandbox patch . "$id":/tmp/project ../changes.patch --base "$base"
+git apply --stat ../changes.patch
+git apply --check ../changes.patch
+```
+
+The command compares the current local manifest against `--base` before downloading
+the guest tree over pinned SSH. A mismatch stops the export. If the local files
+changed, use a separate working tree matching the original sync. Repeating `sync`
+can overwrite the guest edits. Stop writers in the guest before exporting.
+
+Review the patch as untrusted input, including binary changes and new executable
+files. Binary patches use the source repository's object format (SHA-1 or SHA-256).
+The command never applies the patch or changes the Git index. Paths are relative to
+`SOURCE`. If you synced a subdirectory, run `git apply --check --directory=SUBDIR`
+with the patch path from the repository root. Git metadata is skipped. Guest-only
+files matching the runner's Git ignore rules are omitted. Other guest-only files
+appear as additions, including files left by earlier runs. Missing files appear
+as deletions. Symlinks, special files and names with backslashes in the guest tree
+stop the export.
+
+Each tree can contain up to 256 MiB of file data by default. Change this with
+`--max-bytes N`. The guest limit counts ignored files before filtering and allows
+10,000 entries including directories. Leave room next to the destination for
+both trees and the patch. The filesystem must support hard links. The JSON result
+contains `id`, `status` (`exported`), `path` and `bytes`. An empty patch means there
+are no changes to review.

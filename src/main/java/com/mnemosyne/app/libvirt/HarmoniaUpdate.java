@@ -1,5 +1,6 @@
 package com.mnemosyne.app.libvirt;
 
+import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.model.Plan;
 import com.mnemosyne.app.model.Server;
 import com.mnemosyne.app.output.Report;
@@ -58,16 +59,21 @@ final class HarmoniaUpdate {
     diskLines.addAll(diskOps.attachDisks(u, ops, name, live));
     diskLines.addAll(diskOps.growDisks(u, ops, name, live));
     if (u.cpuChanged()) ops.updateCpu(name, u.server().getCpu());
-    if (u.ramChanged()) ops.updateRam(name, u.server().getRam());
+    Long ram = u.ramChanged() ? u.server().getRam() : null;
+    CpuMode cpuMode = u.cpuModeChanged() ? u.server().getCpuMode() : null;
+    if (ram != null || cpuMode != null) ops.updateBootConfig(name, ram, cpuMode);
     if (u.autostartChanged()) ops.updateAutostart(name, u.server().getAutostart());
   }
 
   /**
-   * vCPU and RAM are written to the persistent config only. The note is dropped when the domain is
-   * shut down in the same pass, because the new values are then already in effect on its next boot.
+   * CPU settings and RAM are written to the persistent config only. The note is dropped when the
+   * domain is shut down in the same pass, because the new values are then already in effect on its
+   * next boot.
    */
   private static String restartNote(Plan.Update u) {
     boolean staysUp = !u.nameChanged() && u.actual().active() && u.server().isLaunch();
-    return (u.cpuChanged() || u.ramChanged()) && staysUp ? ", applies after restart" : "";
+    return (u.cpuChanged() || u.cpuModeChanged() || u.ramChanged()) && staysUp
+        ? ", applies after restart"
+        : "";
   }
 }
