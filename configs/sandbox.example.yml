@@ -9,6 +9,7 @@ gateway: 192.0.2.1
 dns: [192.0.2.1]
 guestKey: /keys/guest
 owner: ci-lab
+# cpuMode: host-passthrough   # Defaults to host-model for all guests in this profile.
 images:
   debian-13: debian-13-genericcloud-amd64.qcow2
 defaults:

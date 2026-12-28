@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.mnemosyne.app.http.CloudInitServer;
+import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.model.DomainState;
 import com.mnemosyne.app.model.ExtraDisk;
 import com.mnemosyne.app.model.InitMarker;
@@ -693,11 +694,53 @@ public class HarmoniaLibvirtIT {
   }
 
   @Test
+  void cpuPassthroughCanBeEnabledAndRevertedWithoutRestartingTheGuest() throws Exception {
+    Server web = server("web-01");
+    createAndInitialize(web);
+    DomainState before = state(web.getName());
+    assertThat(before.cpuMode()).isEqualTo("host-model");
+
+    web.setCpuMode(CpuMode.HOST_PASSTHROUGH);
+    Harmonia h = apply(inventory(web), 1);
+    assertThat(h.failures()).isZero();
+    assertThat(out.toString(StandardCharsets.UTF_8))
+        .contains("cpuMode host-model->host-passthrough, applies after restart");
+    DomainState after = state(web.getName());
+    assertThat(after.cpuMode()).isEqualTo("host-passthrough");
+    assertThat(after.active()).isTrue();
+    Domain live = connect.domainLookupByName(web.getName());
+    try {
+      assertThat(XmlUtil.getShortState(live.getXMLDesc(0)).cpuMode()).isEqualTo("host-model");
+    } finally {
+      live.free();
+    }
+    assertThat(after.cpu()).isEqualTo(before.cpu());
+    assertThat(after.uuid()).isEqualTo(before.uuid());
+    assertThat(after.init()).isEqualTo(before.init());
+    assertThat(h.plan(inventory(web), false).getToUpdate()).isEmpty();
+
+    web.setCpuMode(null);
+    assertThat(h.plan(inventory(web), false).getToUpdate()).isEmpty();
+    web.setCpuMode(CpuMode.HOST_MODEL);
+    assertThat(apply(inventory(web), 1).failures()).isZero();
+    assertThat(state(web.getName())).isEqualTo(before);
+  }
+
+  @Test
+  void cpuPassthroughIsAppliedAtCreation() throws Exception {
+    Server web = server("web-01");
+    web.setCpuMode(CpuMode.HOST_PASSTHROUGH);
+    createAndInitialize(web);
+    assertThat(state(web.getName()).cpuMode()).isEqualTo("host-passthrough");
+  }
+
+  @Test
   void anUpdate_changesCpuRamAutostartAndPower_inThePersistentConfig() throws Exception {
     // Arrange
     createAndInitialize(server("web-01"));
     Server wanted = server("web-01");
     wanted.setCpu(4);
+    wanted.setCpuMode(CpuMode.HOST_PASSTHROUGH);
     wanted.setRam(2048);
     wanted.setAutostart(true);
     wanted.setLaunch(false);
@@ -707,6 +750,7 @@ public class HarmoniaLibvirtIT {
     assertThat(h.failures()).isZero();
     DomainState s = state("web-01");
     assertThat(s.cpu()).isEqualTo(4);
+    assertThat(s.cpuMode()).isEqualTo("host-passthrough");
     assertThat(s.ram()).isEqualTo(2048);
     assertThat(s.autostart()).isTrue();
     assertThat(s.active()).isFalse();

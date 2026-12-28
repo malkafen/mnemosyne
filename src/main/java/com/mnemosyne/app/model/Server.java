@@ -59,6 +59,9 @@ public class Server {
   @JsonProperty
   private int cpu;
 
+  /** Omit to keep the template's CPU on creation and the stored CPU on later runs. */
+  @JsonProperty private CpuMode cpuMode;
+
   @Min(value = 256, message = "RAM must be at least 256 MiB")
   @Max(value = 1048576, message = "RAM must not exceed 1048576 MiB (1 TiB)")
   @JsonProperty

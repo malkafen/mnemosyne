@@ -56,7 +56,9 @@ class SandboxDiscoveryTest {
   void exposesArgumentContractsWithoutProfilePaths() throws Exception {
     var json = output("-f", SandboxCliTest.FILE, "capabilities");
     assertThat(json).doesNotContain("/keys/", SandboxCliTest.FILE, "hv.example.com");
-    var commands = new ObjectMapper().readTree(json).path("commands");
+    var capabilities = new ObjectMapper().readTree(json);
+    assertThat(capabilities.path("cpuMode").asText()).isEqualTo("host-model");
+    var commands = capabilities.path("commands");
     assertThat(commands.at("/exec/output").asText()).isEqualTo("stream");
     assertThat(commands.at("/exec/outputByOption/--session").asText()).isEqualTo("json");
     assertThat(commands.at("/exec/parameters/0/required").asBoolean(true)).isFalse();

@@ -238,6 +238,8 @@ public final class SandboxCli {
             new TreeSet<>(p.images().keySet()),
             "owner",
             p.owner(),
+            "cpuMode",
+            p.cpuMode(),
             "defaults",
             Map.of(
                 "cpu",
