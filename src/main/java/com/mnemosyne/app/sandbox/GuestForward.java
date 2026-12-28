@@ -44,7 +44,8 @@ record GuestForward(String id, int local, int remote) {
   }
 
   List<String> master(Guest guest, Path socket) throws IOException {
-    var ssh = guest.pinnedCommand(List.of("sh", "-c", "printf " + id + "; cat >/dev/null"));
+    if (!id.equals(guest.id())) throw new IllegalArgumentException("Guest ID mismatch");
+    var ssh = guest.pinnedCommand(List.of("sh", "-c", "echo " + id + "; cat >/dev/null"));
     ssh.addAll(
         1,
         List.of(
@@ -76,17 +77,18 @@ record GuestForward(String id, int local, int remote) {
   }
 
   int serve(List<String> master, List<String> request, long deadline) throws Exception {
+    remaining(deadline);
     try (var transport = new GuestTransport()) {
       var process =
           transport.start(
-              new ProcessBuilder(master).redirectError(ProcessBuilder.Redirect.INHERIT));
+              new ProcessBuilder(master).redirectError(ProcessBuilder.Redirect.DISCARD));
       awaitIdentity(process, deadline);
       int status = GuestProcess.PROBE.run(request, Duration.ofNanos(remaining(deadline)));
       if (status != 0)
         throw new IOException(
             "Cannot forward --local-port " + local + " - check the port and SSH connection");
       if (!process.isAlive()) throw new IOException("Guest SSH disconnected before forwarding");
-      long left = remaining(deadline);
+      remaining(deadline);
       SandboxCli.print(
           Map.of(
               "id",
@@ -99,7 +101,7 @@ record GuestForward(String id, int local, int remote) {
               local,
               "guestPort",
               remote));
-      if (process.waitFor(left, TimeUnit.NANOSECONDS))
+      if (process.waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS))
         throw new IOException("Guest SSH disconnected during forwarding");
       return 0;
     }
@@ -107,14 +109,15 @@ record GuestForward(String id, int local, int remote) {
 
   private void awaitIdentity(Process process, long deadline) throws Exception {
     var stream = process.getInputStream();
-    for (int i = 0; i < id.length(); i++) {
+    var expected = id + "\n";
+    for (int i = 0; i < expected.length(); i++) {
       while (stream.available() == 0) {
         long pause = Math.min(remaining(deadline), TimeUnit.MILLISECONDS.toNanos(20));
         if (process.waitFor(pause, TimeUnit.NANOSECONDS))
           throw new IOException(
               "Guest SSH or sandbox ID check failed (exit " + process.exitValue() + ")");
       }
-      if (stream.read() != id.charAt(i))
+      if (stream.read() != expected.charAt(i))
         throw new IOException("Unexpected guest identity response");
     }
   }

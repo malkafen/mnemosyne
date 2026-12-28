@@ -42,7 +42,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - `sandbox create --names db,api` assigns labels in order within a shared session.
 - Set `dns` in a sandbox profile to configure IPv4 resolvers for `create`, `run` and `reset`.
 - [Forward a loopback TCP port](docs/sandbox-guest.md#forward-a-tcp-port) to a sandbox
-  service using `sandbox forward ID --guest-port PORT`.
+  service using `sandbox forward ID --guest-port PORT`. The command checks the
+  complete guest identity before binding and reports setup failures as JSON.
 - `sandbox extend ID --ttl 15m` adds time to a running lease within `limits.maxTtl`.
   Reset preserves the original lease start and restore keeps the extended expiry.
 

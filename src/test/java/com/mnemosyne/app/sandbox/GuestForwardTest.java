@@ -42,7 +42,7 @@ class GuestForwardTest {
                 assertThat(s)
                     .startsWith("-oProxyCommand=ssh ")
                     .contains("-W 192.0.2.10:22 deploy@hv.example.com"));
-    assertThat(master.get(master.size() - 1)).contains("/etc/mnemosyne-id", id, "printf " + id);
+    assertThat(master.get(master.size() - 1)).contains("/etc/mnemosyne-id", id, "echo " + id);
     var request = forward.request(guest(), socket);
     assertThat(request)
         .contains("-oProxyCommand=false", "-oExitOnForwardFailure=yes")
@@ -66,7 +66,7 @@ class GuestForwardTest {
     var done = temp.resolve("forwarded");
     var master =
         List.of(
-            "sh", "-c", "echo $$ > \"$1\"; printf " + id + "; read line", "master", pid.toString());
+            "sh", "-c", "echo $$ > \"$1\"; echo " + id + "; read line", "master", pid.toString());
     assertThat(forward.serve(master, List.of("touch", done.toString()), deadline(750))).isZero();
     assertThat(done).exists();
     assertThat(ProcessHandle.of(Long.parseLong(Files.readString(pid).trim()))).isEmpty();
@@ -90,7 +90,7 @@ class GuestForwardTest {
     assertThatThrownBy(
             () ->
                 forward.serve(
-                    List.of("sh", "-c", "printf " + id + "; read line"),
+                    List.of("sh", "-c", "echo " + id + "; read line"),
                     List.of("false"),
                     deadline(2000)))
         .isInstanceOf(IOException.class)
@@ -98,11 +98,64 @@ class GuestForwardTest {
     assertThatThrownBy(
             () ->
                 forward.serve(
-                    List.of("sh", "-c", "printf " + id + "; sleep 0.4"),
+                    List.of("sh", "-c", "echo " + id + "; sleep 0.4"),
                     List.of("true"),
                     deadline(2500)))
         .isInstanceOf(IOException.class)
         .hasMessageContaining("disconnected");
+  }
+
+  @Test
+  void refusesInconsistentIdentityBeforeReadingThePin() {
+    var other = new GuestForward("sb-" + "a".repeat(32), 1, 65535);
+    assertThatThrownBy(() -> other.master(guest(), temp.resolve("control")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("ID");
+  }
+
+  @Test
+  void requiresTheEntireIdentityLineBeforeForwarding() {
+    var done = temp.resolve("forwarded");
+    var request = List.of("touch", done.toString());
+    for (var answer : List.of(id + "extra", "wrong", id.substring(0, 10))) {
+      var master = List.of("sh", "-c", "echo " + answer + "; read line");
+      assertThatThrownBy(() -> forward.serve(master, request, deadline(2000)))
+          .isInstanceOf(IOException.class)
+          .hasMessageContaining("identity");
+    }
+    assertThat(done).doesNotExist();
+  }
+
+  @Test
+  void expiredLeaseCannotStartTheSshClient() {
+    var marker = temp.resolve("started");
+    assertThatThrownBy(
+            () -> forward.serve(List.of("touch", marker.toString()), List.of("true"), deadline(-1)))
+        .isInstanceOf(TimeoutException.class);
+    assertThat(marker).doesNotExist();
+  }
+
+  @Test
+  void hungForwardRequestTerminatesBothSshClientsAtTheDeadline() throws Exception {
+    var master =
+        List.of(
+            "sh",
+            "-c",
+            "echo $$ > \"$1\"; echo " + id + "; read line",
+            "master",
+            temp.resolve("master").toString());
+    var request =
+        List.of(
+            "sh",
+            "-c",
+            "echo $$ > \"$1\"; exec sleep 30",
+            "request",
+            temp.resolve("request").toString());
+    assertThatThrownBy(() -> forward.serve(master, request, deadline(1000)))
+        .isInstanceOf(TimeoutException.class);
+    for (var name : List.of("master", "request"))
+      assertThat(ProcessHandle.of(Long.parseLong(Files.readString(temp.resolve(name)).trim())))
+          .isEmpty();
   }
 
   @Test

@@ -53,6 +53,7 @@ forwarding. Omit `--local-port` to use the guest port on both sides. Both ports
 must be in the range 1-65535. Other processes on the runner can also use the
 listener. In a container it is reachable only in that network namespace.
 
+SSH setup errors use the CLI's JSON error format without raw SSH diagnostics.
 The JSON reply with `status: forwarding`, `host`, `localPort` and `guestPort`
 confirms the local listener. Check application readiness separately. An occupied
 port or unexpected disconnect exits with an error. Stop with Ctrl+C or let the
