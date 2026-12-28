@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import javax.xml.xpath.XPathFactory;
-import javax.xml.xpath.XPathNodes;
 import org.libvirt.Connect;
 
 final class SandboxDoctor {
@@ -119,10 +118,7 @@ final class SandboxDoctor {
 
   private void host(SandboxProfile profile, SandboxStore store) throws Exception {
     var conn = store.connection();
-    probe(
-        "host.kvm",
-        "Enable x86_64 KVM support on the host",
-        () -> capabilities(conn.getCapabilities()));
+    probe("host.kvm", "Enable x86_64 KVM support on the host", () -> capabilities(conn));
     checks.putIfAbsent("host.q35", new Check("skipped", "Check host KVM support first"));
     checks.putIfAbsent("host.cpu", new Check("skipped", "Check host capabilities first"));
     probe(
@@ -189,14 +185,11 @@ final class SandboxDoctor {
     }
   }
 
-  private String capabilities(String xml) throws Exception {
-    var doc = XmlUtil.parse(xml);
+  private String capabilities(Connect conn) throws Exception {
+    var doc = XmlUtil.parse(conn.getCapabilities());
     var xpath = XPathFactory.newInstance().newXPath();
-    var features =
-        xpath.evaluateExpression("/capabilities/host/cpu/feature/@name", doc, XPathNodes.class);
-    var names = new TreeSet<String>();
-    for (var feature : features) names.add(feature.getNodeValue());
-    if (names.isEmpty()) skip("host.cpu", "No explicit CPU flags reported by libvirt");
+    var names = HostCpu.features(conn, doc);
+    if (names.isEmpty()) skip("host.cpu", "No CPU flags reported by libvirt");
     else ok("host.cpu", String.join(" ", names));
     String kvm = "/capabilities/guest/arch[@name='x86_64']/domain[@type='kvm']";
     if (!xpath.evaluateExpression(kvm, doc, Boolean.class)) return null;

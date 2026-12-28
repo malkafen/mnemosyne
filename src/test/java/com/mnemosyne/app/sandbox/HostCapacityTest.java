@@ -21,7 +21,7 @@ class HostCapacityTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"aarch64", "qemu", "guest-only feature", "partial flag"})
-  void requiresExactGuestArchitectureAndAdvertisedHostFeatures(String mismatch) {
+  void requiresExactGuestArchitectureAndAdvertisedHostFeatures(String mismatch) throws Exception {
     var caps =
         switch (mismatch) {
           case "aarch64" -> CAPS.replace("x86_64", "aarch64");
@@ -29,8 +29,10 @@ class HostCapacityTest {
           case "guest-only feature" -> CAPS.replace("host>", "guest>");
           default -> CAPS.replace("avx2", "avx2plus");
         };
+    var conn = mock(Connect.class);
+    when(conn.getCapabilities()).thenReturn(caps);
     assertThrows(
-        IllegalStateException.class, () -> HostCapacity.checkCapabilities(caps, List.of("avx2")));
+        IllegalStateException.class, () -> HostCapacity.checkCapabilities(conn, List.of("avx2")));
   }
 
   @Test

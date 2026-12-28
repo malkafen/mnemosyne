@@ -27,7 +27,7 @@ public class Hypervisor {
     String uri = uri(user, key, host, port, skipHostKeyCheck);
     log.debug("Connecting to hypervisor '{}' via '{}'", host, uri);
 
-    Connect connect = new Connect(uri);
+    Connect connect = new HostConnection(uri);
     // disable native C logging
     connect.setConnectionErrorCallback(
         new ErrorCallback() {
