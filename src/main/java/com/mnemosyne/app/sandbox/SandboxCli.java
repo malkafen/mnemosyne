@@ -71,6 +71,8 @@ public final class SandboxCli {
     }
     var cmd = new CommandLine(cli).setExpandAtFiles(false);
     SandboxLab.configure(cmd);
+    var placement = cmd.getSubcommands().get("place").getCommandSpec();
+    placement.remove(placement.findOption("--profile"));
     cmd.setParameterExceptionHandler((ex, a) -> error("usage", ex, 2));
     cmd.setExecutionExceptionHandler(
         (ex, c, r) ->
@@ -271,6 +273,30 @@ public final class SandboxCli {
     try (var s = service()) {
       return print(s.list().stream().map(SandboxCli::view).toList());
     }
+  }
+
+  @Command(name = "place", description = "Choose a fleet profile and provision one sandbox.")
+  int place(
+      @Mixin Shape shape,
+      @Option(
+              names = "--fleet",
+              paramLabel = "FILE",
+              required = true,
+              description = "Operator fleet YAML mapping aliases to profile files.")
+          Path fleet,
+      @Option(
+              names = "--require-cpu",
+              paramLabel = "FEATURE,...",
+              description = "Require advertised host CPU features.")
+          List<String> features,
+      @Option(names = "--name", paramLabel = "LABEL", description = "Guest role.") String name,
+      @Option(names = "--dry-run", description = "Check all hosts without provisioning.")
+          boolean dry)
+      throws Exception {
+    if (spec.commandLine().getParseResult().hasMatchedOption("--profile"))
+      throw new IllegalArgumentException("place uses --fleet, omit --profile");
+    deadline();
+    return new SandboxPlacement(this, shape, features, name).run(fleet, dry);
   }
 
   @Command(name = "inspect", description = "Show a sandbox and its expiry.")
