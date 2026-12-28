@@ -29,6 +29,7 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- `sandbox mcp` serves guest lifecycle, command and file reading tools over stdio.
 - `sandbox capabilities` reports positional argument counts and the required choice
   of selectors for `exec` and `destroy` (#168).
 - `sandbox sync SOURCE ID:/absolute/path` uploads changed project files, respects

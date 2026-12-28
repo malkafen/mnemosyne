@@ -210,6 +210,7 @@ public final class SandboxCli {
                                   String.join(" ", o.description())))
                       .toList());
               if (STREAM.contains(name)) details.put("requiredTail", TAIL);
+              if (name.equals("mcp")) details.put("output", "json-rpc");
               if (name.equals("exec")) {
                 details.put("outputByOption", Map.of("--session", "json"));
                 details.put("exactlyOneOf", List.of("ID", "--name", "--session"));
@@ -260,6 +261,21 @@ public final class SandboxCli {
                 m.maxDisk(),
                 "maxTtlSeconds",
                 m.maxTtl().toSeconds())));
+  }
+
+  @Command(name = "mcp", description = "Serve sandbox tools over MCP on stdin and stdout.")
+  int mcp() throws Exception {
+    deadline();
+    var tools = new SandboxTools(this, SandboxProfile.load(file));
+    var protocol = System.out;
+    try {
+      // Reserve stdout for JSON-RPC even with debug logging enabled.
+      System.setOut(System.err);
+      new McpServer(tools).serve(System.in, protocol);
+      return 0;
+    } finally {
+      System.setOut(protocol);
+    }
   }
 
   @Command(name = "list", description = "List sandboxes owned by this profile.")
