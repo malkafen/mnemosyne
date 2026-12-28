@@ -96,7 +96,9 @@ repeatedly. Quote YAML strings that look like booleans or numbers. Commands have
 closed stdin and their output is discarded. Write any needed logs inside the guest.
 
 After SSH readiness, setup and health checks share one `--timeout` budget per
-role, limited by its lease. A nonzero setup exit stops preparation. A health
+role, limited by the shortest remaining lease among the role and its direct
+dependencies. The runner rechecks that these guests are still running under
+the same leases before each command. A nonzero setup exit stops preparation. A health
 check retries every half second until it exits zero or times out. Exit codes
 125 and 255 stop the check immediately because they can indicate an identity
 or SSH failure. On failure, `up` retains all guests for inspection and reports

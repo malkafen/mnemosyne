@@ -76,6 +76,8 @@ class LabSetupTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
+        "dependsOn: null", "dependsOn: [null]", "dependsOn: db", "dependsOn: [1]",
+        "setup: null", "setup: [1.5]", "setup: [[echo]]", "healthcheck: null",
         "dependsOn: [absent]", "dependsOn: [DB]", "dependsOn: [db, db]", "dependsOn: [app]",
         "dependsOn: []\n    healthcheck: ' '", "setup: [false]", "setup: [null]", "setup: ['']",
         "setup: ['   ']", "setup: echo", "healthcheck: false", "healthcheck: ['test']",
@@ -188,6 +190,77 @@ class LabSetupTest {
     verify(db).pinnedCommand(check);
     verify(service, never()).ready(appLease);
     verifyNoInteractions(app);
+  }
+
+  @Test
+  void haltedDependencyBlocksLaterSetupSteps() throws Exception {
+    Files.writeString(lab.file, LAB.replace("[\"prepare app\"]", "[prepare app, start app]"));
+    when(service.sessionGuest(dbLease))
+        .thenReturn(db, db, db, db)
+        .thenThrow(new IllegalStateException("db stopped"));
+    var failure = assertThrows(IllegalStateException.class, lab::call);
+    assertEquals("db stopped", failure.getMessage());
+    verify(app).pinnedCommand(List.of("sh", "-c", "prepare app"));
+    verify(app, never()).pinnedCommand(List.of("sh", "-c", "start app"));
+    verify(service, never()).remove(any());
+  }
+
+  @Test
+  void setupCannotOutliveTheShortestDependencyLease() throws Exception {
+    when(service.remaining(dbLease)).thenReturn(Duration.ofSeconds(5), Duration.ofMillis(100));
+    when(app.pinnedCommand(any())).thenReturn(List.of("sleep", "1"));
+    var failure = assertThrows(TimeoutException.class, lab::call);
+    assertEquals("app setup step 1 timed out", failure.getMessage());
+    verify(service, never()).remove(any());
+  }
+
+  @Test
+  void stoppedDependencyPreventsHealthcheckRetries() throws Exception {
+    Files.writeString(lab.file, LAB.replace("setup: [\"prepare app\"]", "healthcheck: test-app"));
+    when(service.sessionGuest(dbLease))
+        .thenReturn(db, db, db, db)
+        .thenThrow(new IllegalStateException("db stopped"));
+    when(app.pinnedCommand(any())).thenReturn(List.of("false")).thenReturn(List.of("true"));
+    var failure = assertThrows(IllegalStateException.class, lab::call);
+    assertEquals("db stopped", failure.getMessage());
+    verify(app).pinnedCommand(List.of("sh", "-c", "test-app"));
+  }
+
+  @Test
+  void laterSetupFailureReportsTheStepAndEveryRetainedGuest() throws Exception {
+    when(db.pinnedCommand(List.of("sh", "-c", "start db"))).thenReturn(List.of("false"));
+    var stderr = System.err;
+    var events = new ByteArrayOutputStream();
+    try (var capture = new PrintStream(events, true, StandardCharsets.UTF_8)) {
+      System.setErr(capture);
+      var failure = assertThrows(IOException.class, lab::call);
+      assertEquals("db setup step 2 failed (exit 1)", failure.getMessage());
+    } finally {
+      System.setErr(stderr);
+    }
+    var lines = events.toString(StandardCharsets.UTF_8).lines().toList();
+    assertEquals(2, lines.size());
+    var expected = new HashSet<>(List.of(appLease.id(), dbLease.id()));
+    for (var line : lines) {
+      var event = new ObjectMapper().readTree(line);
+      assertEquals("retained", event.path("event").asText());
+      assertEquals(dbLease.session(), event.path("session").asText());
+      assertTrue(expected.remove(event.path("id").asText()));
+    }
+    verify(db, never()).pinnedCommand(List.of("sh", "-c", "test db"));
+    verifyNoInteractions(app);
+  }
+
+  @Test
+  void dependencyOnlyLabOrdersReadinessWithoutExecutingScripts() throws Exception {
+    Files.writeString(
+        lab.file, "sandboxes: {app: {os: debian-13, dependsOn: [db]}, db: {os: debian-13}}");
+    var result = runLab();
+    assertEquals("ready", result.at("/0/status").asText());
+    var order = inOrder(service);
+    order.verify(service).ready(dbLease);
+    order.verify(service).ready(appLease);
+    verifyNoInteractions(app, db);
   }
 
   @Test

@@ -74,8 +74,8 @@ record LabSetup(String role, List<String> dependsOn, List<String> commands, Stri
       for (var step : order) {
         var lease = byRole.get(step.role());
         service.ready(lease);
-        for (var dependency : step.dependsOn()) service.sessionGuest(byRole.get(dependency));
-        step.configure(service, lease);
+        var dependencies = step.dependsOn().stream().map(byRole::get).toList();
+        step.configure(new RoleSession(service, lease, dependencies));
       }
       for (var lease : leases) service.sessionGuest(lease);
     } catch (Exception failure) {
@@ -85,20 +85,20 @@ record LabSetup(String role, List<String> dependsOn, List<String> commands, Stri
     return SandboxCli.print(leases.stream().map(l -> SandboxCli.view(l, "ready")).toList());
   }
 
-  private void configure(SandboxService service, Lease lease) throws Exception {
-    long deadline = System.nanoTime() + service.remaining(lease).toNanos();
+  private void configure(RoleSession session) throws Exception {
+    long deadline = session.deadline();
     String operation = "setup";
     try {
       for (int i = 0; i < commands.size(); i++) {
         operation = "setup step " + (i + 1);
-        int status = execute(service, lease, commands.get(i), deadline);
+        int status = session.execute(commands.get(i), deadline);
         if (status != 0)
           throw new IOException(role + " " + operation + " failed (exit " + status + ")");
       }
       if (healthcheck == null) return;
       operation = "healthcheck";
       while (true) {
-        int status = execute(service, lease, healthcheck, deadline);
+        int status = session.execute(healthcheck, deadline);
         if (status == 0) return;
         if (status == 125 || status == 255)
           throw new IOException(role + " healthcheck failed (exit " + status + ")");
@@ -109,11 +109,21 @@ record LabSetup(String role, List<String> dependsOn, List<String> commands, Stri
     }
   }
 
-  private static int execute(SandboxService service, Lease lease, String command, long deadline)
-      throws Exception {
-    if (deadline - System.nanoTime() <= 0) throw new TimeoutException();
-    var guest = service.sessionGuest(lease);
-    var argv = guest.pinnedCommand(List.of("sh", "-c", command));
-    return GuestProcess.PROBE.run(argv, Duration.ofNanos(deadline - System.nanoTime()));
+  private record RoleSession(SandboxService service, Lease lease, List<Lease> dependencies) {
+    long deadline() {
+      long start = System.nanoTime();
+      long budget = service.remaining(lease).toNanos();
+      for (var dependency : dependencies)
+        budget = Math.min(budget, service.remaining(dependency).toNanos());
+      return start + budget;
+    }
+
+    int execute(String command, long deadline) throws Exception {
+      if (deadline - System.nanoTime() <= 0) throw new TimeoutException();
+      for (var dependency : dependencies) service.sessionGuest(dependency);
+      var guest = service.sessionGuest(lease);
+      var argv = guest.pinnedCommand(List.of("sh", "-c", command));
+      return GuestProcess.PROBE.run(argv, Duration.ofNanos(deadline - System.nanoTime()));
+    }
   }
 }
