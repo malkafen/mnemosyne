@@ -154,16 +154,6 @@ public class Mnemon {
         log.debug("Group '{}' uses the default SSH key {}", m.getGroup(), config.getKey());
       }
 
-      // A group may legitimately hold no VMs; it still connects, so that whatever Mnemosyne
-      // manages on that host is deleted.
-      if (m.getServers().isEmpty()) {
-        log.info(
-            "Group '{}' has no servers: all managed VMs on {} will be deleted",
-            m.getGroup(),
-            m.getHost());
-        continue;
-      }
-
       Templates groupTmpl = m.getTemplates();
       m.getServers()
           .forEach(

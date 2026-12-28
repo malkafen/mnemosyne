@@ -132,4 +132,50 @@ class MnemosyneTest {
     }
     assertThat(output.toString(StandardCharsets.UTF_8)).contains("2 of 2 group(s)");
   }
+
+  @Test
+  void emptyGroupsOnlyWarnWhenThePlanDeletesDomains() throws Exception {
+    assertThat(emptyGroupPlan("--no-delete")).contains("no changes").doesNotContain("delet");
+    assertThat(emptyGroupPlan("--join")).contains("no unmanaged domains").doesNotContain("delet");
+    assertThat(emptyGroupPlan("--no-delete=false"))
+        .contains("planned for deletion", "delete: 1", "- web");
+  }
+
+  private String emptyGroupPlan(String mode) throws Exception {
+    Path inventory = directory.resolve("servers.yml");
+    Files.writeString(
+        inventory,
+        "- {group: lab, host: hv.example.com, user: deploy, port: 22, key: /key, servers: {}}");
+    Config config = new Config();
+    new CommandLine(config).parseArgs("--plan", mode, "-f", inventory.toString());
+    Connect connection = host("a");
+    Domain domain = mock(Domain.class);
+    when(connection.listAllDomains(0)).thenReturn(new Domain[] {domain});
+    when(domain.getXMLDesc(Domain.XMLFlags.INACTIVE))
+        .thenReturn(
+            """
+            <domain>
+              <name>web</name><vcpu>1</vcpu><memory>524288</memory>
+              <metadata><mnemosyne xmlns="https://mnemosyne.dev/schema/v1">
+                <managedBy>mnemosyne</managedBy><serverId>web</serverId>
+              </mnemosyne></metadata>
+            </domain>
+            """);
+
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    PrintStream stdout = System.out;
+    try (MockedStatic<Hypervisor> hypervisor = mockStatic(Hypervisor.class);
+        MockedStatic<CloudInitServer> cloud = mockStatic(CloudInitServer.class)) {
+      hypervisor
+          .when(() -> Hypervisor.connect("deploy", "/key", "hv.example.com", 22, false))
+          .thenReturn(connection);
+      System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+      assertThat(new Mnemosyne().run(config)).isZero();
+    } finally {
+      System.setOut(stdout);
+    }
+    verify(domain, never()).destroy();
+    verify(domain, never()).undefine();
+    return output.toString(StandardCharsets.UTF_8);
+  }
 }

@@ -58,6 +58,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   without replacing the first pin (#167).
 - A partial rollback reports each volume separately and marks only the remaining
   volumes for manual cleanup (#128).
+- Empty inventory groups warn about planned deletions only when the plan lists
+  affected VMs. This excludes `--no-delete` and `--join` (#175).
 - Root disks must have their own `<source>`. Mnemosyne leaves the backing image path
   intact and excludes it from the list of attached disks (#124).
 - Sandbox guest commands return exit code 2 and `invalid_request` for a missing

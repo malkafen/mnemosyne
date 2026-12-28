@@ -747,6 +747,20 @@ public class HarmoniaLibvirtIT {
   }
 
   @Test
+  void joiningAnEmptyGroupLeavesManagedDomainsAlone() throws Exception {
+    createAndInitialize(server("web-01"));
+    DomainState before = state("web-01");
+    Harmonia h = new Harmonia("it", connect);
+    h.plan(Map.of(), false);
+    assertThat(h.joinPreflight().ok()).isTrue();
+
+    h.join(1);
+
+    assertThat(h.failures()).isZero();
+    assertThat(state("web-01")).isEqualTo(before);
+  }
+
+  @Test
   void anUnmanagedDomain_isNeverTouched_andJoinAdoptsIt() throws Exception {
     // Arrange: a domain somebody defined by hand, under a name the inventory uses
     connect
