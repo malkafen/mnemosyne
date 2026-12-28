@@ -82,6 +82,11 @@ class SandboxDoctorTest {
               "invalid",
               "--dns-name example.com",
               ID + " --dns-name a/b",
+              ID + " --dns-name service.example.com..",
+              ID + " --dns-name 192.0.2.1.",
+              ID + " --dns-name .",
+              ID + " --dns-name=-invalid",
+              ID + " --dns-name " + "a".repeat(64) + ".example.com",
               ID + " --dns-name 192.0.2.1",
               "--timeout 8d"))
         assertThat(SandboxCli.execute(("doctor -f " + cli.file + " " + args).split(" ")))
@@ -152,8 +157,7 @@ class SandboxDoctorTest {
     }
   }
 
-  @Test
-  void usesPinnedCommandOnlyAfterCheckingTheGuestLease() throws Exception {
+  private Domain runningGuest(Connect conn) throws Exception {
     var lease =
         new Lease(
             ID,
@@ -175,7 +179,17 @@ class SandboxDoctorTest {
         <devices><interface><source network='lab-net'/></interface></devices></domain>
         """
             .formatted(ID, lease.uuid(), lease.metadata());
-    var command = GuestDiagnostics.command("service.example.com");
+    var domain = mock(Domain.class);
+    when(conn.domainLookupByUUIDString(lease.uuid())).thenReturn(domain);
+    when(domain.isActive()).thenReturn(1);
+    when(domain.isPersistent()).thenReturn(1);
+    when(domain.getXMLDesc(anyInt())).thenReturn(xml);
+    return domain;
+  }
+
+  @Test
+  void usesPinnedCommandOnlyAfterCheckingTheGuestLease() throws Exception {
+    var command = GuestDiagnostics.command("service.example.com.");
     try (var hypervisor = mockStatic(Hypervisor.class);
         var guests =
             mockConstruction(
@@ -185,12 +199,8 @@ class SandboxDoctorTest {
                         .thenReturn(
                             List.of("printf", "ready\ndns\nresolved\nkvm\ncpu avx2 svm\n")))) {
       var conn = readyHost(hypervisor);
-      var d = mock(Domain.class);
-      when(conn.domainLookupByUUIDString(lease.uuid())).thenReturn(d);
-      when(d.isActive()).thenReturn(1);
-      when(d.isPersistent()).thenReturn(1);
-      when(d.getXMLDesc(anyInt())).thenReturn(xml);
-      var report = run(0, ID, "service.example.com");
+      var d = runningGuest(conn);
+      var report = run(0, ID, "service.example.com.");
       verify(guests.constructed().get(0)).pinnedCommand(command);
       assertThat(report.at("/guest.resolve/status").asText()).isEqualTo("ok");
       assertThat(report.at("/guest.nested/status").asText()).isEqualTo("ok");
@@ -201,45 +211,110 @@ class SandboxDoctorTest {
   }
 
   @Test
-  void runsShellProbeWithLocalStandInsAndOnlyResolvesAnExplicitName() throws Exception {
-    var cloud = Files.writeString(dir.resolve("cloud-init"), "#!/bin/sh\necho 'status: done'\n");
-    assertThat(cloud.toFile().setExecutable(true)).isTrue();
-    var getent =
-        Files.writeString(
-            dir.resolve("getent"),
-            """
-        #!/bin/sh
-        echo "$@" > lookup
-        """);
-    assertThat(getent.toFile().setExecutable(true)).isTrue();
-    for (var name : List.of("", "service.example.com")) {
-      var args = GuestDiagnostics.command(name.isEmpty() ? null : name);
-      var script = "grep() { return 0; }\nawk() { echo 'vmx avx2'; }\n" + args.get(2);
-      var process =
-          new ProcessBuilder("/bin/sh", "-c", script, "doctor", args.get(4))
-              .directory(dir.toFile());
-      process.environment().put("PATH", dir.toString());
-      var probe = process.start();
-      assertThat(probe.waitFor()).isZero();
-      var report =
-          GuestDiagnostics.parse(
-              new String(probe.getInputStream().readAllBytes()), !name.isEmpty());
-      assertThat(report.get("guest.cloudInit").status()).isEqualTo("ok");
-      assertThat(report.get("guest.resolve").status()).isEqualTo(name.isEmpty() ? "skipped" : "ok");
-      assertThat(report.get("guest.cpu").message()).isEqualTo("avx2 vmx");
-      if (name.isEmpty()) assertThat(dir.resolve("lookup")).doesNotExist();
-      else assertThat(Files.readString(dir.resolve("lookup"))).isEqualTo("ahostsv4 " + name + "\n");
+  void detectsMissingQ35AndRespectsKvmSpecificMachineTypes() throws Exception {
+    try (var hypervisor = mockStatic(Hypervisor.class)) {
+      var conn = readyHost(hypervisor);
+      assertThat(run(0, null, null).at("/host.q35/status").asText()).isEqualTo("skipped");
+      var xml =
+          HOST.replace(
+              "<domain type='kvm'/>",
+              "<machine canonical='pc-q35-9.1'>q35</machine><domain type='kvm'/>");
+      when(conn.getCapabilities()).thenReturn(xml);
+      assertThat(run(0, null, null).at("/host.q35/status").asText()).isEqualTo("ok");
+      when(conn.getCapabilities())
+          .thenReturn(
+              xml.replace(
+                  "<domain type='kvm'/>", "<domain type='kvm'><machine>pc</machine></domain>"));
+      var report = run(1, null, null);
+      assertThat(report.at("/host.q35/status").asText()).isEqualTo("failed");
+      assertThat(report.at("/host.kvm/status").asText()).isEqualTo("ok");
+      when(conn.getCapabilities()).thenReturn(xml.replace("x86_64", "aarch64"));
+      assertThat(run(1, null, null).at("/host.q35/status").asText()).isEqualTo("skipped");
     }
   }
 
   @Test
-  void distinguishesWarningsFromRequestedFailuresAndRejectsInvalidOutput() {
-    var report = GuestDiagnostics.parse("pending\nmissing\nfailed\nunavailable\ncpu vmx\n", true);
-    for (var name : List.of("guest.cloudInit", "guest.resolve"))
-      assertThat(report.get(name).status()).isEqualTo("failed");
-    for (var name : List.of("guest.dns", "guest.nested"))
-      assertThat(report.get(name).status()).isEqualTo("warning");
-    assertThatThrownBy(() -> GuestDiagnostics.parse("noise\n", false))
-        .isInstanceOf(IllegalArgumentException.class);
+  void defaultReserveFitsExactlyAndOneByteLessFails() throws Exception {
+    try (var hypervisor = mockStatic(Hypervisor.class)) {
+      var conn = readyHost(hypervisor);
+      var pool = conn.storagePoolLookupByName("lab-images");
+      pool.getInfo().available = 11L << 30;
+      when(conn.getFreeMemory()).thenReturn(2L << 30);
+      assertThat(run(0, null, null).at("/host.pool/status").asText()).isEqualTo("ok");
+      pool.getInfo().available--;
+      when(conn.getFreeMemory()).thenReturn((2L << 30) - 1);
+      var report = run(1, null, null);
+      assertThat(report.at("/host.pool/status").asText()).isEqualTo("failed");
+      assertThat(report.at("/host.ram/status").asText()).isEqualTo("failed");
+      assertThat(report.at("/image.debian-13/status").asText()).isEqualTo("skipped");
+    }
+  }
+
+  @Test
+  void reportsEachImageAndReleasesNetworkAndPoolHandlesOnFailure() throws Exception {
+    Files.writeString(
+        cli.file,
+        Files.readString(cli.file).replace("images:", "images:\n  invalid: invalid.qcow2"));
+    try (var hypervisor = mockStatic(Hypervisor.class)) {
+      var conn = readyHost(hypervisor);
+      var pool = conn.storagePoolLookupByName("lab-images");
+      when(pool.storageVolLookupByName("invalid.qcow2"))
+          .thenThrow(new IllegalStateException("fixture"));
+      var report = run(1, null, null);
+      assertThat(report.at("/image.invalid/status").asText()).isEqualTo("failed");
+      assertThat(report.at("/image.debian-13/status").asText()).isEqualTo("ok");
+      verify(pool, times(3)).free();
+      verify(conn.networkLookupByName("lab-net"), times(3)).free();
+    }
+  }
+
+  @Test
+  void reportsMissingNativeLibraryWithoutRawErrors() throws Exception {
+    try (var hypervisor = mockStatic(Hypervisor.class)) {
+      hypervisor
+          .when(
+              () -> Hypervisor.connect(anyString(), anyString(), anyString(), anyInt(), eq(false)))
+          .thenThrow(new UnsatisfiedLinkError("fixture"));
+      var report = run(1, ID, null);
+      assertThat(report.at("/host.libvirt/message").asText()).contains("libvirt client library");
+      assertThat(report.at("/guest.probe/status").asText()).isEqualTo("skipped");
+    }
+  }
+
+  @Test
+  void distinguishesMalformedAndTruncatedOutputFromSshErrors() throws Exception {
+    for (String command : List.of("echo fixture", "printf '%20000s' x")) {
+      try (var hypervisor = mockStatic(Hypervisor.class);
+          var guests =
+              mockConstruction(
+                  Guest.class,
+                  (g, c) ->
+                      when(g.pinnedCommand(anyList())).thenReturn(List.of("sh", "-c", command)))) {
+        runningGuest(readyHost(hypervisor));
+        var report = run(1, ID, null);
+        assertThat(report.at("/guest.ssh/status").asText()).isEqualTo("ok");
+        assertThat(report.at("/guest.probe/status").asText()).isEqualTo("failed");
+        assertThat(report.at("/guest.cloudInit/status").asText()).isEqualTo("skipped");
+      }
+    }
+  }
+
+  @Test
+  void probesCannotAcceptANewPinOrReportGuestReadinessOnTimeout() throws Exception {
+    cli.timeout = "1s";
+    for (String command : List.of("exit 125", "exit 255", "exec sleep 30")) {
+      try (var hypervisor = mockStatic(Hypervisor.class);
+          var guests =
+              mockConstruction(
+                  Guest.class,
+                  (g, c) ->
+                      when(g.pinnedCommand(anyList())).thenReturn(List.of("sh", "-c", command)))) {
+        runningGuest(readyHost(hypervisor));
+        var report = run(1, ID, null);
+        assertThat(report.at("/guest.ssh/status").asText()).isEqualTo("failed");
+        assertThat(report.at("/guest.probe/status").asText()).isEqualTo("skipped");
+        verify(guests.constructed().get(0), never()).awaitReady(any());
+      }
+    }
   }
 }

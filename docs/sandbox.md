@@ -105,7 +105,7 @@ virsh -c qemu:///system net-undefine lab-net
 
 Run `sandbox doctor` before provisioning. It validates the selected profile, looks
 for `ssh`, `scp` and `genisoimage`, checks key files and connects to libvirt over
-SSH with host key checking. It reports x86_64 KVM support, explicit CPU features
+SSH with host key checking. It reports x86_64 KVM and `q35` support, CPU features
 advertised by libvirt, active network and directory pool, a free slot and address,
 and space for one guest with the default RAM and disk plus the usual reserves.
 Every image alias gets a provisioning preflight. These checks do not create a
@@ -122,8 +122,10 @@ to check guest identity, cloud-init completion, configured resolvers and the
 first virtual CPU's Linux flags. The guest probe is bounded by `--timeout` and
 lease expiry. A missing pin requires a separate `sandbox wait ID`. The optional
 `--dns-name` runs `getent ahostsv4` in the guest for a hostname you choose. Guest
-name resolution can also use local hosts files or caches. Without this flag the
-probe reads resolver configuration only.
+name resolution can also use local hosts files or caches. Use a trailing dot for
+an absolute name. Without this flag the probe reads resolver configuration only.
+If SSH succeeds but the diagnostic output is malformed or too long, check
+`guest.probe` and the guest's shell startup scripts.
 
 Read the JSON `checks` object by check name. Each entry contains a `status` and
 `message`. A `failed` check sets `ok` to false and returns exit code 1. A

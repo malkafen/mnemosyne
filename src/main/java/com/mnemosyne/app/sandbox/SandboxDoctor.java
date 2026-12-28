@@ -21,9 +21,11 @@ final class SandboxDoctor {
 
   int run(SandboxCli cli, String id, String dnsName) throws Exception {
     if (id != null) Lease.uuid(id);
-    if (dnsName != null
-        && (id == null || !SandboxProfile.hostname(dnsName) || dnsName.matches("[0-9.]+")))
-      throw new IllegalArgumentException("--dns-name requires a sandbox ID and a hostname");
+    if (dnsName != null) {
+      String name = dnsName.endsWith(".") ? dnsName.substring(0, dnsName.length() - 1) : dnsName;
+      if (id == null || !SandboxProfile.hostname(name) || name.matches("[0-9.]+"))
+        throw new IllegalArgumentException("--dns-name requires a sandbox ID and a hostname");
+    }
 
     var profile = SandboxProfile.load(cli.file);
     ok("profile", "Valid sandbox profile");
@@ -34,8 +36,14 @@ final class SandboxDoctor {
     }
     if (!passed("host.libvirt")) {
       for (var name :
-          List.of("host.kvm", "host.cpu", "host.ram", "host.pool", "host.network", "host.slots"))
-        skip(name, "Host unavailable");
+          List.of(
+              "host.kvm",
+              "host.q35",
+              "host.cpu",
+              "host.ram",
+              "host.pool",
+              "host.network",
+              "host.slots")) skip(name, "Host unavailable");
       for (var alias : profile.images().keySet()) skip("image." + alias, "Host unavailable");
     }
     skipGuest(id);
@@ -46,7 +54,8 @@ final class SandboxDoctor {
 
   private void skipGuest(String id) {
     var reason = id == null ? "Pass ID to check a guest" : "Check host and guest access first";
-    for (var name : List.of("lease", "ssh", "cloudInit", "dns", "resolve", "cpu", "nested"))
+    for (var name :
+        List.of("lease", "ssh", "probe", "cloudInit", "dns", "resolve", "cpu", "nested"))
       checks.putIfAbsent("guest." + name, new Check("skipped", reason));
   }
 
@@ -114,6 +123,7 @@ final class SandboxDoctor {
         "host.kvm",
         "Enable x86_64 KVM support on the host",
         () -> capabilities(conn.getCapabilities()));
+    checks.putIfAbsent("host.q35", new Check("skipped", "Check host KVM support first"));
     checks.putIfAbsent("host.cpu", new Check("skipped", "Check host capabilities first"));
     probe(
         "host.ram",
@@ -188,10 +198,20 @@ final class SandboxDoctor {
     for (var feature : features) names.add(feature.getNodeValue());
     if (names.isEmpty()) skip("host.cpu", "No explicit CPU flags reported by libvirt");
     else ok("host.cpu", String.join(" ", names));
-    return xpath.evaluateExpression(
-            "/capabilities/guest/arch[@name='x86_64']/domain[@type='kvm']", doc, Boolean.class)
-        ? "x86_64 KVM advertised"
-        : null;
+    String kvm = "/capabilities/guest/arch[@name='x86_64']/domain[@type='kvm']";
+    if (!xpath.evaluateExpression(kvm, doc, Boolean.class)) return null;
+    // Explicit machines on the KVM domain override the architecture-wide list.
+    String machines = "(" + kvm + "/machine | " + kvm + "[not(machine)]/../machine)";
+    if (!xpath.evaluateExpression(machines, doc, Boolean.class))
+      skip("host.q35", "No machine types reported by libvirt");
+    else
+      check(
+          "host.q35",
+          xpath.evaluateExpression(
+              machines + "[normalize-space(.)='q35' or @canonical='q35']", doc, Boolean.class),
+          "q35 machine available",
+          "Use a KVM host with the q35 machine required by sandbox guests");
+    return "x86_64 KVM advertised";
   }
 
   private void guest(SandboxService service, String id, String dnsName) throws Exception {
@@ -212,8 +232,15 @@ final class SandboxDoctor {
         () -> {
           var command = service.guest(lease).pinnedCommand(GuestDiagnostics.command(dnsName));
           var result = SessionExec.capture(lease, command, service.remaining(lease), 16384);
-          if (result.exitCode() != 0 || result.stdoutTruncated()) return null;
-          checks.putAll(GuestDiagnostics.parse(result.stdout(), dnsName != null));
+          if (result.exitCode() != 0) return null;
+          probe(
+              "guest.probe",
+              "Unexpected guest output. Check shell startup scripts and guest tools",
+              () -> {
+                if (result.stdoutTruncated()) return null;
+                checks.putAll(GuestDiagnostics.parse(result.stdout(), dnsName != null));
+                return "Received guest diagnostics";
+              });
           return "SSH pin and guest ID verified";
         });
   }

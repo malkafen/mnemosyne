@@ -42,10 +42,10 @@ final class GuestDiagnostics {
         || !lines.get(1).matches("dns|missing")
         || !lines.get(2).matches(resolve ? "resolved|failed" : "skipped")
         || !lines.get(3).matches("kvm|unavailable")
-        || !lines.get(4).matches("cpu [a-zA-Z0-9_. -]*"))
+        || !lines.get(4).matches("cpu [a-zA-Z0-9_.\t -]*"))
       throw new IllegalArgumentException("Invalid guest diagnostic response");
 
-    var flags = new TreeSet<>(Arrays.asList(lines.get(4).substring(4).trim().split(" +")));
+    var flags = new TreeSet<>(Arrays.asList(lines.get(4).substring(4).trim().split("[ \t]+")));
     flags.remove("");
     boolean nested = lines.get(3).equals("kvm") && (flags.contains("vmx") || flags.contains("svm"));
     return Map.of(
