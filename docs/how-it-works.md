@@ -110,8 +110,8 @@ flowchart TD
    name and host UUID, whatever address the inventory used — stop the run here, for the same reason
    as two groups on one `host:port`. The check covers every connection, even when groups
    share the same display label.
-3. **Snapshot.** Every domain on the host is read: name, vCPU, RAM, power state, autostart,
-   metadata, disks and their capacities.
+3. **Snapshot.** Mnemosyne reads each domain's name, vCPU count, CPU mode, RAM, power state,
+   autostart, metadata, disks and their capacities.
 4. **Plan** — see [below](#the-plan).
 5. **Preflight** — see [below](#preflight). With `--plan` the run stops here.
 6. **Confirm.** The cloud-init server starts on port 8080 under `/cloud-init`, then a 10-second
@@ -129,7 +129,7 @@ flowchart TD
 | Entry | When | What happens |
 | --- | --- | --- |
 | `+` create | In the inventory, no managed domain with that `serverId`, no unmanaged domain with that name | Created |
-| `~` update | Managed, and vCPU, RAM, power state or autostart differ, an extra disk is missing, or a disk is smaller than asked | Changed in place |
+| `~` update | Managed, and vCPU count, requested CPU mode, RAM, power state or autostart differ, an extra disk is missing, or a disk is smaller than asked | Changed in place |
 | `-` delete | Managed, no longer in the inventory | Destroyed with its volumes; suppressed by `--no-delete` |
 | `!` pending | Managed, in the inventory, `<mnem:init state="pending">` | Shown, never updated; the run exits `1` |
 | `!` blocked | A prerequisite is missing, a disk would shrink, a volume is attached elsewhere, the init marker is missing/unknown, or the VM would claim a [sandbox](#sandbox-vms) name | Nothing is applied in **any** group |
@@ -168,7 +168,7 @@ flowchart TB
     end
     subgraph upd["update"]
         direction LR
-        u1["attach missing extra disks<br/>grow small disks"] --> u2["vCPU, RAM<br/>(next boot)"] --> u3["autostart"] --> u4["power: start / shutdown<br/>(destroy after 60 s)"]
+        u1["attach missing extra disks<br/>grow small disks"] --> u2["vCPU count, CPU mode, RAM<br/>(next boot)"] --> u3["autostart"] --> u4["power: start / shutdown<br/>(destroy after 60 s)"]
     end
     subgraph cre["create"]
         direction LR
@@ -183,8 +183,9 @@ flowchart TB
   deleted with the VM ([disks](disks.md#reused-volumes)). A failed creation deletes only the
   volumes it created itself. The report marks each such volume as `deleted` or
   `left in the pool`. Before removing a remaining volume, check that no domain uses it.
-- **update** changes vCPU through libvirt and RAM by redefining the persistent config; both take
-  effect on the guest's next boot (`applies after restart`). Disk changes are described in
+- **update** changes the vCPU count through libvirt and writes the [CPU mode](configuration.md#host-cpu-mode)
+  and RAM to the persistent config. These settings take effect after a full shutdown and start
+  (`applies after restart`). Disk changes are described in
   [disks](disks.md).
 - Failures are per VM: the entry is reported as skipped and the run continues.
 
