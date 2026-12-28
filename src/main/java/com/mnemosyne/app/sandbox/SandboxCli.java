@@ -224,6 +224,7 @@ public final class SandboxCli {
       name = "capabilities",
       description = "Show commands, image aliases and profile limits without connecting.")
   int capabilities() throws Exception {
+    deadline();
     var p = SandboxProfile.load(file);
     var d = p.defaults();
     var m = p.limits();

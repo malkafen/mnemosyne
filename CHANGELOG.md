@@ -50,6 +50,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   Combine all groups in a single list and remove document separators between them.
 - Domain metadata updates preserve special characters in volume paths when a guest
   phones home or a disk is attached (#123).
+- `sandbox capabilities` rejects malformed and out-of-range `--timeout` values with
+  exit code 2 (#177).
 - Empty cloud-init documents, including a lone `---`, report the affected template
   and VM name (#125).
 - A null group `templates` block uses the default paths, including when a server
