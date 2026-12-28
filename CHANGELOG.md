@@ -19,6 +19,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Added
 
+- `sandbox capabilities` reports positional argument counts and the required choice
+  of selectors for `exec` and `destroy` (#168).
 - `sandbox sync SOURCE ID:/absolute/path` uploads changed project files, respects
   Git ignore rules for untracked files and keeps guest-only files. It requires
   Git on the runner and Python 3 on the guest.

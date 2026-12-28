@@ -183,7 +183,15 @@ public final class SandboxCli {
               details.put(
                   "parameters",
                   c.positionalParameters().stream()
-                      .map(a -> Map.of("label", a.paramLabel(), "required", a.required()))
+                      .map(
+                          a ->
+                              Map.of(
+                                  "label",
+                                  a.paramLabel(),
+                                  "required",
+                                  a.required(),
+                                  "arity",
+                                  a.arity().toString()))
                       .toList());
               details.put(
                   "options",
@@ -202,7 +210,11 @@ public final class SandboxCli {
                                   String.join(" ", o.description())))
                       .toList());
               if (STREAM.contains(name)) details.put("requiredTail", TAIL);
-              if (name.equals("exec")) details.put("outputByOption", Map.of("--session", "json"));
+              if (name.equals("exec")) {
+                details.put("outputByOption", Map.of("--session", "json"));
+                details.put("exactlyOneOf", List.of("ID", "--name", "--session"));
+              }
+              if (name.equals("destroy")) details.put("exactlyOneOf", List.of("ID", "--session"));
               result.put(name, details);
             });
     return result;
