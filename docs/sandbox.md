@@ -199,7 +199,9 @@ sandbox exec "$id" -- hostname
 
 Both commands accept the same `--os`, `--cpu`, `--ram` and `--disk` options as `create`.
 `warm` fills up to the requested idle count (default 1) for that shape and original TTL.
-The JSON array lists only the newly added guests. Preview checks capacity and prerequisites.
+The JSON array lists only the newly added guests. Before counting idle guests, `warm`
+checks their reservation, storage, snapshot state and saved SSH key, then rechecks
+readiness over pinned SSH. Preview checks capacity and prerequisites and skips SSH.
 The allocation lock covers provisioning and readiness. Idle VMs consume slots, addresses
 and resources like any other VM. Their TTL starts when they are created.
 
@@ -208,7 +210,9 @@ An interrupted or failed readiness check leaves unclaimed guests for inspection 
 cleanup. Destroy them by ID or use expiry collection. Only `acquire` makes a ready guest
 available to ordinary commands. It prefers the earliest expiry matching the shape, with
 at least the explicitly requested `--ttl` left (default any unexpired guest). A failed
-ownership, storage, pinned SSH or readiness check blocks assignment.
+ownership, storage, pinned SSH or readiness check blocks assignment. A missing pin
+cannot be replaced during a claim. Inspect and destroy an unusable idle guest before
+refilling the pool.
 
 Acquisition returns a single ready guest with a fresh session and unchanged ID and expiry.
 There is no return to the pool. Use `destroy` when finished, and run `warm` again to refill.

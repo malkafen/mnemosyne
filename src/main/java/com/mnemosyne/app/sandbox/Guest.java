@@ -103,6 +103,13 @@ public record Guest(
     return "cloud-init status --wait >/dev/null && " + identityCheck();
   }
 
+  List<String> pinnedReadinessProbe() throws IOException {
+    requirePin();
+    var probe = ssh(pin());
+    probe.add(readinessCheck());
+    return probe;
+  }
+
   List<String> restoreProbe() throws IOException {
     requirePin();
     var probe = ssh(pin());

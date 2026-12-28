@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class WarmPoolTest {
   @Test
@@ -65,11 +67,47 @@ class WarmPoolTest {
       for (String args :
           List.of(
               "warm --os debian-13 --count 3",
+              "warm --os debian-13 --count 0",
+              "warm --os debian-13 --count -1",
+              "warm --os debian-13 --cpu 0",
+              "warm --os debian-13 --ttl 0m",
+              "acquire --os debian-13 --disk 100",
+              "acquire --os debian-13 --ram 0",
+              "acquire --os debian-13 --timeout 8d",
+              "acquire --os debian-13 --dry-run",
               "warm --os wrong",
               "acquire --os debian-13 --ttl 4d")) {
         assertEquals(2, SandboxCli.execute(("-f " + SandboxCliTest.FILE + " " + args).split(" ")));
       }
       assertTrue(services.constructed().isEmpty());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "15m"})
+  void acquireAppliesMinimumOnlyWhenExplicitlyRequested(String ttl) throws Exception {
+    try (var services =
+            mockConstruction(
+                SandboxService.class,
+                (service, context) -> {
+                  when(service.lock(any()))
+                      .thenAnswer(i -> ((SandboxService.Work<?>) i.getArgument(0)).perform());
+                });
+        var pools =
+            mockConstruction(
+                WarmPool.class,
+                (pool, context) -> {
+                  when(pool.specs()).thenReturn((SandboxProfile.Specs) context.arguments().get(2));
+                  when(pool.acquire(any(), any())).thenReturn(SandboxCliTest.L);
+                })) {
+      var options = "acquire --os debian-13 --profile " + SandboxCliTest.FILE;
+      if (!ttl.isEmpty()) options += " --ttl " + ttl;
+      assertEquals(0, SandboxCli.execute(options.split(" ")));
+      var service = services.constructed().get(0);
+      verify(service).lock(any());
+      verify(pools.constructed().get(0))
+          .acquire(service, ttl.isEmpty() ? Duration.ZERO : Duration.ofMinutes(15));
+      verify(service, never()).provision(any(), anyBoolean());
     }
   }
 }
