@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.libvirt.*;
 import org.mockito.MockedStatic;
 
@@ -315,6 +317,93 @@ class SandboxDoctorTest {
         assertThat(report.at("/guest.probe/status").asText()).isEqualTo("skipped");
         verify(guests.constructed().get(0), never()).awaitReady(any());
       }
+    }
+  }
+
+  @Test
+  void cliReportsMissingRunnerCredentialsWithoutContactingTheHost() throws Exception {
+    Files.delete(dir.resolve("identity"));
+    var original = System.out;
+    var bytes = new ByteArrayOutputStream();
+    try (var out = new PrintStream(bytes);
+        var hypervisor = mockStatic(Hypervisor.class)) {
+      System.setOut(out);
+      assertThat(
+              SandboxCli.execute(
+                  "doctor", "-f", cli.file.toString(), ID, "--dns-name", "service.example.com."))
+          .isEqualTo(1);
+      hypervisor.verifyNoInteractions();
+    } finally {
+      System.setOut(original);
+    }
+    var result = new ObjectMapper().readTree(bytes.toByteArray());
+    assertThat(result.path("ok").booleanValue()).isFalse();
+    assertThat(result.at("/checks/runner.key/status").asText()).isEqualTo("failed");
+    assertThat(result.at("/checks/host.libvirt/status").asText()).isEqualTo("skipped");
+    assertThat(result.at("/checks/guest.resolve/status").asText()).isEqualTo("skipped");
+    assertThat(bytes.toString()).doesNotContain(dir.toString(), "hv.example.com");
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, 65536, 65537})
+  void onlyReadsPublicKeysWithinTheSizeLimit(int size) throws Exception {
+    var pub = dir.resolve("identity.pub");
+    var prefix = "ssh-ed25519 AQID ";
+    if (size == 0) Files.delete(pub);
+    else Files.writeString(pub, prefix + "x".repeat(size - prefix.length()));
+    try (var hypervisor = mockStatic(Hypervisor.class)) {
+      var conn = readyHost(hypervisor);
+      boolean valid = size == 65536;
+      var report = run(valid ? 0 : 1, null, null);
+      assertThat(report.at("/runner.guestKey.pub/status").asText())
+          .isEqualTo(valid ? "ok" : "failed");
+      assertThat(report.at("/host.libvirt/status").asText()).isEqualTo("ok");
+      verify(conn).close();
+    }
+  }
+
+  @Test
+  void cancellationDuringConnectPropagatesToTheCaller() throws Exception {
+    cli = spy(cli);
+    var cancellation = new InterruptedException("cancelled");
+    doThrow(cancellation).when(cli).service(any());
+    assertThatThrownBy(() -> run(1, ID, null)).isSameAs(cancellation);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"host", "lease", "guest"})
+  void cancellationStopsDiagnosticsAndReleasesTheConnection(String phase) throws Exception {
+    var cancellation = new InterruptedException("cancelled");
+    try (var hypervisor = mockStatic(Hypervisor.class);
+        var guests =
+            mockConstruction(
+                Guest.class,
+                (g, context) ->
+                    when(g.pinnedCommand(anyList()))
+                        .thenAnswer(
+                            i -> {
+                              throw cancellation;
+                            }))) {
+      var conn = readyHost(hypervisor);
+      var domain = runningGuest(conn);
+      if (phase.equals("host"))
+        when(conn.getCapabilities())
+            .thenAnswer(
+                i -> {
+                  throw cancellation;
+                });
+      if (phase.equals("lease"))
+        when(domain.isActive())
+            .thenAnswer(
+                i -> {
+                  throw cancellation;
+                });
+
+      assertThatThrownBy(() -> run(1, ID, null)).isSameAs(cancellation);
+      verify(conn).close();
+      if (phase.equals("host")) verify(conn, never()).getFreeMemory();
+      else verify(domain).free();
+      assertThat(guests.constructed()).hasSize(phase.equals("guest") ? 1 : 0);
     }
   }
 }
