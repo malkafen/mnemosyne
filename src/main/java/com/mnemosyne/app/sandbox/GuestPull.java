@@ -11,6 +11,7 @@ import java.util.concurrent.*;
 
 record GuestPull(String id, String source, Path target, long limit) {
   // Each frame has a UTF-8 path length and a signed file size (-1 for a directory).
+  // Patch frames include the executable bit after each regular file name.
   // A zero path length commits the stream only after SSH also exits successfully.
   private static String senderScript() throws IOException {
     try (var stream = GuestPull.class.getResourceAsStream("/sandbox-pull.py")) {
@@ -41,11 +42,17 @@ record GuestPull(String id, String source, Path target, long limit) {
   }
 
   void download(Guest guest, Duration timeout) throws Exception {
-    var command = guest.pinnedCommand(List.of("python3", "-I", "-c", senderScript(), source));
+    download(guest, timeout, false);
+  }
+
+  void download(Guest guest, Duration timeout, boolean workspace) throws Exception {
+    var command =
+        guest.pinnedCommand(
+            List.of("python3", "-I", "-c", senderScript(), source, workspace ? "patch" : "pull"));
     Path stage = Files.createTempDirectory(target.getParent(), ".mnemosyne-pull-");
     try {
       Path root = stage.resolve("output");
-      transfer(command, root, timeout);
+      transfer(command, root, timeout, workspace);
       Files.move(root, target);
     } finally {
       try (var paths = Files.walk(stage)) {
@@ -54,7 +61,8 @@ record GuestPull(String id, String source, Path target, long limit) {
     }
   }
 
-  private void transfer(List<String> command, Path root, Duration timeout) throws Exception {
+  private void transfer(List<String> command, Path root, Duration timeout, boolean workspace)
+      throws Exception {
     var process =
         new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start();
     var worker =
@@ -62,7 +70,7 @@ record GuestPull(String id, String source, Path target, long limit) {
             () -> {
               try (var input =
                   new DataInputStream(new BufferedInputStream(process.getInputStream()))) {
-                receive(input, root);
+                receive(input, root, workspace);
               }
               if (process.waitFor() != 0) throw new IOException("Guest download failed");
               return null;
@@ -86,6 +94,10 @@ record GuestPull(String id, String source, Path target, long limit) {
   }
 
   void receive(DataInputStream in, Path root) throws IOException {
+    receive(in, root, false);
+  }
+
+  void receive(DataInputStream in, Path root, boolean workspace) throws IOException {
     long remaining = limit;
     int entries = 0;
     byte[] buffer = new byte[65536];
@@ -100,13 +112,19 @@ record GuestPull(String id, String source, Path target, long limit) {
       if (!path.startsWith(root)
           || (entries == 1 ? !name.equals(".") : !root.relativize(path).toString().equals(name)))
         throw new IOException("Invalid guest path");
+      if (workspace
+          && (name.contains("\\") || path.getFileName().toString().equalsIgnoreCase(".git")))
+        throw new IOException("Unsafe patch path");
       if (size == -1) {
         Files.createDirectory(
             path,
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
       } else {
         remaining -= size;
+        boolean executable = workspace && in.readBoolean();
         save(in, path, size, buffer);
+        if (executable)
+          Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwx------"));
       }
     }
     if (entries == 0 || in.read() != -1) throw new IOException("Invalid guest download");
