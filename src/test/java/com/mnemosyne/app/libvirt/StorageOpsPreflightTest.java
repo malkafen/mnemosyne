@@ -3,8 +3,10 @@ package com.mnemosyne.app.libvirt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import com.mnemosyne.app.model.Preflight;
 import com.mnemosyne.app.model.Preflight.Problem;
-import java.util.Optional;
+import com.mnemosyne.app.model.Server;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,12 +19,22 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("StorageOps.checkBaseImage()")
+@DisplayName("StorageOps.checkRootVolumes()")
 public class StorageOpsPreflightTest {
 
   @Mock Connect connect;
   @Mock StoragePool pool;
   @Mock StorageVol vol;
+
+  private List<Problem> checkBaseImage(String poolName) {
+    Server server = new Server();
+    server.setId("web-01");
+    server.setPool(poolName);
+    server.setVolLookup("noble.img");
+    Preflight preflight = new Preflight();
+    new StorageOps(connect).checkRootVolumes(List.of(server), preflight);
+    return List.copyOf(preflight.getProblems().keySet());
+  }
 
   private static LibvirtException noSuchVolume() {
     LibvirtException e = mock(LibvirtException.class);
@@ -37,9 +49,9 @@ public class StorageOpsPreflightTest {
     // Arrange
     when(connect.storagePoolLookupByName("fast")).thenThrow(mock(LibvirtException.class));
     // Act
-    Optional<Problem> problem = new StorageOps(connect).checkBaseImage("fast", "noble.img");
+    List<Problem> problems = checkBaseImage("fast");
     // Assert
-    assertThat(problem).contains(new Problem("pool 'fast'", "not found on the host"));
+    assertThat(problems).containsExactly(new Problem("pool 'fast'", "not found on the host"));
     verify(pool, never()).refresh(anyInt());
   }
 
@@ -49,10 +61,10 @@ public class StorageOpsPreflightTest {
     when(connect.storagePoolLookupByName("fast")).thenReturn(pool);
     when(pool.isActive()).thenReturn(0);
     // Act
-    Optional<Problem> problem = new StorageOps(connect).checkBaseImage("fast", "noble.img");
+    List<Problem> problems = checkBaseImage("fast");
     // Assert
-    assertThat(problem).map(Problem::resource).contains("pool 'fast'");
-    assertThat(problem).map(Problem::reason).get().asString().contains("not running");
+    assertThat(problems)
+        .containsExactly(new Problem("pool 'fast'", "not running; start it with virsh pool-start"));
     verify(pool).free();
   }
 
@@ -62,11 +74,13 @@ public class StorageOpsPreflightTest {
     when(connect.storagePoolLookupByName("default")).thenReturn(pool);
     when(pool.isActive()).thenReturn(1);
     when(pool.storageVolLookupByName("noble.img")).thenReturn(vol);
+    LibvirtException missing = noSuchVolume();
+    when(pool.storageVolLookupByName("web-01.qcow2")).thenThrow(missing);
     when(vol.getPath()).thenReturn("/var/lib/libvirt/images/noble.img");
     // Act
-    Optional<Problem> problem = new StorageOps(connect).checkBaseImage("default", "noble.img");
+    List<Problem> problems = checkBaseImage("default");
     // Assert
-    assertThat(problem).isEmpty();
+    assertThat(problems).isEmpty();
     verify(pool, never()).refresh(anyInt());
     verify(pool).free();
   }
@@ -78,11 +92,12 @@ public class StorageOpsPreflightTest {
     when(connect.storagePoolLookupByName("default")).thenReturn(pool);
     when(pool.isActive()).thenReturn(1);
     when(pool.storageVolLookupByName("noble.img")).thenThrow(missing).thenReturn(vol);
+    when(pool.storageVolLookupByName("web-01.qcow2")).thenThrow(missing);
     when(vol.getPath()).thenReturn("/var/lib/libvirt/images/noble.img");
     // Act
-    Optional<Problem> problem = new StorageOps(connect).checkBaseImage("default", "noble.img");
+    List<Problem> problems = checkBaseImage("default");
     // Assert
-    assertThat(problem).isEmpty();
+    assertThat(problems).isEmpty();
     verify(pool).refresh(0);
   }
 
@@ -94,9 +109,10 @@ public class StorageOpsPreflightTest {
     when(pool.isActive()).thenReturn(1);
     when(pool.storageVolLookupByName("noble.img")).thenThrow(missing);
     // Act
-    Optional<Problem> problem = new StorageOps(connect).checkBaseImage("default", "noble.img");
+    List<Problem> problems = checkBaseImage("default");
     // Assert
-    assertThat(problem).contains(new Problem("image 'noble.img'", "not found in pool 'default'"));
+    assertThat(problems)
+        .containsExactly(new Problem("image 'noble.img'", "not found in pool 'default'"));
     verify(pool).refresh(0);
     verify(pool).free();
   }

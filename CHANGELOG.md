@@ -46,6 +46,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   intact and excludes it from the list of attached disks (#124).
 - An interrupted parallel phase waits up to 30 seconds for workers to stop before
   reporting completed operations (#129).
+- Inventory preflight blocks VM creation when an existing root volume differs from
+  the requested `disk` size. The volume stays unchanged (#169).
 
 ## [0.5.0] - 2026-12-19
 
