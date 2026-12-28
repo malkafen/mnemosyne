@@ -433,6 +433,30 @@ public final class SandboxCli {
     }
   }
 
+  @Command(
+      name = "forward",
+      description = "Forward a local loopback TCP port to the guest until timeout or lease expiry.")
+  int forward(
+      @Parameters(index = "0", paramLabel = "ID") String id,
+      @Option(
+              names = "--guest-port",
+              required = true,
+              paramLabel = "PORT",
+              description = "Guest loopback service port.")
+          int port,
+      @Option(
+              names = "--local-port",
+              paramLabel = "PORT",
+              description = "Local loopback port (default: guest port).")
+          Integer local)
+      throws Exception {
+    var forward = new GuestForward(id, local == null ? port : local, port);
+    try (var service = service()) {
+      var lease = service.store.runningGuest(id);
+      return forward.run(service.guest(lease), service.remaining(lease));
+    }
+  }
+
   @Command(name = "copy", description = "Upload a local file or directory to a sandbox.")
   int copy(
       @Parameters(index = "0", paramLabel = "SOURCE") String source,
