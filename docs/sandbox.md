@@ -185,9 +185,11 @@ The returned `profile` is the selected alias. Use the corresponding file with
 
 The image alias and each requested `--cpu`, `--ram`, `--disk` and `--ttl` must fit the
 candidate's own policy. Omitted settings use that profile's defaults. Specify
-`--require-cpu avx2,aes` to require exact feature names in libvirt's host CPU capabilities.
-Each comma-separated item must be a nonempty host feature name. Verify guest-visible
-flags separately. If no host qualifies, the error lists each rejected alias with its reason.
+`--require-cpu avx2,aes` to require exact libvirt host feature names.
+Both placement and `sandbox doctor` ask the target hypervisor to expand its host CPU
+model and include inherited features. If the driver cannot expand the model, only
+explicit features qualify. Each comma-separated item must be a nonempty feature
+name. Verify guest-visible flags separately. If no host qualifies, the error lists each rejected alias with its reason.
 
 Only reachable x86_64 KVM hosts that pass the normal creation preview qualify. Placement
 estimates available logical CPUs by subtracting the vCPU counts of all active guests.

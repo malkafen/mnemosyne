@@ -1,19 +1,17 @@
 package com.mnemosyne.app.sandbox;
 
 import com.mnemosyne.app.utils.XmlUtil;
-import java.util.HashSet;
 import java.util.List;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathFactory;
 import org.libvirt.Connect;
 import org.libvirt.LibvirtException;
-import org.w3c.dom.NodeList;
 
 /** Host resources available for new guests, including the runner's RAM and storage reserves. */
 record HostCapacity(long cpus, long ramMiB, long diskGiB) {
   static HostCapacity read(SandboxStore store, List<String> features) throws Exception {
     Connect connection = store.connection();
-    checkCapabilities(connection.getCapabilities(), features);
+    checkCapabilities(connection, features);
     var pool = connection.storagePoolLookupByName(store.pool());
     try {
       return new HostCapacity(
@@ -37,19 +35,16 @@ record HostCapacity(long cpus, long ramMiB, long diskGiB) {
     }
   }
 
-  static void checkCapabilities(String xml, List<String> required) throws Exception {
-    var doc = XmlUtil.parse(xml);
+  static void checkCapabilities(Connect connection, List<String> required) throws Exception {
+    var doc = XmlUtil.parse(connection.getCapabilities());
     var xpath = XPathFactory.newInstance().newXPath();
     if (!(boolean)
         xpath.evaluate(
             "/capabilities/guest/arch[@name='x86_64']/domain[@type='kvm']",
             doc,
             XPathConstants.BOOLEAN)) throw new IllegalStateException("Missing x86_64 KVM support");
-    var flags =
-        (NodeList)
-            xpath.evaluate("/capabilities/host/cpu/feature/@name", doc, XPathConstants.NODESET);
-    var present = new HashSet<String>();
-    for (int i = 0; i < flags.getLength(); i++) present.add(flags.item(i).getNodeValue());
+    if (required.isEmpty()) return;
+    var present = HostCpu.features(connection, doc);
     for (String flag : required) {
       if (!present.contains(flag)) throw new IllegalStateException("Missing CPU feature " + flag);
     }
