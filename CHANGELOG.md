@@ -36,6 +36,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 - Domain metadata updates preserve special characters in volume paths when a guest
   phones home or a disk is attached (#123).
+- `sandbox capabilities` rejects malformed and out-of-range `--timeout` values with
+  exit code 2 (#177).
 - Empty cloud-init documents, including a lone `---`, report the affected template
   and VM name (#125).
 - `sandbox restore` sets the guest clock from the runner before reporting readiness,

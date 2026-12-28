@@ -3,7 +3,11 @@ package com.mnemosyne.app.sandbox;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mnemosyne.app.libvirt.Hypervisor;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
@@ -65,6 +69,45 @@ class SandboxCliTest {
   void capabilitiesWithoutHostAccess() {
     assertEquals(0, SandboxCli.execute("capabilities", "-f", FILE, "--json"));
     assertFalse(SandboxCli.json(SandboxCli.view(L, "running")).contains("key"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"invalid", "0s", "8d", "7d"})
+  void capabilitiesValidatesTimeoutBeforeAndAfterCommandWithoutConnecting(String timeout)
+      throws Exception {
+    var stdout = System.out;
+    var stderr = System.err;
+    var output = new ByteArrayOutputStream();
+    var errors = new ByteArrayOutputStream();
+    var mapper = new ObjectMapper();
+    try (var services = mockConstruction(SandboxService.class);
+        var out = new PrintStream(output, true, StandardCharsets.UTF_8);
+        var err = new PrintStream(errors, true, StandardCharsets.UTF_8)) {
+      System.setOut(out);
+      System.setErr(err);
+      for (String pattern : List.of("capabilities --timeout %s", "--timeout %s capabilities")) {
+        String args = "-f " + FILE + " " + pattern.formatted(timeout);
+        int status = SandboxCli.execute(args.split(" "));
+        assertTrue(services.constructed().isEmpty());
+        if (timeout.equals("7d")) {
+          assertEquals(0, status);
+          assertTrue(mapper.readTree(output.toByteArray()).has("commands"));
+          assertEquals(0, errors.size());
+        } else {
+          assertEquals(2, status);
+          assertEquals(0, output.size());
+          assertEquals(1, errors.toString(StandardCharsets.UTF_8).lines().count());
+          var error = mapper.readTree(errors.toByteArray());
+          assertEquals("invalid_request", error.path("error").asText());
+          assertTrue(error.path("message").asText().contains("--timeout"));
+        }
+        output.reset();
+        errors.reset();
+      }
+    } finally {
+      System.setOut(stdout);
+      System.setErr(stderr);
+    }
   }
 
   @ParameterizedTest

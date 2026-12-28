@@ -165,7 +165,9 @@ The sandbox count limit includes other owners and stopped or expired sandboxes o
 Admission checks current free host RAM and pool space with a 1 GiB reserve for each.
 Per-guest limits come from the profile. These checks do not reserve future disk growth.
 TTL begins at provisioning. Readiness uses `--timeout` (default 3m, maximum 7d) bounded
-by the remaining lifetime. See [guest access](sandbox-guest.md) and [ownership](sandbox-leases.md).
+by the remaining lifetime. The offline `capabilities` command also validates
+`--timeout` as a positive duration of at most 7d.
+See [guest access](sandbox-guest.md) and [ownership](sandbox-leases.md).
 
 ## Expiry
 
