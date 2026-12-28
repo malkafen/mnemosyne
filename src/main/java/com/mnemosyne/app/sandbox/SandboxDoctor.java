@@ -170,7 +170,7 @@ final class SandboxDoctor {
   }
 
   private void images(SandboxProfile profile, Connect conn) throws Exception {
-    var provisioner = new Provisioner(conn, profile.pool(), profile.network());
+    var provisioner = new Provisioner(conn, profile.pool(), profile.network(), profile.cpuMode());
     var uuid = UUID.randomUUID().toString();
     for (var image : new TreeMap<>(profile.images()).entrySet()) {
       var name = "image." + image.getKey();
