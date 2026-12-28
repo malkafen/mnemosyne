@@ -137,7 +137,8 @@ comparison and transfer, bounded by the remaining lease.
 
 Start with an empty guest directory. Save the `base` from `sync` before asking an
 agent to edit it. Keep the local working tree unchanged. Use a new patch file
-outside the project in an existing directory without symlinks.
+outside the project in an existing directory without symlinks. Output inside
+`.git` is refused.
 
 ```bash
 result=$(sandbox sync . "$id":/tmp/project)
@@ -154,7 +155,8 @@ changed, use a separate working tree matching the original sync. Repeating `sync
 can overwrite the guest edits. Stop writers in the guest before exporting.
 
 Review the patch as untrusted input, including binary changes and new executable
-files. The command never applies it or changes the Git index. Paths are relative to
+files. Binary patches use the source repository's object format (SHA-1 or SHA-256).
+The command never applies the patch or changes the Git index. Paths are relative to
 `SOURCE`. If you synced a subdirectory, run `git apply --check --directory=SUBDIR`
 with the patch path from the repository root. Git metadata is skipped. Guest-only
 files matching the runner's Git ignore rules are omitted. Other guest-only files

@@ -204,4 +204,120 @@ class ProjectPatchTest {
       assertThat(services.constructed()).isEmpty();
     }
   }
+
+  @Test
+  void rejectsFileAsWorkspaceRootBeforeReadingItsContents() throws Exception {
+    var pull = GuestPull.parse(ID + ":/project", temp.resolve("tree"), 100);
+    var data = new ByteArrayOutputStream();
+    try (var out = new DataOutputStream(data)) {
+      out.writeShort(1);
+      out.writeLong(20);
+      out.writeBytes(".");
+    }
+    var in = new DataInputStream(new ByteArrayInputStream(data.toByteArray()));
+    assertThatThrownBy(() -> pull.receive(in, pull.target(), true))
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("directory");
+    assertThat(pull.target()).doesNotExist();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {2, 255})
+  void rejectsInvalidExecutableFlags(int flag) throws Exception {
+    var pull = GuestPull.parse(ID + ":/project", temp.resolve("tree"), 100);
+    var data = new ByteArrayOutputStream();
+    try (var out = new DataOutputStream(data)) {
+      out.writeShort(1);
+      out.writeLong(-1);
+      out.writeBytes(".");
+      out.writeShort(4);
+      out.writeLong(0);
+      out.writeBytes("item");
+      out.writeByte(flag);
+      out.writeShort(0);
+    }
+    var in = new DataInputStream(new ByteArrayInputStream(data.toByteArray()));
+    assertThatThrownBy(() -> pull.receive(in, pull.target(), true))
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("executable");
+    assertThat(pull.target().resolve("item")).doesNotExist();
+  }
+
+  @Test
+  void rejectsGitMetadataAsPatchDestination() {
+    patch = source.resolve(".git/changes.patch");
+    assertThatThrownBy(() -> request("a".repeat(64), 100))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("PATCH");
+  }
+
+  @Test
+  void failedAndTimedOutTransfersLeaveNoPartialFiles() throws Exception {
+    String base = sync();
+    var patchRequest = request(base, 100);
+    when(guest.pinnedCommand(anyList()))
+        .thenReturn(
+            List.of(
+                "sh",
+                "-c",
+                "printf '\\000\\001\\377\\377\\377\\377\\377\\377\\377\\377.\\000\\000'; exit 3"))
+        .thenReturn(List.of("sh", "-c", "printf '\\000\\001\\377'"))
+        .thenReturn(List.of("sleep", "30"));
+    assertThatThrownBy(() -> patchRequest.write(guest, TIMEOUT)).isInstanceOf(IOException.class);
+    assertThatThrownBy(() -> patchRequest.write(guest, TIMEOUT)).hasMessageContaining("Incomplete");
+    assertThatThrownBy(() -> patchRequest.write(guest, Duration.ofMillis(300)))
+        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+    try (var paths = Files.list(temp)) {
+      assertThat(paths).containsExactlyInAnyOrder(source, remote);
+    }
+  }
+
+  @Test
+  void diffIncludesModeOnlyChangesAndEmptyFiles() throws Exception {
+    var item = Files.writeString(source.resolve("script"), "unchanged\n");
+    String base = sync();
+    assertThat(remote.resolve("script").toFile().setExecutable(true)).isTrue();
+    Files.createFile(remote.resolve("empty"));
+    request(base, 100).write(guest, TIMEOUT);
+    assertThat(Files.readString(patch)).contains("old mode 100644", "new mode 100755", "empty");
+    git("apply", "--check", patch.toString());
+    assertThat(Files.isExecutable(item)).isFalse();
+  }
+
+  @Test
+  void handlesFileDirectoryReplacementsAndNestedIgnoreRulesWithoutTrustingGuestRules()
+      throws Exception {
+    Files.writeString(source.resolve("file"), "before\n");
+    Files.writeString(Files.createDirectory(source.resolve("folder")).resolve("old"), "before\n");
+    Files.writeString(
+        Files.createDirectory(source.resolve("nested")).resolve(".gitignore"), "*.skip\n");
+    String base = sync();
+    Files.delete(remote.resolve("file"));
+    Files.writeString(Files.createDirectory(remote.resolve("file")).resolve("child"), "after\n");
+    Files.delete(remote.resolve("folder/old"));
+    Files.delete(remote.resolve("folder"));
+    Files.writeString(remote.resolve("folder"), "after\n");
+    Files.writeString(remote.resolve("nested/.gitignore"), "included\n");
+    Files.writeString(remote.resolve("nested/ignored.skip"), "private\n");
+    Files.writeString(remote.resolve("nested/included"), "public\n");
+    request(base, 100).write(guest, TIMEOUT);
+    assertThat(Files.readString(patch))
+        .contains("folder/old", "file/child", "nested/included", "+public")
+        .doesNotContain("ignored.skip", "+private");
+    git("apply", "--check", patch.toString());
+  }
+
+  @Test
+  void refreshesBaseWhenModeChangesButNotWhenAFileBecomesTracked() throws Exception {
+    var script = Files.writeString(source.resolve("script"), "unchanged\n");
+    Files.writeString(source.resolve("also"), "data");
+    String base = sync();
+    git("add", "script");
+    assertThat(sync()).isEqualTo(base);
+    assertThat(script.toFile().setExecutable(true)).isTrue();
+    assertThatThrownBy(() -> request(base, 100).write(guest, TIMEOUT))
+        .hasMessageContaining("--base");
+    assertThat(sync()).isNotEqualTo(base);
+    assertThat(patch).doesNotExist();
+  }
 }

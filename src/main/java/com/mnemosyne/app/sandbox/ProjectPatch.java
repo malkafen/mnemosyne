@@ -25,6 +25,9 @@ record ProjectPatch(ProjectSync sync, String id, Path target, String base, long 
       throw new IllegalArgumentException("Use --base with the digest returned by sync");
     if (limit < 1) throw new IllegalArgumentException("--max-bytes must be positive");
     Path target = output.toAbsolutePath().normalize();
+    for (Path component : target)
+      if (component.toString().equalsIgnoreCase(".git"))
+        throw new IllegalArgumentException("Choose a PATCH file outside .git");
     if (Files.exists(target, NOFOLLOW_LINKS))
       throw new IllegalArgumentException("Choose a new file for PATCH");
     if (!Files.isDirectory(target.getParent())
@@ -45,9 +48,8 @@ record ProjectPatch(ProjectSync sync, String id, Path target, String base, long 
       Path workspace = stage.resolve("b");
       var pull = new GuestPull(id, sync.destination().toString(), workspace, limit);
       pull.download(guest, remaining(deadline), true);
-      if (!Files.isDirectory(workspace, NOFOLLOW_LINKS))
-        throw new IOException("Choose a guest project directory");
       filterIgnored(stage, source, workspace, deadline);
+      matchObjectFormat(stage, source, deadline);
       Path patch = diff(stage, deadline);
       long bytes = Files.size(patch);
       Files.createLink(target, patch);
@@ -103,7 +105,7 @@ record ProjectPatch(ProjectSync sync, String id, Path target, String base, long 
             .directory(source.toFile())
             .redirectInput(input.toFile())
             .redirectOutput(output.toFile());
-    git(check, deadline);
+    git(check, deadline, 1);
     for (String name : Files.readString(output, UTF_8).split("\0")) {
       if (name.isEmpty()) continue;
       Path file = candidates.remove(name);
@@ -112,13 +114,29 @@ record ProjectPatch(ProjectSync sync, String id, Path target, String base, long 
     }
   }
 
+  private static void matchObjectFormat(Path stage, Path source, long deadline) throws Exception {
+    var path = stage.resolve("format");
+    var query =
+        new ProcessBuilder("git", "rev-parse", "--show-object-format")
+            .directory(source.toFile())
+            .redirectOutput(path.toFile());
+    git(query, deadline, 0);
+    var format = Files.readString(path, UTF_8).strip();
+    if (format.equals("sha1")) return;
+    if (!format.equals("sha256")) throw new IOException("Unsupported Git object format");
+    // Binary patches need full object IDs. Outside a repository, git diff uses SHA-1.
+    var init = isolated(stage, "git", "init", "--quiet", "--template=", "--object-format=sha256");
+    git(init, deadline, 0);
+  }
+
   private static Path diff(Path stage, long deadline) throws Exception {
     Path patch =
         Files.createFile(
             stage.resolve("changes.patch"),
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
     var diff =
-        new ProcessBuilder(
+        isolated(
+                stage,
                 "git",
                 "diff",
                 "--no-index",
@@ -132,25 +150,29 @@ record ProjectPatch(ProjectSync sync, String id, Path target, String base, long 
                 "--",
                 "a",
                 "b")
-            .directory(stage.toFile())
             .redirectOutput(patch.toFile());
-    var env = diff.environment();
+    git(diff, deadline, 1);
+    return patch;
+  }
+
+  private static ProcessBuilder isolated(Path stage, String... argv) {
+    var builder = new ProcessBuilder(argv).directory(stage.toFile());
+    var env = builder.environment();
     env.keySet().removeIf(name -> name.startsWith("GIT_"));
     env.put("GIT_CONFIG_NOSYSTEM", "1");
     env.put("GIT_CONFIG_GLOBAL", "/dev/null");
     env.put("GIT_CEILING_DIRECTORIES", stage.getParent().toString());
-    git(diff, deadline);
-    return patch;
+    return builder;
   }
 
-  private static void git(ProcessBuilder builder, long deadline) throws Exception {
+  private static void git(ProcessBuilder builder, long deadline, int maxExitCode) throws Exception {
     var process = builder.redirectError(ProcessBuilder.Redirect.INHERIT).start();
     try {
       process.getOutputStream().close();
       if (!process.waitFor(remaining(deadline).toNanos(), TimeUnit.NANOSECONDS))
         throw new TimeoutException("Patch timed out");
       // Exit 1 reports differences for diff or no matching paths for check-ignore.
-      if (process.exitValue() > 1)
+      if (process.exitValue() > maxExitCode)
         throw new IOException("Git failed (exit " + process.exitValue() + ")");
     } finally {
       GuestProcess.stop(process);

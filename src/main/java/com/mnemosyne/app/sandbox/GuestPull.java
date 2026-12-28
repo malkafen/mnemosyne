@@ -103,6 +103,8 @@ record GuestPull(String id, String source, Path target, long limit) {
     byte[] buffer = new byte[65536];
     for (int length; (length = in.readUnsignedShort()) != 0; ) {
       long size = in.readLong();
+      if (workspace && entries == 0 && size != -1)
+        throw new IOException("Choose a guest project directory");
       if (++entries > 10000 || size < -1 || size > remaining || length > 4096)
         throw new IOException("Invalid entry or pull limit exceeded");
       in.readFully(buffer, 0, length);
@@ -121,13 +123,21 @@ record GuestPull(String id, String source, Path target, long limit) {
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
       } else {
         remaining -= size;
-        boolean executable = workspace && in.readBoolean();
+        boolean executable = workspace && readExecutable(in);
         save(in, path, size, buffer);
         if (executable)
           Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwx------"));
       }
     }
     if (entries == 0 || in.read() != -1) throw new IOException("Invalid guest download");
+  }
+
+  private static boolean readExecutable(DataInputStream input) throws IOException {
+    return switch (input.readUnsignedByte()) {
+      case 0 -> false;
+      case 1 -> true;
+      default -> throw new IOException("Invalid patch executable flag");
+    };
   }
 
   private static void save(DataInputStream in, Path path, long size, byte[] buffer)
