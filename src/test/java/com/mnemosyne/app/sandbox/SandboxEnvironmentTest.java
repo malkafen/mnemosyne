@@ -110,4 +110,31 @@ class SandboxEnvironmentTest {
       assertThat(touched).exists();
     }
   }
+
+  @ParameterizedTest
+  @CsvSource({"create,false", "run,true", "prepare,false"})
+  void failedSetupKeepsGuestsForInspection(String action, boolean keep) throws Exception {
+    var guest = mock(Guest.class);
+    when(guest.pinnedCommand(any()))
+        .thenReturn(List.of("sh", "-c", "if read x; then exit 0; fi; exit 23"));
+    try (var services = sandbox(guest)) {
+      String target = action.equals("prepare") ? LEASE.id() : "--os " + LEASE.os();
+      var argv =
+          ("-f "
+                  + SandboxCliTest.FILE
+                  + " "
+                  + action
+                  + " "
+                  + target
+                  + " --environment python"
+                  + (keep ? " --keep-on-failure -- pytest" : ""))
+              .split(" ");
+      assertThat(SandboxCli.execute(argv)).isOne();
+      var s = services.constructed().get(0);
+      verify(s).ready(LEASE);
+      verify(s, never()).removeAfterRun(any());
+      verify(s, never()).remove(any());
+      verify(guest, never()).exec(any(), any());
+    }
+  }
 }
