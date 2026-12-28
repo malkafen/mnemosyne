@@ -189,6 +189,45 @@ files and files removed locally stay in place. Keep the source and destination
 stable during the transfer. A failure can leave some files updated. Retry the same
 command to finish.
 
-The JSON result contains `id`, `status` (`synced`) and `uploaded` (the number of
-files sent). An unchanged project returns `uploaded: 0`. One timeout covers listing,
+The JSON result contains `id`, `status` (`synced`), `uploaded` (the number of files
+sent) and `base` (a SHA-256 digest of the sandbox ID, guest path and sorted file
+manifest). An unchanged project returns `uploaded: 0`. One timeout covers listing,
 comparison and transfer, bounded by the remaining lease.
+
+## Export guest edits
+
+Start with an empty guest directory. Save the `base` from `sync` before asking an
+agent to edit it. Keep the local working tree unchanged. Use a new patch file
+outside the project in an existing directory without symlinks. Output inside
+`.git` is refused.
+
+```bash
+result=$(sandbox sync . "$id":/tmp/project)
+base=$(printf '%s' "$result" | jq -er .base)
+sandbox exec "$id" -- sh -c 'cd /tmp/project && echo example > notes.txt'
+sandbox patch . "$id":/tmp/project ../changes.patch --base "$base"
+git apply --stat ../changes.patch
+git apply --check ../changes.patch
+```
+
+The command compares the current local manifest against `--base` before downloading
+the guest tree over pinned SSH. A mismatch stops the export. If the local files
+changed, use a separate working tree matching the original sync. Repeating `sync`
+can overwrite the guest edits. Stop writers in the guest before exporting.
+
+Review the patch as untrusted input, including binary changes and new executable
+files. Binary patches use the source repository's object format (SHA-1 or SHA-256).
+The command never applies the patch or changes the Git index. Paths are relative to
+`SOURCE`. If you synced a subdirectory, run `git apply --check --directory=SUBDIR`
+with the patch path from the repository root. Git metadata is skipped. Guest-only
+files matching the runner's Git ignore rules are omitted. Other guest-only files
+appear as additions, including files left by earlier runs. Missing files appear
+as deletions. Symlinks, special files and names with backslashes in the guest tree
+stop the export.
+
+Each tree can contain up to 256 MiB of file data by default. Change this with
+`--max-bytes N`. The guest limit counts ignored files before filtering and allows
+10,000 entries including directories. Leave room next to the destination for
+both trees and the patch. The filesystem must support hard links. The JSON result
+contains `id`, `status` (`exported`), `path` and `bytes`. An empty patch means there
+are no changes to review.

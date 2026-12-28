@@ -37,6 +37,10 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 - `sandbox sync SOURCE ID:/absolute/path` uploads changed project files, respects
   Git ignore rules for untracked files and keeps guest-only files. It requires
   Git on the runner and Python 3 on the guest.
+- `sandbox patch SOURCE ID:/path PATCH --base DIGEST` exports guest edits as a
+  reviewable Git patch, including binary files in SHA-1 and SHA-256 repositories.
+  Use the `base` returned by
+  [sandbox sync](docs/sandbox-guest.md#export-guest-edits).
 - `sandbox place` selects a KVM host by profile, image, CPU features and available resources.
   Use `--fleet` with operator-managed profiles and `--dry-run` to preview the selection.
   Omit the single-host `--profile` flag when using `place`.

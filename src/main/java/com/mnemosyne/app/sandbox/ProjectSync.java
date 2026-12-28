@@ -3,6 +3,7 @@ package com.mnemosyne.app.sandbox;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
+import com.mnemosyne.app.utils.Sha256Util;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.file.*;
@@ -22,14 +23,27 @@ record ProjectSync(Path source, Path destination) {
       throw new IllegalArgumentException("Use ID:/absolute/guest/path without . or ..");
   }
 
-  private record FileInfo(String path, long size, String digest, boolean executable) {}
+  record FileInfo(String path, long size, String digest, boolean executable) {}
 
-  int run(Guest guest, Duration timeout) throws Exception {
+  record Result(int uploaded, String base) {}
+
+  Result run(Guest guest, Duration timeout) throws Exception {
     long deadline = System.nanoTime() + timeout.toNanos();
     Path root = source.toRealPath();
     var receiver =
         guest.pinnedCommand(
             List.of("python3", "-I", "-c", receiverScript(), destination.toString()));
+    var files = files(root, deadline);
+    int uploaded = runProcess(receiver, deadline, p -> upload(root, files, p));
+    return new Result(uploaded, base(guest.id(), files));
+  }
+
+  String base(String id, List<FileInfo> files) {
+    var sorted = files.stream().sorted(Comparator.comparing(FileInfo::path)).toList();
+    return Sha256Util.sha256Hex(SandboxCli.json(List.of(id, destination.toString(), sorted)));
+  }
+
+  static List<FileInfo> files(Path root, long deadline) throws Exception {
     var git =
         List.of(
             "git",
@@ -43,8 +57,7 @@ record ProjectSync(Path source, Path destination) {
             "--others",
             "--exclude-standard",
             "--deduplicate");
-    var files = runProcess(git, deadline, p -> manifest(root, p.getInputStream()));
-    return runProcess(receiver, deadline, p -> upload(root, files, p));
+    return runProcess(git, deadline, p -> manifest(root, p.getInputStream()));
   }
 
   private static String receiverScript() throws IOException {

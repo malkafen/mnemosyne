@@ -523,8 +523,10 @@ public final class SandboxCli {
     var sync = new ProjectSync(source, Path.of(target.substring(colon + 1)));
     try (var s = service()) {
       var l = s.store.runningGuest(id);
-      int uploaded = sync.run(s.guest(l), s.remaining(l));
-      return print(Map.of("id", id, "status", "synced", "uploaded", uploaded));
+      var result = sync.run(s.guest(l), s.remaining(l));
+      return print(
+          Map.of(
+              "id", id, "status", "synced", "uploaded", result.uploaded(), "base", result.base()));
     }
   }
 
@@ -564,6 +566,41 @@ public final class SandboxCli {
       var l = s.store.runningGuest(target.substring(0, colon));
       int status = s.guest(l).copy(source, target.substring(colon + 1), s.remaining(l));
       return status == 0 ? print(Map.of("id", l.id(), "status", "copied")) : status;
+    }
+  }
+
+  @Command(name = "patch", description = "Export guest edits as a Git patch for review.")
+  int patch(
+      @Parameters(index = "0", paramLabel = "SOURCE") Path source,
+      @Parameters(index = "1", paramLabel = "ID:/absolute/path") String workspace,
+      @Parameters(index = "2", paramLabel = "PATCH") Path output,
+      @Option(
+              names = "--base",
+              required = true,
+              paramLabel = "DIGEST",
+              description = "Base digest returned by sandbox sync.")
+          String base,
+      @Option(
+              names = "--max-bytes",
+              paramLabel = "N",
+              defaultValue = "268435456",
+              description = "Maximum file bytes per tree (default 256 MiB).")
+          long limit)
+      throws Exception {
+    var request = ProjectPatch.parse(source, workspace, output, base, limit);
+    try (var s = service()) {
+      var l = s.store.runningGuest(request.id());
+      long bytes = request.write(s.guest(l), s.remaining(l));
+      return print(
+          Map.of(
+              "id",
+              l.id(),
+              "status",
+              "exported",
+              "path",
+              request.target().toString(),
+              "bytes",
+              bytes));
     }
   }
 
