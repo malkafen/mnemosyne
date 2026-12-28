@@ -109,6 +109,14 @@ options and output formats. For example, filter the JSON with
 `jq '.commands.run'` to see the required options, positional arguments, command
 tail and whether the output is JSON or a guest stream. Neither discovery path
 contacts the hypervisor.
+
+Each positional parameter includes an `arity` string. The value `1` means one argument,
+`0..1` means at most one, and `0..*` allows a list. If a command has an `exactlyOneOf`
+array, supply exactly one of its listed positional labels or option names.
+For `exec`, choose one ID, `--name` or `--session`. For `destroy`, choose one or more
+distinct IDs or `--session`. For example, inspect both rules with
+`jq '.commands | .exec, .destroy | {parameters, exactlyOneOf}'`.
+
 A container needs the profile and keys mounted read-only at the configured paths
 and a writable state directory shared with the collector. The local file
 `configs/sandbox.yml` is excluded from both Git and the Docker build context.

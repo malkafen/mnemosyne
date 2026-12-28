@@ -1,11 +1,15 @@
 package com.mnemosyne.app.sandbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mnemosyne.app.libvirt.Hypervisor;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class SandboxDiscoveryTest {
@@ -71,5 +75,57 @@ class SandboxDiscoveryTest {
               assertThat(o.path("required").asBoolean()).isTrue();
               assertThat(o.path("value").asText()).isEqualTo("ALIAS");
             });
+  }
+
+  @Test
+  void describesSelectorChoicesAndIdMultiplicity() throws Exception {
+    var mapper = new ObjectMapper();
+    var commands =
+        mapper.readTree(output("capabilities", "-f", SandboxCliTest.FILE)).path("commands");
+    assertThat(commands.at("/inspect/parameters/0/arity").asText()).isEqualTo("1");
+    assertThat(commands.at("/exec/parameters/0/arity").asText()).isEqualTo("0..1");
+    assertThat(commands.at("/destroy/parameters/0/arity").asText()).isEqualTo("0..*");
+    assertThat(commands.at("/exec/exactlyOneOf"))
+        .isEqualTo(mapper.valueToTree(List.of("ID", "--name", "--session")));
+    assertThat(commands.at("/destroy/exactlyOneOf"))
+        .isEqualTo(mapper.valueToTree(List.of("ID", "--session")));
+    assertThat(commands.path("inspect").has("exactlyOneOf")).isFalse();
+  }
+
+  @Test
+  void onlyValidSelectorChoicesReachTheConnectionStep() throws Exception {
+    String id = SandboxCliTest.L.id();
+    String other = "sb-" + "a".repeat(32);
+    try (var hypervisor = mockStatic(Hypervisor.class)) {
+      hypervisor
+          .when(
+              () -> Hypervisor.connect(anyString(), anyString(), anyString(), anyInt(), eq(false)))
+          .thenThrow(new IOException("offline"));
+      for (String invalid :
+          new String[] {
+            "exec -- true",
+            "exec " + id + " " + other + " -- true",
+            "exec --name db --session job -- true",
+            "destroy",
+            "destroy " + id + " --session job"
+          }) assertThat(parse(invalid)).as(invalid).isEqualTo(2);
+      hypervisor.verifyNoInteractions();
+      for (String valid :
+          new String[] {
+            "exec " + id + " -- true",
+            "exec --name db -- true",
+            "exec --session job -- true",
+            "destroy " + id,
+            "destroy " + id + " " + other,
+            "destroy --session job"
+          }) assertThat(parse(valid)).as(valid).isEqualTo(1);
+      hypervisor.verify(
+          () -> Hypervisor.connect(anyString(), anyString(), anyString(), anyInt(), eq(false)),
+          times(6));
+    }
+  }
+
+  private int parse(String args) {
+    return SandboxCli.execute(("-f " + SandboxCliTest.FILE + " " + args).split(" "));
   }
 }
