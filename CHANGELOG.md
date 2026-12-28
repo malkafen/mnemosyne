@@ -40,6 +40,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   and VM name (#125).
 - `sandbox restore` sets the guest clock from the runner before reporting readiness,
   even without NTP. Keep the guest SSH pin and provide GNU `date` in the image.
+- Concurrent first calls to `sandbox wait` accept the same verified SSH host key
+  without replacing the first pin (#167).
 - A partial rollback reports each volume separately and marks only the remaining
   volumes for manual cleanup (#128).
 - Root disks must have their own `<source>`. Mnemosyne leaves the backing image path

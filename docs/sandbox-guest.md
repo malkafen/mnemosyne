@@ -18,6 +18,8 @@ removes its individual host key file.
 The readiness probe waits for a successful `cloud-init status --wait` and verifies
 `/etc/mnemosyne-id` against the requested ID. SSH connection errors are retried until
 the deadline. A cloud-init error, including a degraded result, fails readiness.
+Concurrent first waits for the same ID succeed if both probes verify the same key.
+A conflicting probe fails and leaves the published key unchanged.
 
 Single-guest commands stream standard input, output and error without allocating a terminal. To run
 a pipeline or redirect a file in the guest, pass `sh -c` and the entire script as a
