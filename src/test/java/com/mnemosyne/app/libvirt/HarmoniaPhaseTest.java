@@ -244,23 +244,7 @@ class HarmoniaPhaseTest extends HarmoniaTestHost {
     CountDownLatch interrupted = new CountDownLatch(2);
     CountDownLatch release = new CountDownLatch(1);
     var workers = new ConcurrentLinkedQueue<Thread>();
-    for (String name : List.of("web-01", "web-02")) {
-      Domain domain = stopped(name);
-      doAnswer(
-              call -> {
-                workers.add(Thread.currentThread());
-                started.countDown();
-                try {
-                  release.await(10, SECONDS);
-                } catch (InterruptedException e) {
-                  interrupted.countDown();
-                  throw new AssertionError(e);
-                }
-                return null;
-              })
-          .when(domain)
-          .create();
-    }
+    blockStarts(workers, started, interrupted, release);
     plan(server("web-01"), server("web-02"), server("db-01"));
     AtomicBoolean flag = new AtomicBoolean();
     FutureTask<Throwable> run =
@@ -291,5 +275,43 @@ class HarmoniaPhaseTest extends HarmoniaTestHost {
     assertThat(report())
         .containsSubsequence("[ test ]  delete: 1", "- old-01", path("old-01"))
         .doesNotContain("db-01");
+  }
+
+  private void blockStarts(
+      ConcurrentLinkedQueue<Thread> workers,
+      CountDownLatch started,
+      CountDownLatch interrupted,
+      CountDownLatch release)
+      throws LibvirtException {
+    for (String name : List.of("web-01", "web-02")) {
+      Domain domain = stopped(name);
+      doAnswer(
+              call -> {
+                workers.add(Thread.currentThread());
+                started.countDown();
+                try {
+                  release.await(10, SECONDS);
+                } catch (InterruptedException e) {
+                  interrupted.countDown();
+                  throw new AssertionError(e);
+                }
+                return null;
+              })
+          .when(domain)
+          .create();
+    }
+  }
+
+  @Test
+  void firstUnexpectedFailureInPlanOrderWinsAfterBothWorkersFinish() throws Exception {
+    var domains = planStarts(2);
+    var first = new AssertionError("first");
+    doThrow(first).when(domains.get(0)).create();
+    doThrow(new AssertionError("second")).when(domains.get(1)).create();
+
+    assertThatThrownBy(() -> harmonia.reconcile(2))
+        .isInstanceOf(IllegalStateException.class)
+        .hasCause(first);
+    for (var domain : domains) verify(domain).create();
   }
 }
