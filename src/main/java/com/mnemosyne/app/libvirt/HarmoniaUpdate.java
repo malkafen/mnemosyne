@@ -40,10 +40,7 @@ final class HarmoniaUpdate {
             pinned -> applySettings(u, pinned, s.getName(), false, diskLines));
       } else {
         applySettings(u, domainOps, name, u.actual().active(), diskLines);
-        if (u.powerChanged()) {
-          if (s.isLaunch()) domainOps.startDomain(name);
-          else domainOps.shutdownDomain(name);
-        }
+        if (u.powerChanged()) applyPower(name, s.isLaunch());
       }
       report.add("update", "~", s.getId(), u.diff() + restartNote(u));
       report.sub(diskLines);
@@ -51,6 +48,11 @@ final class HarmoniaUpdate {
       log.debug("[ {} ] update failed for '{}'", group, s.getId(), e);
       report.skip(s.getId(), "update failed: " + HarmoniaPhase.cause(e));
     }
+  }
+
+  private void applyPower(String name, boolean launch) throws LibvirtException {
+    if (launch) domainOps.startDomain(name);
+    else domainOps.shutdownDomain(name);
   }
 
   private void applySettings(

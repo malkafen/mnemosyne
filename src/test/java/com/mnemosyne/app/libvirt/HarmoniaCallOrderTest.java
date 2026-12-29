@@ -127,19 +127,7 @@ class HarmoniaCallOrderTest extends HarmoniaTestHost {
 
   @Test
   void liveUpdateCarriesDetachedRecordsForwardAcrossAttachmentsAndShutsDownLast() throws Exception {
-    String xml =
-        managedXml(WEB)
-            .replace("</mnem:disks>", "<mnem:disk path='/images/detached.qcow2'/></mnem:disks>");
-    Domain d = existing(WEB, xml, true);
-    AtomicBoolean running = new AtomicBoolean(true);
-    when(d.isActive()).thenAnswer(call -> running.get() ? 1 : 0);
-    doAnswer(
-            call -> {
-              running.set(false);
-              return null;
-            })
-        .when(d)
-        .shutdown();
+    Domain d = runningDomainWithDetachedDisk();
     volume(WEB);
     blank(DATA);
     reused("web-01-logs");
@@ -183,6 +171,23 @@ class HarmoniaCallOrderTest extends HarmoniaTestHost {
     assertThat(report())
         .containsSubsequence("vdb data", "vdc logs", "root disk grown 10G->20G")
         .doesNotContain("applies after");
+  }
+
+  private Domain runningDomainWithDetachedDisk() throws Exception {
+    String xml =
+        managedXml(WEB)
+            .replace("</mnem:disks>", "<mnem:disk path='/images/detached.qcow2'/></mnem:disks>");
+    Domain d = existing(WEB, xml, true);
+    AtomicBoolean running = new AtomicBoolean(true);
+    when(d.isActive()).thenAnswer(call -> running.get() ? 1 : 0);
+    doAnswer(
+            call -> {
+              running.set(false);
+              return null;
+            })
+        .when(d)
+        .shutdown();
+    return d;
   }
 
   @Test
