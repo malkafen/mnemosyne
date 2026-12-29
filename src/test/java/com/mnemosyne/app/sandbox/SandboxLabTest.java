@@ -186,6 +186,17 @@ class SandboxLabTest {
 
   @Test
   void rollsBackOnlyCompletedGuestsOnCreateFailure() throws Exception {
+    assertEquals(0, checkRollback(null).getSuppressed().length);
+  }
+
+  @Test
+  void rollbackFailureIsSuppressedOnTheCreationError() throws Exception {
+    var cleanup = new IOException("cleanup failed");
+    assertArrayEquals(new Throwable[] {cleanup}, checkRollback(cleanup).getSuppressed());
+  }
+
+  private IOException checkRollback(IOException cleanup) throws Exception {
+    var failure = new IOException("boot failed");
     var profile = SandboxCliTest.profile(dir);
     try (var hypervisor = mockStatic(Hypervisor.class);
         var provisioners =
@@ -193,17 +204,17 @@ class SandboxLabTest {
                 Provisioner.class,
                 (p, c) -> {
                   if (c.getCount() == 2)
-                    doThrow(new IOException("boot failed"))
-                        .when(p)
-                        .create(any(), anyString(), anyString(), any());
+                    doThrow(failure).when(p).create(any(), anyString(), anyString(), any());
                 })) {
       SandboxCliTest.connect(hypervisor);
       try (var service = spy(new SandboxService(profile, dir, Duration.ofMinutes(1)))) {
-        doNothing().when(service).remove(any());
+        if (cleanup == null) doNothing().when(service).remove(any());
+        else doThrow(cleanup).when(service).remove(any());
         var roles = SandboxLab.load(Path.of(LAB), profile);
-        assertThrows(IOException.class, () -> service.lab(roles, false));
+        assertSame(failure, assertThrows(IOException.class, () -> service.lab(roles, false)));
         verify(service).remove(argThat(l -> "database".equals(l.name())));
         verify(service, times(1)).remove(any());
+        return failure;
       }
     }
   }
