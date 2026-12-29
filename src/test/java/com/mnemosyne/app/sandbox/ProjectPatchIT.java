@@ -36,6 +36,29 @@ class ProjectPatchIT {
     Files.write(source.resolve("gone.bin"), new byte[] {0, 42, 0});
     git(source, "add", ".");
     var index = Files.readAllBytes(source.resolve(".git/index"));
+
+    exportBinaryChanges(source, guest, patch);
+
+    assertThat(data).hasBinaryContent(new byte[] {0, 1, 2, 3});
+    assertThat(source.resolve("gone.bin")).exists();
+    assertThat(source.resolve("new.bin")).doesNotExist();
+    assertThat(source.resolve(".git/index")).hasBinaryContent(index);
+    assertThat(Files.readString(patch))
+        .contains("GIT binary patch", "gone.bin", "new.bin", "image.bin");
+    git(source, "apply", "--check", patch.toString());
+    git(source, "apply", patch.toString());
+    assertThat(data).hasBinaryContent(Files.readAllBytes(guest.resolve("image.bin")));
+    assertThat(source.resolve("new.bin"))
+        .hasBinaryContent(Files.readAllBytes(guest.resolve("new.bin")));
+    assertThat(source.resolve("gone.bin")).doesNotExist();
+
+    git(source, "apply", "--reverse", patch.toString());
+    assertThat(data).hasBinaryContent(new byte[] {0, 1, 2, 3});
+    assertThat(source.resolve("gone.bin")).hasBinaryContent(new byte[] {0, 42, 0});
+    assertThat(source.resolve("new.bin")).doesNotExist();
+  }
+
+  private static void exportBinaryChanges(Path source, Path guest, Path patch) throws Exception {
     var lease = lease();
     var connection = mock(Connect.class);
     try (var hypervisor = mockStatic(Hypervisor.class);
@@ -71,23 +94,6 @@ class ProjectPatchIT {
       assertThat(guests.constructed()).hasSize(2);
       verify(connection, times(2)).close();
     }
-    assertThat(data).hasBinaryContent(new byte[] {0, 1, 2, 3});
-    assertThat(source.resolve("gone.bin")).exists();
-    assertThat(source.resolve("new.bin")).doesNotExist();
-    assertThat(source.resolve(".git/index")).hasBinaryContent(index);
-    assertThat(Files.readString(patch))
-        .contains("GIT binary patch", "gone.bin", "new.bin", "image.bin");
-    git(source, "apply", "--check", patch.toString());
-    git(source, "apply", patch.toString());
-    assertThat(data).hasBinaryContent(Files.readAllBytes(guest.resolve("image.bin")));
-    assertThat(source.resolve("new.bin"))
-        .hasBinaryContent(Files.readAllBytes(guest.resolve("new.bin")));
-    assertThat(source.resolve("gone.bin")).doesNotExist();
-
-    git(source, "apply", "--reverse", patch.toString());
-    assertThat(data).hasBinaryContent(new byte[] {0, 1, 2, 3});
-    assertThat(source.resolve("gone.bin")).hasBinaryContent(new byte[] {0, 42, 0});
-    assertThat(source.resolve("new.bin")).doesNotExist();
   }
 
   private static void git(Path source, String... args) throws Exception {
