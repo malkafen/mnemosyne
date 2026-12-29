@@ -169,7 +169,7 @@ final class SandboxDoctor {
         "host.slots",
         "Check leases, limits.maxVMs and ipRange",
         () -> {
-          SandboxService.allocate(profile, store.all(), 1);
+          SandboxProvisioning.allocate(profile, store.all(), 1);
           return "Slot and address available";
         });
     images(profile, conn);

@@ -155,7 +155,7 @@ final class SandboxExecutionCommands {
       var command = cli.requireCommand();
       var p = SandboxProfile.load(cli.file);
       var recipe = shape.recipe();
-      var request = new SandboxService.Request(shape.os, shape.resolve(p), 1, null);
+      var request = new SandboxRequest(shape.os, shape.resolve(p), 1, null);
       try (var s = cli.service(p)) {
         var l = s.lock(() -> s.provision(request, false).get(0));
         boolean success = false;

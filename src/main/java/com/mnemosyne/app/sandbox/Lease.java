@@ -74,6 +74,13 @@ record Lease(
     return expires <= now.getEpochSecond();
   }
 
+  Duration bounded(Duration timeout, Instant now) {
+    var left = Duration.between(now, Instant.ofEpochSecond(expires));
+    if (left.isNegative() || left.isZero())
+      throw new IllegalStateException("Sandbox lease expired");
+    return left.compareTo(timeout) < 0 ? left : timeout;
+  }
+
   boolean reserved() {
     return session.startsWith("warming-") || session.startsWith("warm-");
   }

@@ -70,8 +70,8 @@ class WarmPoolFillIT extends WarmPoolITSupport {
         new WarmPool(
             pool.profile(), pool.os(), pool.profile().resolve(pool.os(), null, null, null, "10m"));
     shorter.fill(service, 2, true);
-    verify(service).warm(new SandboxService.Request(pool.os(), pool.specs(), 1, null), true);
-    verify(service).warm(new SandboxService.Request(pool.os(), shorter.specs(), 2, null), true);
+    verify(service).warm(new SandboxRequest(pool.os(), pool.specs(), 1, null), true);
+    verify(service).warm(new SandboxRequest(pool.os(), shorter.specs(), 2, null), true);
     pending = secondGuest(existing.created(), existing.expires());
     var added = pool.fill(service, 2, false);
     assertEquals(List.of(pending.id()), added.stream().map(Lease::id).toList());
@@ -126,7 +126,7 @@ class WarmPoolFillIT extends WarmPoolITSupport {
     var plan = runCli(0, "warm --dry-run").get(0);
     assertEquals(1, plan.size());
     assertEquals("planned", plan.at("/0/status").asText());
-    verify(service).warm(new SandboxService.Request(pool.os(), pool.specs(), 1, null), true);
+    verify(service).warm(new SandboxRequest(pool.os(), pool.specs(), 1, null), true);
     verify(service, never()).ready(any());
     assertTrue(service.list().isEmpty());
 

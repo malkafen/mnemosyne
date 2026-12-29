@@ -74,7 +74,7 @@ final class SandboxProvisionCommands {
       var recipe = shape.recipe();
       var labels = names == null ? List.<String>of() : List.of(names.split(",", -1));
       int guests = count == null ? Math.max(1, labels.size()) : count;
-      var request = new SandboxService.Request(shape.os, shape.resolve(p), guests, name, labels);
+      var request = new SandboxRequest(shape.os, shape.resolve(p), guests, name, labels);
       try (var s = cli.service(p)) {
         var leases = s.lock(() -> s.provision(request, dry));
         return SandboxLab.report(s, leases, dry, guests == 1, recipe);

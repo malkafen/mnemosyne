@@ -72,7 +72,7 @@ class HostMemoryTest {
   @Test
   void rechecksTheWholeBatchAgainstOneReserveBeforeBoot(@TempDir Path dir) throws Exception {
     var profile = SandboxCliTest.profile(dir);
-    var request = new SandboxService.Request("debian-13", profile.defaults(), 2, null);
+    var request = new SandboxRequest("debian-13", profile.defaults(), 2, null);
     long exact = 2L * profile.defaults().ram() + 1024;
     try (var hypervisor = mockStatic(Hypervisor.class);
         var memory = mockStatic(HostMemory.class);

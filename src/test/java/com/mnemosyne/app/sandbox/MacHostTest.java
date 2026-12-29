@@ -168,7 +168,7 @@ class MacHostTest {
     Files.writeString(dir.resolve("guest.pub"), "ssh-ed25519 AQID comment");
     var yaml = BASE.replace("/keys/guest", key.toString()) + "macos: {directory: /images}";
     var p = SandboxProfile.load(Files.writeString(dir.resolve("mac.yml"), yaml));
-    var request = new SandboxService.Request("debian", p.defaults(), 2, null, List.of("db", "api"));
+    var request = new SandboxRequest("debian", p.defaults(), 2, null, List.of("db", "api"));
     try (var transports = mockConstruction(MacTransport.class);
         var service = new SandboxService(p, dir, Duration.ofMinutes(1))) {
       var leases = service.provision(request, true);

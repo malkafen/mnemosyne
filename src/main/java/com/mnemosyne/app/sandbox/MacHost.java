@@ -22,7 +22,7 @@ final class MacHost implements LeaseStore {
       throw new IllegalArgumentException(command + " requires a libvirt profile");
   }
 
-  List<Lease> provision(SandboxService.Request request, boolean dry) throws Exception {
+  List<Lease> provision(SandboxRequest request, boolean dry) throws Exception {
     Path key = Path.of(profile.guestKey());
     if (!Files.isRegularFile(key) || !Files.isReadable(key) || Files.size(key) == 0)
       throw new IllegalArgumentException("Missing guestKey");
@@ -46,7 +46,7 @@ final class MacHost implements LeaseStore {
     return leases;
   }
 
-  private Lease lease(SandboxService.Request request, String session, int index) {
+  private Lease lease(SandboxRequest request, String session, int index) {
     var specs = request.specs();
     var now = Instant.now();
     return new Lease(
