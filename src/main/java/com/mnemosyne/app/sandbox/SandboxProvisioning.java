@@ -8,9 +8,19 @@ import org.libvirt.Connect;
 
 record SandboxProvisioning(SandboxService service, SandboxProfile profile, Connect connection) {
   enum Batch {
-    NORMAL,
-    LAB,
-    WARM
+    NORMAL(""),
+    LAB("lab-"),
+    WARM("warming-");
+
+    private final String prefix;
+
+    Batch(String prefix) {
+      this.prefix = prefix;
+    }
+
+    String session(Lease replacement) {
+      return replacement == null ? prefix + UUID.randomUUID() : replacement.session();
+    }
   }
 
   static List<String> allocate(
@@ -55,27 +65,27 @@ record SandboxProvisioning(SandboxService service, SandboxProfile profile, Conne
     if (!Files.isRegularFile(Path.of(profile.guestKey())))
       throw new IllegalArgumentException("Missing guestKey");
     String publicKey = Files.readString(Path.of(profile.guestKey() + ".pub"));
-    String prefix =
-        switch (batch) {
-          case NORMAL -> "";
-          case LAB -> "lab-";
-          case WARM -> "warming-";
-        };
-    String session = replacement == null ? prefix + UUID.randomUUID() : replacement.session();
+    String session = batch.session(replacement);
     if (lab && replacement != null) addresses = resetAddress(replacement, entries);
+    var members = prepareMembers(requests, addresses, lab && !dryRun && replacement == null);
+    var hosts = lab ? hosts(members, entries, session) : List.<String>of();
+    return create(new Group(members, session, hosts), publicKey, dryRun, replacement);
+  }
+
+  private List<Member> prepareMembers(
+      List<SandboxRequest> requests, List<String> addresses, boolean preflight) throws Exception {
     List<Member> members = new ArrayList<>();
     for (int i = 0; i < requests.size(); i++) {
       var id = "sb-" + UUID.randomUUID().toString().replace("-", "");
       var request = requests.get(i);
       var provisioner =
           new Provisioner(connection, profile.pool(), profile.network(), request.specs().cpuMode());
-      if (lab && !dryRun && replacement == null)
+      if (preflight)
         provisioner.preflight(
             id, Lease.uuid(id), profile.images().get(request.os()), request.specs().disk());
       members.add(new Member(id, addresses.get(i), request, provisioner));
     }
-    var hosts = lab ? hosts(members, entries, session) : List.<String>of();
-    return create(new Group(members, session, hosts), publicKey, dryRun, replacement);
+    return members;
   }
 
   private List<String> resetAddress(Lease replacement, List<SandboxStore.Entry> entries) {
@@ -110,41 +120,10 @@ record SandboxProvisioning(SandboxService service, SandboxProfile profile, Conne
     List<Lease> created = new ArrayList<>();
     try {
       for (var member : group.members()) {
-        var request = member.request();
-        var specs = request.specs();
-        var os = request.os();
-        var now = Instant.now();
-        var l =
-            new Lease(
-                member.id(),
-                profile.owner(),
-                group.session(),
-                profile.pool(),
-                profile.network(),
-                os,
-                member.address(),
-                specs.cpu(),
-                specs.ram(),
-                specs.disk(),
-                replacement == null ? now.getEpochSecond() : replacement.created(),
-                replacement == null
-                    ? now.plus(specs.ttl()).getEpochSecond()
-                    : replacement.expires(),
-                request.label(created.size()));
+        var l = lease(member, group.session(), replacement, created.size());
         var seed = new Seed(l.id(), l.cidr(), profile.gateway(), profile.dns(), publicKey);
         if (!group.hosts().isEmpty()) seed = seed.withHosts(group.hosts());
-        var provisioner = member.provisioner();
-        if (dryRun || replacement != null) {
-          provisioner.preflight(l.id(), l.uuid(), profile.images().get(os), l.disk());
-        }
-        if (!dryRun) {
-          if (replacement != null) {
-            service.remaining(replacement);
-            service.remove(replacement);
-          }
-          SandboxCli.event("creating", l);
-          provisioner.create(seed, l.metadata(), profile.images().get(os), specs);
-        }
+        provisionMember(member, l, seed, dryRun, replacement);
         created.add(l);
       }
       return created;
@@ -152,6 +131,45 @@ record SandboxProvisioning(SandboxService service, SandboxProfile profile, Conne
       if (dryRun) throw failure;
       rollback(created, failure);
       throw failure;
+    }
+  }
+
+  private Lease lease(Member member, String session, Lease replacement, int index) {
+    var request = member.request();
+    var specs = request.specs();
+    var os = request.os();
+    var now = Instant.now();
+    return new Lease(
+        member.id(),
+        profile.owner(),
+        session,
+        profile.pool(),
+        profile.network(),
+        os,
+        member.address(),
+        specs.cpu(),
+        specs.ram(),
+        specs.disk(),
+        replacement == null ? now.getEpochSecond() : replacement.created(),
+        replacement == null ? now.plus(specs.ttl()).getEpochSecond() : replacement.expires(),
+        request.label(index));
+  }
+
+  private void provisionMember(Member member, Lease l, Seed seed, boolean dryRun, Lease replacement)
+      throws Exception {
+    var provisioner = member.provisioner();
+    var os = member.request().os();
+    var specs = member.request().specs();
+    if (dryRun || replacement != null) {
+      provisioner.preflight(l.id(), l.uuid(), profile.images().get(os), l.disk());
+    }
+    if (!dryRun) {
+      if (replacement != null) {
+        service.remaining(replacement);
+        service.remove(replacement);
+      }
+      SandboxCli.event("creating", l);
+      provisioner.create(seed, l.metadata(), profile.images().get(os), specs);
     }
   }
 

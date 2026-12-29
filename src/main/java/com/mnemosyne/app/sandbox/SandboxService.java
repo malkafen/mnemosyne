@@ -1,6 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
 import com.mnemosyne.app.libvirt.Hypervisor;
+import com.mnemosyne.app.sandbox.SandboxProvisioning.Batch;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -101,25 +102,17 @@ final class SandboxService implements AutoCloseable {
       throw new IllegalArgumentException("Requested count exceeds available sandbox slots");
     if (store instanceof MacHost mac) return mac.provision(request, dryRun);
     return new SandboxProvisioning(this, profile, connection)
-        .provision(
-            Collections.nCopies(request.count(), request),
-            dryRun,
-            null,
-            SandboxProvisioning.Batch.NORMAL);
+        .provision(Collections.nCopies(request.count(), request), dryRun, null, Batch.NORMAL);
   }
 
   List<Lease> warm(SandboxRequest request, boolean dryRun) throws Exception {
     return new SandboxProvisioning(this, profile, connection)
-        .provision(
-            Collections.nCopies(request.count(), request),
-            dryRun,
-            null,
-            SandboxProvisioning.Batch.WARM);
+        .provision(Collections.nCopies(request.count(), request), dryRun, null, Batch.WARM);
   }
 
   List<Lease> lab(List<SandboxRequest> roles, boolean dryRun) throws Exception {
     return new SandboxProvisioning(this, profile, connection)
-        .provision(roles, dryRun, null, SandboxProvisioning.Batch.LAB);
+        .provision(roles, dryRun, null, Batch.LAB);
   }
 
   Lease reset(String id) throws Exception {
@@ -136,9 +129,7 @@ final class SandboxService implements AutoCloseable {
             List.of(request),
             false,
             old,
-            old.session().startsWith("lab-")
-                ? SandboxProvisioning.Batch.LAB
-                : SandboxProvisioning.Batch.NORMAL)
+            old.session().startsWith("lab-") ? Batch.LAB : Batch.NORMAL)
         .get(0);
   }
 
