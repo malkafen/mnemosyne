@@ -1,26 +1,14 @@
 package com.mnemosyne.app.model;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.cfg.CoercionAction;
-import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
-import com.fasterxml.jackson.databind.type.LogicalType;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.mnemosyne.app.config.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
-import java.io.File;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.yaml.snakeyaml.LoaderOptions;
 
 @Getter
 @Setter
@@ -79,116 +67,7 @@ public class Mnemon {
     this.servers = servers == null ? new LinkedHashMap<>() : servers;
   }
 
-  private static final Logger log = LoggerFactory.getLogger(Mnemon.class);
-
-  private static List<Mnemon> readInventory(String path) throws IOException {
-    LoaderOptions loaderOptions = new LoaderOptions();
-    loaderOptions.setAllowDuplicateKeys(false);
-    ObjectMapper mapper =
-        new ObjectMapper(YAMLFactory.builder().loaderOptions(loaderOptions).build());
-    mapper
-        .coercionConfigFor(LogicalType.Integer)
-        .setCoercion(CoercionInputShape.Float, CoercionAction.Fail);
-    // `servers:` with nothing under it is an empty scalar, which Jackson otherwise refuses rather
-    // than reads as the empty map it means. A group of no VMs has to be writable that way: the
-    // alternative is `servers: {}`, which nobody types by hand.
-    mapper
-        .coercionConfigFor(LogicalType.Map)
-        .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty);
-
-    List<Mnemon> mnemones;
-    try (JsonParser parser = mapper.createParser(new File(path))) {
-      mnemones = mapper.readerForListOf(Mnemon.class).readValue(parser);
-      if (parser.nextToken() != null) {
-        throw new IllegalArgumentException(
-            "Inventory contains a second YAML document - use one list of groups");
-      }
-    } catch (JsonMappingException e) {
-      if (e.getPath().isEmpty()) throw e;
-      var field = e.getPath().get(e.getPath().size() - 1);
-      if (field.getFrom() instanceof Server && "cpuMode".equals(field.getFieldName()))
-        throw new IllegalArgumentException(fieldPath(e) + " " + CpuMode.REQUIREMENT);
-      if (e instanceof InvalidFormatException format
-          && format.getValue() instanceof Number
-          && (format.getTargetType() == int.class || format.getTargetType() == long.class))
-        throw new IllegalArgumentException(integerFieldError(format));
-      throw e;
-    }
-
-    // An empty document deserializes to null, not to an empty list.
-    if (mnemones == null || mnemones.isEmpty()) {
-      throw new IllegalArgumentException("Inventory is empty or defines no groups: " + path);
-    }
-
-    return mnemones;
-  }
-
-  private static String fieldPath(JsonMappingException error) {
-    StringBuilder path = new StringBuilder("inventory");
-    for (var part : error.getPath()) {
-      if (part.getFieldName() == null) path.append('[').append(part.getIndex()).append(']');
-      else path.append('.').append(part.getFieldName());
-    }
-    return path.toString();
-  }
-
-  private static String integerFieldError(InvalidFormatException error) {
-    String unit =
-        switch (error.getPath().get(error.getPath().size() - 1).getFieldName()) {
-          case "cpu" -> " vCPUs";
-          case "ram" -> " MiB";
-          case "disk", "size" -> " GiB";
-          default -> "";
-        };
-    return fieldPath(error) + " must be a whole number" + (unit.isEmpty() ? "" : " of" + unit);
-  }
-
   public static List<Mnemon> loadMnemones(Config config) throws IOException {
-    String path = config.getServersPath();
-    log.debug("Loading servers from {}", path);
-    List<Mnemon> mnemones = readInventory(path);
-    log.debug("Loaded {} groups", mnemones.size());
-
-    for (int index = 0; index < mnemones.size(); index++) {
-      Mnemon m = mnemones.get(index);
-      if (m == null) {
-        throw new IllegalArgumentException(
-            "Inventory group at index " + index + " is null - provide a group or remove the entry");
-      }
-
-      if (m.getKey() == null || m.getKey().isBlank()) {
-        m.setKey(config.getKey());
-        log.debug("Group '{}' uses the default SSH key {}", m.getGroup(), config.getKey());
-      }
-
-      Templates groupTmpl = m.getTemplates();
-      m.getServers()
-          .forEach(
-              (key, s) -> {
-                String location = "Server '" + key + "' in group '" + m.getGroup() + "'";
-                if (s == null) {
-                  throw new IllegalArgumentException(
-                      location + " is null - provide server settings or remove the entry");
-                }
-                s.setId(key);
-                Templates override = s.getTemplates();
-                s.setTemplates(override == null ? groupTmpl : override.resolveOver(groupTmpl));
-
-                if (s.getVolLookup() == null) s.setVolLookup(m.getVolLookup());
-                if (s.getMetaUrl() == null) s.setMetaUrl(m.getMetaUrl());
-
-                for (ExtraDisk disk : s.getExtraDisks()) {
-                  if (disk == null) {
-                    throw new IllegalArgumentException(
-                        location
-                            + " has a null entry in extraDisks - provide disk settings or remove the entry");
-                  }
-                  if (disk.getPool() == null || disk.getPool().isBlank()) {
-                    disk.setPool(s.getPool());
-                  }
-                }
-              });
-    }
-    return mnemones;
+    return InventoryLoader.load(config);
   }
 }
