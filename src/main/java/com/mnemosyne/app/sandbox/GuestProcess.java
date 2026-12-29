@@ -43,6 +43,18 @@ enum GuestProcess {
     long nanos = timeout.toNanos();
     if (nanos <= 0) throw new TimeoutException("Guest command deadline expired");
     long deadline = System.nanoTime() + nanos;
+    var builder = processBuilder(command);
+    try (var transport = new GuestTransport()) {
+      Process process = transport.start(builder);
+      if (this == PROBE || this == SETUP || this == BATCH) process.getOutputStream().close();
+      if (this == RESTORE) sendTime(process, deadline);
+      if (!process.waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS))
+        throw new TimeoutException("Guest command timed out");
+      return process.exitValue();
+    }
+  }
+
+  private ProcessBuilder processBuilder(List<String> command) {
     var builder = new ProcessBuilder(command);
     if (this == STREAM) builder.inheritIO();
     else if (this == SETUP)
@@ -55,14 +67,7 @@ enum GuestProcess {
           .redirectError(ProcessBuilder.Redirect.INHERIT);
     else builder.redirectError(ProcessBuilder.Redirect.DISCARD);
     if (this == PROBE) builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-    try (var transport = new GuestTransport()) {
-      Process process = transport.start(builder);
-      if (this == PROBE || this == SETUP || this == BATCH) process.getOutputStream().close();
-      if (this == RESTORE) sendTime(process, deadline);
-      if (!process.waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS))
-        throw new TimeoutException("Guest command timed out");
-      return process.exitValue();
-    }
+    return builder;
   }
 
   static void stop(Process process) throws InterruptedException {
