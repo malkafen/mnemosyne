@@ -15,7 +15,9 @@ import org.libvirt.Network;
 import org.libvirt.StoragePool;
 import org.libvirt.StorageVol;
 import org.libvirt.Stream;
+import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 /** Creates persistent sandbox domains with new volumes in a directory pool. */
 record Provisioner(Connect connection, String pool, String network, CpuMode cpuMode) {
@@ -121,33 +123,39 @@ record Provisioner(Connect connection, String pool, String network, CpuMode cpuM
     var doc = XmlUtil.parse(xml);
     var sources = doc.getElementsByTagName("source");
     if (image != null) {
-      var manager = doc.getElementsByTagNameNS(XmlUtil.MNEM_NS, "managedBy");
-      if (manager.getLength() != 1
-          || !Sandbox.MANAGED_BY.equals(manager.item(0).getTextContent())) {
-        for (int i = 0; i < sources.getLength(); i++)
-          if (network.equals(((Element) sources.item(i)).getAttribute("network")))
-            throw new IllegalStateException("Sandbox network is shared with an ordinary VM");
-      }
+      checkNetwork(doc, sources);
       var recorded = doc.getElementsByTagNameNS(XmlUtil.MNEM_NS, "*");
       for (int i = 0; i < recorded.getLength(); i++)
         if (((Element) recorded.item(i)).getAttribute("path").endsWith("/" + image))
           throw new IllegalStateException("Sandbox image belongs to an inventory VM");
     }
     for (int i = 0; i < sources.getLength(); i++) {
-      Element source = (Element) sources.item(i);
-      var attrs = source.getAttributes();
-      for (int j = 0; j < attrs.getLength(); j++) {
-        String value = attrs.item(j).getNodeValue();
-        if (value.contains(id + ".qcow2") || value.contains(id + "-seed.iso")) {
-          throw new IllegalStateException("Another domain references a sandbox volume: " + id);
-        }
-        // Multiple overlays may share a backing store, but a live root disk is never a base.
-        if (image != null
-            && "disk".equals(source.getParentNode().getNodeName())
-            && (value.equals(image) || value.endsWith("/" + image))) {
-          throw new IllegalStateException(
-              "Sandbox image attached directly to another domain: " + image);
-        }
+      checkSource((Element) sources.item(i), id, image);
+    }
+  }
+
+  private void checkNetwork(Document doc, NodeList sources) {
+    var manager = doc.getElementsByTagNameNS(XmlUtil.MNEM_NS, "managedBy");
+    if (manager.getLength() != 1 || !Sandbox.MANAGED_BY.equals(manager.item(0).getTextContent())) {
+      for (int i = 0; i < sources.getLength(); i++)
+        if (network.equals(((Element) sources.item(i)).getAttribute("network")))
+          throw new IllegalStateException("Sandbox network is shared with an ordinary VM");
+    }
+  }
+
+  private static void checkSource(Element source, String id, String image) {
+    var attrs = source.getAttributes();
+    for (int j = 0; j < attrs.getLength(); j++) {
+      String value = attrs.item(j).getNodeValue();
+      if (value.contains(id + ".qcow2") || value.contains(id + "-seed.iso")) {
+        throw new IllegalStateException("Another domain references a sandbox volume: " + id);
+      }
+      // Multiple overlays may share a backing store, but a live root disk is never a base.
+      if (image != null
+          && "disk".equals(source.getParentNode().getNodeName())
+          && (value.equals(image) || value.endsWith("/" + image))) {
+        throw new IllegalStateException(
+            "Sandbox image attached directly to another domain: " + image);
       }
     }
   }
@@ -233,18 +241,22 @@ record Provisioner(Connect connection, String pool, String network, CpuMode cpuM
           || live.isPersistent() != 0) {
         throw new IllegalStateException("Unexpected domain identity, refusing to persist " + id);
       }
-      try {
-        connection.domainDefineXML(xml).free();
-      } catch (LibvirtException failure) {
-        try {
-          if (live.isPersistent() == 0 && live.isActive() == 1) live.destroy();
-        } catch (LibvirtException cleanup) {
-          failure.addSuppressed(cleanup);
-        }
-        throw failure;
-      }
+      persist(live, xml);
     } finally {
       live.free();
+    }
+  }
+
+  private void persist(Domain live, String xml) throws LibvirtException {
+    try {
+      connection.domainDefineXML(xml).free();
+    } catch (LibvirtException failure) {
+      try {
+        if (live.isPersistent() == 0 && live.isActive() == 1) live.destroy();
+      } catch (LibvirtException cleanup) {
+        failure.addSuppressed(cleanup);
+      }
+      throw failure;
     }
   }
 
