@@ -103,15 +103,19 @@ record ProjectSync(Path source, Path destination) {
         if (wanted[i] == '0') continue;
         if (wanted[i] != '1') throw new IOException("Invalid sync response");
         var file = files.get(i);
-        var path = root.resolve(file.path());
-        if (!path.equals(path.toRealPath())) throw new IOException("SOURCE changed during sync");
-        try (var content = Files.newInputStream(path, NOFOLLOW_LINKS)) {
-          if (content.transferTo(out) != file.size())
-            throw new IOException("SOURCE changed during sync");
-        }
+        uploadFile(root, file, out);
         uploaded++;
       }
       return uploaded;
+    }
+  }
+
+  private static void uploadFile(Path root, FileInfo file, OutputStream out) throws IOException {
+    var path = root.resolve(file.path());
+    if (!path.equals(path.toRealPath())) throw new IOException("SOURCE changed during sync");
+    try (var content = Files.newInputStream(path, NOFOLLOW_LINKS)) {
+      if (content.transferTo(out) != file.size())
+        throw new IOException("SOURCE changed during sync");
     }
   }
 
