@@ -72,11 +72,7 @@ final class McpServer {
     if (request.isMissingNode()) return error(NullNode.instance, -32700, "Invalid JSON");
     JsonNode id = request.get("id");
     String method = request.path("method").textValue();
-    if (!"2.0".equals(request.path("jsonrpc").textValue())
-        || method == null
-        || request.has("result")
-        || request.has("error")
-        || (id != null && !id.isTextual() && !id.isIntegralNumber()))
+    if (invalidRequest(request, method, id))
       return error(NullNode.instance, -32600, "Invalid request");
     JsonNode params = request.has("params") ? request.get("params") : JSON.createObjectNode();
     if (id == null) {
@@ -86,6 +82,14 @@ final class McpServer {
     }
     if (!params.isObject()) return error(id, -32602, "Expected an object for params");
     return dispatch(id, method, params);
+  }
+
+  private static boolean invalidRequest(JsonNode request, String method, JsonNode id) {
+    return !"2.0".equals(request.path("jsonrpc").textValue())
+        || method == null
+        || request.has("result")
+        || request.has("error")
+        || (id != null && !id.isTextual() && !id.isIntegralNumber());
   }
 
   private Object dispatch(JsonNode id, String method, JsonNode params) throws InterruptedException {
