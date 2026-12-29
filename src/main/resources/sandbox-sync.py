@@ -29,21 +29,25 @@ def changed(target, info):
     return digest.hexdigest() != info["digest"]
 
 
+def receive_content(temp, info, digest):
+    remaining = info["size"]
+    while remaining:
+        block = sys.stdin.buffer.read(min(65536, remaining))
+        if not block:
+            sys.exit("Incomplete sync transfer")
+        temp.write(block)
+        digest.update(block)
+        remaining -= len(block)
+    if digest.hexdigest() != info["digest"]:
+        sys.exit("SOURCE changed during sync")
+
+
 def receive(target, info):
     digest = hashlib.sha256()
     temp = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
     try:
         with temp:
-            remaining = info["size"]
-            while remaining:
-                block = sys.stdin.buffer.read(min(65536, remaining))
-                if not block:
-                    sys.exit("Incomplete sync transfer")
-                temp.write(block)
-                digest.update(block)
-                remaining -= len(block)
-            if digest.hexdigest() != info["digest"]:
-                sys.exit("SOURCE changed during sync")
+            receive_content(temp, info, digest)
             if info["executable"]:
                 os.fchmod(temp.fileno(), 0o700)
         os.replace(temp.name, target)
