@@ -36,8 +36,11 @@ public class PlanExtraDiskTest {
   }
 
   private static DomainState domain(boolean active, DomainState.Disk... disks) {
-    return new DomainState(
-        "web-01", 2, 2048, "web-01", "1", "mnemosyne", List.of(disks), active, false);
+    return DomainState.builder("web-01", 2, 2048)
+        .metadata("web-01", "1", "mnemosyne")
+        .disks(List.of(disks))
+        .runtime(active, false)
+        .build();
   }
 
   private static DomainState.Disk root() {
@@ -131,16 +134,12 @@ public class PlanExtraDiskTest {
     Server s = server(disk("data", 40));
     s.setName("web-01.prod.lan");
     DomainState d =
-        new DomainState(
-            "web-01.prod.lan",
-            2,
-            2048,
-            "web-01",
-            "1",
-            "mnemosyne",
-            List.of(root(), new DomainState.Disk("vdb", IMAGES + "web-01-data.qcow2", "data")),
-            true,
-            false);
+        DomainState.builder("web-01.prod.lan", 2, 2048)
+            .metadata("web-01", "1", "mnemosyne")
+            .disks(
+                List.of(root(), new DomainState.Disk("vdb", IMAGES + "web-01-data.qcow2", "data")))
+            .runtime(true, false)
+            .build();
     // Act
     Plan result = new Plan(List.of(d), Map.of("web-01", s), false);
     // Assert
@@ -153,16 +152,11 @@ public class PlanExtraDiskTest {
     // The fallback, for a disk attached before serials were written or by hand.
     // Arrange
     DomainState d =
-        new DomainState(
-            "web-01",
-            2,
-            2048,
-            "web-01",
-            "1",
-            "mnemosyne",
-            List.of(root(), new DomainState.Disk("vdb", IMAGES + "web-01-data.qcow2", null)),
-            true,
-            false);
+        DomainState.builder("web-01", 2, 2048)
+            .metadata("web-01", "1", "mnemosyne")
+            .disks(List.of(root(), new DomainState.Disk("vdb", IMAGES + "web-01-data.qcow2", null)))
+            .runtime(true, false)
+            .build();
     // Act
     Plan result = new Plan(List.of(d), Map.of("web-01", server(disk("data", 40))), false);
     // Assert
@@ -211,18 +205,13 @@ public class PlanExtraDiskTest {
     // matters is that the plan names every volume first, so nothing disappears unannounced.
     // Arrange
     DomainState d =
-        new DomainState(
-            "old-db",
-            2,
-            2048,
-            "old-db",
-            "1",
-            "mnemosyne",
-            List.of(
-                new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
-                new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data").markOwned()),
-            false,
-            false);
+        DomainState.builder("old-db", 2, 2048)
+            .metadata("old-db", "1", "mnemosyne")
+            .disks(
+                List.of(
+                    new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
+                    new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data").markOwned()))
+            .build();
     // Act
     Plan result = new Plan(List.of(d), Map.of(), false);
     // Assert
@@ -234,30 +223,18 @@ public class PlanExtraDiskTest {
   void deletingAVmLeavesVolumesItDidNotCreate_andOnesAnotherDomainUses() {
     // Arrange
     DomainState d =
-        new DomainState(
-            "old-db",
-            2,
-            2048,
-            "old-db",
-            "1",
-            "mnemosyne",
-            List.of(
-                new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
-                new DomainState.Disk("vdb", IMAGES + "handmade.qcow2", null),
-                new DomainState.Disk("vdc", IMAGES + "shared.raw", null).markOwned()),
-            false,
-            false);
+        DomainState.builder("old-db", 2, 2048)
+            .metadata("old-db", "1", "mnemosyne")
+            .disks(
+                List.of(
+                    new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
+                    new DomainState.Disk("vdb", IMAGES + "handmade.qcow2", null),
+                    new DomainState.Disk("vdc", IMAGES + "shared.raw", null).markOwned()))
+            .build();
     DomainState other =
-        new DomainState(
-            "legacy",
-            1,
-            1024,
-            null,
-            null,
-            null,
-            List.of(new DomainState.Disk("vda", IMAGES + "shared.raw", null)),
-            false,
-            false);
+        DomainState.builder("legacy", 1, 1024)
+            .disks(List.of(new DomainState.Disk("vda", IMAGES + "shared.raw", null)))
+            .build();
     // Act
     Plan result = new Plan(List.of(d, other), Map.of(), false);
     // Assert
@@ -274,17 +251,11 @@ public class PlanExtraDiskTest {
   void aRecordedVolumeDetachedByHand_isListedUnderTheDelete_andKeptEvenWithPurge() {
     // Arrange
     DomainState d =
-        new DomainState(
-            "old-db",
-            2,
-            2048,
-            "old-db",
-            "1",
-            "mnemosyne",
-            List.of(new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned()),
-            false,
-            false,
-            List.of(IMAGES + "old-db-cache.qcow2"));
+        DomainState.builder("old-db", 2, 2048)
+            .metadata("old-db", "1", "mnemosyne")
+            .disks(List.of(new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned()))
+            .detachedOwned(List.of(IMAGES + "old-db-cache.qcow2"))
+            .build();
     // Act
     Plan result = new Plan(List.of(d), Map.of(), false, true);
     // Assert
@@ -299,20 +270,14 @@ public class PlanExtraDiskTest {
   void deletingAVmLeavesTheVolumesItReused_attachedOrNot_andSaysSo() {
     // Arrange
     DomainState d =
-        new DomainState(
-            "old-db",
-            2,
-            2048,
-            "old-db",
-            "1",
-            "mnemosyne",
-            List.of(
-                new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
-                new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data")),
-            false,
-            false,
-            List.of(),
-            List.of(IMAGES + "old-db-data.qcow2", IMAGES + "old-db-cache.qcow2"));
+        DomainState.builder("old-db", 2, 2048)
+            .metadata("old-db", "1", "mnemosyne")
+            .disks(
+                List.of(
+                    new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
+                    new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data")))
+            .reusedPaths(List.of(IMAGES + "old-db-data.qcow2", IMAGES + "old-db-cache.qcow2"))
+            .build();
     // Act
     Plan result = new Plan(List.of(d), Map.of(), false);
     // Assert
@@ -329,29 +294,17 @@ public class PlanExtraDiskTest {
   void purgeDisks_takesEveryVolume_butStillNotOneAnotherDomainUses() {
     // Arrange: an adopted VM, nothing recorded as created by Mnemosyne
     DomainState d =
-        new DomainState(
-            "legacy-01",
-            1,
-            1024,
-            "legacy-01",
-            "1",
-            "mnemosyne",
-            List.of(
-                new DomainState.Disk("vda", IMAGES + "legacy-01-disk0.img", null),
-                new DomainState.Disk("vdb", IMAGES + "shared.raw", null)),
-            false,
-            false);
+        DomainState.builder("legacy-01", 1, 1024)
+            .metadata("legacy-01", "1", "mnemosyne")
+            .disks(
+                List.of(
+                    new DomainState.Disk("vda", IMAGES + "legacy-01-disk0.img", null),
+                    new DomainState.Disk("vdb", IMAGES + "shared.raw", null)))
+            .build();
     DomainState other =
-        new DomainState(
-            "legacy-02",
-            1,
-            1024,
-            null,
-            null,
-            null,
-            List.of(new DomainState.Disk("vda", IMAGES + "shared.raw", null)),
-            false,
-            false);
+        DomainState.builder("legacy-02", 1, 1024)
+            .disks(List.of(new DomainState.Disk("vda", IMAGES + "shared.raw", null)))
+            .build();
     // Act
     Plan result = new Plan(List.of(d, other), Map.of(), false, true);
     // Assert
@@ -366,16 +319,10 @@ public class PlanExtraDiskTest {
     // --no-delete is the escape hatch for exactly this fear.
     // Arrange
     DomainState d =
-        new DomainState(
-            "old-db",
-            2,
-            2048,
-            "old-db",
-            "1",
-            "mnemosyne",
-            List.of(new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data")),
-            false,
-            false);
+        DomainState.builder("old-db", 2, 2048)
+            .metadata("old-db", "1", "mnemosyne")
+            .disks(List.of(new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data")))
+            .build();
     // Act
     Plan result = new Plan(List.of(d), Map.of(), true);
     // Assert
@@ -398,16 +345,10 @@ public class PlanExtraDiskTest {
   void anUnmanagedDomainIsNeverDiffedForDisks() {
     // Arrange
     DomainState unmanaged =
-        new DomainState(
-            "web-01",
-            2,
-            2048,
-            null,
-            null,
-            null,
-            List.of(root(), attached("vdb", "x")),
-            true,
-            false);
+        DomainState.builder("web-01", 2, 2048)
+            .disks(List.of(root(), attached("vdb", "x")))
+            .runtime(true, false)
+            .build();
     // Act
     Plan result = new Plan(List.of(unmanaged), Map.of("web-01", server(disk("data", 40))), false);
     // Assert

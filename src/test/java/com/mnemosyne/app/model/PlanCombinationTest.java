@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import static com.mnemosyne.app.testutil.TestData.runningDomain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
@@ -45,12 +46,11 @@ class PlanCombinationTest {
   }
 
   private static DomainState managed(String id, InitMarker init, Disk... disks) {
-    return new DomainState(
-        id, 2, 2048, id, "1", "mnemosyne", List.of(disks), true, false, List.of(), List.of(), init);
+    return runningDomain(id, 2, 2048, disks).metadata(id, "1", "mnemosyne").init(init).build();
   }
 
   private static DomainState unmanaged(String name, String owner, Disk... disks) {
-    return new DomainState(name, 2, 2048, null, null, owner, List.of(disks), true, false);
+    return runningDomain(name, 2, 2048, disks).metadata(null, null, owner).build();
   }
 
   private static DomainState drift(String id, InitMarker init, String dataPath) {
@@ -154,27 +154,22 @@ class PlanCombinationTest {
   }
 
   private static DomainState retiredPending() {
-    return new DomainState(
-        "old-01",
-        2,
-        2048,
-        "retired",
-        "1",
-        "mnemosyne",
-        List.of(
-            new Disk("vda", "/img/root.qcow2", null).markOwned(),
-            new Disk("vdb", "/img/manual.raw", null),
-            new Disk("vdc", "/img/data.qcow2", "data"),
-            new Disk("vdd", "/img/" + SB + ".qcow2", null),
-            new Disk("vde", "/img/managed.raw", null).markOwned(),
-            new Disk("vdf", "/img/unmanaged.raw", null),
-            new Disk("vdg", "/img/lab.raw", null).markOwned(),
-            new Disk("vdh", "/legacy/" + SB + ".qcow2", null).markOwned()),
-        false,
-        false,
-        List.of("/img/detached.raw"),
-        List.of("/img/data.qcow2", "/img/reused.raw"),
-        PENDING);
+    return DomainState.builder("old-01", 2, 2048)
+        .metadata("retired", "1", "mnemosyne")
+        .disks(
+            List.of(
+                new Disk("vda", "/img/root.qcow2", null).markOwned(),
+                new Disk("vdb", "/img/manual.raw", null),
+                new Disk("vdc", "/img/data.qcow2", "data"),
+                new Disk("vdd", "/img/" + SB + ".qcow2", null),
+                new Disk("vde", "/img/managed.raw", null).markOwned(),
+                new Disk("vdf", "/img/unmanaged.raw", null),
+                new Disk("vdg", "/img/lab.raw", null).markOwned(),
+                new Disk("vdh", "/legacy/" + SB + ".qcow2", null).markOwned()))
+        .detachedOwned(List.of("/img/detached.raw"))
+        .reusedPaths(List.of("/img/data.qcow2", "/img/reused.raw"))
+        .init(PENDING)
+        .build();
   }
 
   @ParameterizedTest

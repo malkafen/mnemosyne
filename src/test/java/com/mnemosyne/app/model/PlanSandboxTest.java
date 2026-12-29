@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import static com.mnemosyne.app.testutil.TestData.runningDomain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayOutputStream;
@@ -40,12 +41,11 @@ public class PlanSandboxTest {
   }
 
   private static DomainState sandbox(String name, DomainState.Disk... disks) {
-    return new DomainState(
-        name, 2, 2048, null, null, Sandbox.MANAGED_BY, List.of(disks), true, false);
+    return runningDomain(name, 2, 2048, disks).metadata(null, null, Sandbox.MANAGED_BY).build();
   }
 
   private static DomainState managed(String id, String name, int cpu, DomainState.Disk... disks) {
-    return new DomainState(name, cpu, 2048, id, "1", "mnemosyne", List.of(disks), true, false);
+    return runningDomain(name, cpu, 2048, disks).metadata(id, "1", "mnemosyne").build();
   }
 
   private static DomainState.Disk disk(String target, String volName) {
@@ -105,7 +105,7 @@ public class PlanSandboxTest {
 
   @Test
   void reservedName_onAnUnmanagedDomain_isNotAdopted_andJoinPrintsItBlocked() {
-    DomainState bare = new DomainState(SB, 2, 2048, null, null, null, List.of(), true, false);
+    DomainState bare = runningDomain(SB, 2, 2048).build();
     Plan plan = new Plan(List.of(bare, sandbox("other")), inventory(server(SB)), false);
     String out = print(plan, true, preflightOf(plan));
     assertThat(plan.getToAdopt()).isEmpty();
@@ -164,8 +164,7 @@ public class PlanSandboxTest {
   @Test
   void joinRefusesAnOrdinaryDomainWithASandboxDisk() {
     DomainState bare =
-        new DomainState(
-            "web", 2, 2048, null, null, null, List.of(disk("vdb", SB + "-seed.iso")), false, false);
+        DomainState.builder("web", 2, 2048).disks(List.of(disk("vdb", SB + "-seed.iso"))).build();
     Plan plan = new Plan(List.of(bare), inventory(server("web")), false);
     assertThat(plan.getToAdopt()).isEmpty();
     assertThat(print(plan, true, preflightOf(plan)))
@@ -190,8 +189,7 @@ public class PlanSandboxTest {
 
   @Test
   void ordinaryAdoption_andCreation_areUnchanged() {
-    DomainState legacy =
-        new DomainState("legacy", 2, 2048, null, null, null, List.of(), true, false);
+    DomainState legacy = runningDomain("legacy", 2, 2048).build();
     Plan plan =
         new Plan(List.of(legacy, sandbox(SB)), inventory(server("legacy"), server("web")), false);
     assertThat(plan.getToAdopt()).containsOnlyKeys("legacy");

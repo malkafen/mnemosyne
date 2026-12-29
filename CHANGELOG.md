@@ -10,6 +10,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 - Java API users must [pass an open libvirt connection to Harmonia](docs/harmonia-migration.md)
   and recompile. The CLI and inventory format are unchanged.
+- Java callers of the removed 9- to 12-argument `DomainState` constructors must
+  [switch to `DomainState.builder`](docs/domain-state-migration.md) and recompile.
 
 ## [0.6.0] - 2026-12-29
 

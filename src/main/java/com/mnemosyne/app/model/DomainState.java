@@ -19,8 +19,9 @@ import java.util.Optional;
  * when Mnemosyne asked for it, attached, and never created by Mnemosyne. Such a volume is never
  * owned, so it is never deleted with the domain, attached or not. *
  *
- * <p>{@code init} is the {@code <mnem:init>} marker, or null when a domain carries none. The
- * shorter constructors, for snapshots built in code, assume a finished initialization.
+ * <p>{@code init} is the {@code <mnem:init>} marker, or null when a domain carries none. The {@link
+ * #builder(String, int, long) builder} assumes a finished initialization unless given an explicit
+ * marker or null.
  */
 public record DomainState(
     String name,
@@ -38,105 +39,9 @@ public record DomainState(
     InitMarker init,
     String uuid) {
 
-  public DomainState(
-      String name,
-      int cpu,
-      long ram,
-      String serverId,
-      String specVersion,
-      String managedBy,
-      List<Disk> disks,
-      boolean active,
-      boolean autostart,
-      List<String> detachedOwned,
-      List<String> reusedPaths,
-      InitMarker init) {
-    this(
-        name,
-        cpu,
-        null,
-        ram,
-        serverId,
-        specVersion,
-        managedBy,
-        disks,
-        active,
-        autostart,
-        detachedOwned,
-        reusedPaths,
-        init,
-        null);
-  }
-
-  /** A snapshot whose initialization is not in question. */
-  public DomainState(
-      String name,
-      int cpu,
-      long ram,
-      String serverId,
-      String specVersion,
-      String managedBy,
-      List<Disk> disks,
-      boolean active,
-      boolean autostart,
-      List<String> detachedOwned,
-      List<String> reusedPaths) {
-    this(
-        name,
-        cpu,
-        ram,
-        serverId,
-        specVersion,
-        managedBy,
-        disks,
-        active,
-        autostart,
-        detachedOwned,
-        reusedPaths,
-        InitMarker.ASSUMED_FINISHED);
-  }
-
-  /** A snapshot with no volumes recorded as reused. */
-  public DomainState(
-      String name,
-      int cpu,
-      long ram,
-      String serverId,
-      String specVersion,
-      String managedBy,
-      List<Disk> disks,
-      boolean active,
-      boolean autostart,
-      List<String> detachedOwned) {
-    this(
-        name,
-        cpu,
-        ram,
-        serverId,
-        specVersion,
-        managedBy,
-        disks,
-        active,
-        autostart,
-        detachedOwned,
-        List.of());
-  }
-
-  /**
-   * A snapshot with no recorded volumes detached from the domain, which is every domain but one
-   * whose disk Mnemosyne created was later detached by hand.
-   */
-  public DomainState(
-      String name,
-      int cpu,
-      long ram,
-      String serverId,
-      String specVersion,
-      String managedBy,
-      List<Disk> disks,
-      boolean active,
-      boolean autostart) {
-    this(name, cpu, ram, serverId, specVersion, managedBy, disks, active, autostart, List.of());
+  /** Starts a snapshot with the domain name, vCPU count and RAM in MiB. */
+  public static DomainStateBuilder builder(String name, int cpu, long ram) {
+    return new DomainStateBuilder(name, cpu, ram);
   }
 
   /**

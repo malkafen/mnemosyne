@@ -88,8 +88,10 @@ public class PlanTest {
   }
 
   private static DomainState domain(int cpu, long ram, boolean active, boolean autostart) {
-    return new DomainState(
-        "web-01", cpu, ram, "web-01", "1", "mnemosyne", List.of(), active, autostart);
+    return DomainState.builder("web-01", cpu, ram)
+        .metadata("web-01", "1", "mnemosyne")
+        .runtime(active, autostart)
+        .build();
   }
 
   @Test

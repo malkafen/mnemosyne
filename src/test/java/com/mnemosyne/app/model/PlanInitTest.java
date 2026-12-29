@@ -42,19 +42,11 @@ public class PlanInitTest {
   }
 
   private static DomainState domain(InitMarker init) {
-    return new DomainState(
-        "web-01",
-        2,
-        2048,
-        "web-01",
-        "1",
-        "mnemosyne",
-        List.of(new DomainState.Disk("vda", "/img/web-01.qcow2", null).markOwned()),
-        false,
-        false,
-        List.of(),
-        List.of(),
-        init);
+    return DomainState.builder("web-01", 2, 2048)
+        .metadata("web-01", "1", "mnemosyne")
+        .disks(List.of(new DomainState.Disk("vda", "/img/web-01.qcow2", null).markOwned()))
+        .init(init)
+        .build();
   }
 
   private static Plan plan(int cpu, InitMarker init) {
