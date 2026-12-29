@@ -70,11 +70,14 @@ class MacHostTest(unittest.TestCase):
                 self.request.update(owner=owner)
                 lease = dict(self.lease, id="sb-" + "b" * 32, owner=owner)
                 preview = dict(image=self.base.name, guests=[dict(self.guest, lease=lease)])
-                for action, data in (("doctor", doctor), ("preview", preview)):
-                    with self.subTest(owner=owner, action=action), self.assertRaisesRegex(ValueError, "slots"):
-                        self.invoke(action, data)
+                self.assert_no_slots(owner, doctor, preview)
         self.assertCountEqual(self.root.iterdir(), [self.base, self.vm])
         self.assertEqual(mac.read(self.vm), self.lease)
+
+    def assert_no_slots(self, owner, doctor, preview):
+        for action, data in (("doctor", doctor), ("preview", preview)):
+            with self.subTest(owner=owner, action=action), self.assertRaisesRegex(ValueError, "slots"):
+                self.invoke(action, data)
 
     def test_read_only_standalone_base_must_fit(self):
         with patch.object(mac, "run", return_value='{"virtual-size": 4294967296}'):
