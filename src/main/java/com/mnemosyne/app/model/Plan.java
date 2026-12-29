@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.Getter;
@@ -113,26 +114,30 @@ public final class Plan {
     }
 
     public String diff() {
-      StringBuilder sb = new StringBuilder();
-      if (nameChanged()) sb.append(String.format(", name %s->%s", actual.name(), server.getName()));
-      if (cpuChanged()) sb.append(String.format(", cpu %d->%d", actual.cpu(), server.getCpu()));
+      var changes = new StringJoiner(", ");
+      if (nameChanged()) changes.add(String.format("name %s->%s", actual.name(), server.getName()));
+      if (cpuChanged()) changes.add(String.format("cpu %d->%d", actual.cpu(), server.getCpu()));
       if (cpuModeChanged()) {
         String previous = actual.cpuMode() == null ? "default" : actual.cpuMode();
-        sb.append(String.format(", cpuMode %s->%s", previous, server.getCpuMode().value()));
+        changes.add(String.format("cpuMode %s->%s", previous, server.getCpuMode().value()));
       }
-      if (ramChanged()) sb.append(String.format(", ram %d->%d", actual.ram(), server.getRam()));
+      if (ramChanged()) changes.add(String.format("ram %d->%d", actual.ram(), server.getRam()));
       if (autostartChanged())
-        sb.append(String.format(", autostart %b->%b", actual.autostart(), server.getAutostart()));
+        changes.add(String.format("autostart %b->%b", actual.autostart(), server.getAutostart()));
       if (powerChanged())
-        sb.append(
-            String.format(", power %s->%s", power(actual.active()), power(server.isLaunch())));
+        changes.add(
+            String.format("power %s->%s", power(actual.active()), power(server.isLaunch())));
+      addDiskChanges(changes);
+      return changes.toString();
+    }
+
+    private void addDiskChanges(StringJoiner changes) {
       for (DiskAttach a : toAttach)
-        sb.append(
+        changes.add(
             String.format(
-                ", attach '%s' %dG as %s", a.disk().getName(), a.disk().getSize(), a.target()));
+                "attach '%s' %dG as %s", a.disk().getName(), a.disk().getSize(), a.target()));
       for (DiskGrow g : toGrow)
-        sb.append(String.format(", grow %s %dG->%dG", g.label(), g.fromGiB(), g.toGiB()));
-      return sb.length() == 0 ? "" : sb.substring(2);
+        changes.add(String.format("grow %s %dG->%dG", g.label(), g.fromGiB(), g.toGiB()));
     }
 
     private static String power(boolean on) {
