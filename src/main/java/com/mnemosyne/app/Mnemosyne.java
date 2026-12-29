@@ -7,6 +7,7 @@ import com.mnemosyne.app.libvirt.Hypervisor;
 import com.mnemosyne.app.model.*;
 import com.mnemosyne.app.output.Report;
 import jakarta.validation.*;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
+import org.libvirt.LibvirtException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -76,71 +78,78 @@ class Mnemosyne {
     initValidator();
     mnemones = loadAndValidate(config);
     try {
-      for (Mnemon m : mnemones) {
-        Harmonia h =
-            new Harmonia(
-                m.getGroup(),
-                Hypervisor.connect(
-                    m.getUser(),
-                    m.getKey(),
-                    m.getHost(),
-                    m.getPort(),
-                    config.isSkipHostKeyCheck()));
-        irides.add(new Iris(m, h));
-      }
-      Harmonia.refuseSharedHypervisors(irides.stream().map(Iris::harmonia).toList());
-
-      Report.heading("Plan");
-      int blocked = 0;
-      for (Iris i : irides) {
-        Plan plan =
-            i.harmonia.plan(
-                i.mnemon().getServers(), config.isDeleteDisable(), config.isPurgeDisks());
-        Preflight preflight = config.isJoin() ? i.harmonia.joinPreflight() : i.harmonia.preflight();
-        printPlan(i.mnemon(), plan, config.isJoin(), preflight);
-        if (!preflight.ok()) blocked++;
-      }
-      if (blocked > 0) stop(blocked);
-
-      if (config.isPlanOnly()) {
-        List<String> initPending = pendingInit();
-        List<String> unjoined = unjoined(config.isJoin());
-        if (initPending.isEmpty() && unjoined.isEmpty()) return EXIT_OK;
-        if (!initPending.isEmpty())
-          System.out.printf(
-              "%d server(s) never finished initialization: %s.%n",
-              initPending.size(), String.join(", ", initPending));
-        if (!unjoined.isEmpty())
-          System.out.printf(
-              "%d server(s) have their name taken by an unmanaged domain: %s.%n",
-              unjoined.size(), String.join(", ", unjoined));
-        return EXIT_INCOMPLETE;
-      }
-      CloudInitServer.start(config.getHttpPort());
-      confirmWindow();
-
-      Report.heading("Applied");
-      for (Iris i : irides) {
-        if (config.isJoin()) i.harmonia.join(config.getParallel());
-        else i.harmonia().reconcile(config.getParallel());
-      }
-      log.info("All {} mnemones provisioned. Waiting cloud-init is done...", mnemones.size());
-      boolean cloudInitOk =
-          CloudInitServer.waitForCloudInit(Duration.ofMinutes(config.getInitTimeout())).get();
-      if (!cloudInitOk) {
-        log.error("cloud-init did not finish on all servers — see warnings above");
-      }
-
-      // Settling happens whatever cloud-init did - a launch:false VM must not be left running
-      // against the inventory - and its own failures count towards the exit code below.
-      if (irides.stream().anyMatch(i -> i.harmonia().hasPendingStop())) {
-        Report.heading("Settled");
-        for (Iris i : irides) i.harmonia().settle(config.getParallel());
-      }
-      return outcome(cloudInitOk, unjoined(config.isJoin()));
+      connect(config);
+      plan(config);
+      if (config.isPlanOnly()) return previewOutcome(config);
+      return apply(config);
     } finally {
       shutdown();
     }
+  }
+
+  private void connect(Config config) throws IOException, LibvirtException {
+    for (Mnemon m : mnemones) {
+      Harmonia h =
+          new Harmonia(
+              m.getGroup(),
+              Hypervisor.connect(
+                  m.getUser(), m.getKey(), m.getHost(), m.getPort(), config.isSkipHostKeyCheck()));
+      irides.add(new Iris(m, h));
+    }
+    Harmonia.refuseSharedHypervisors(irides.stream().map(Iris::harmonia).toList());
+  }
+
+  private void plan(Config config) throws LibvirtException {
+    Report.heading("Plan");
+    int blocked = 0;
+    for (Iris i : irides) {
+      Plan plan =
+          i.harmonia.plan(i.mnemon().getServers(), config.isDeleteDisable(), config.isPurgeDisks());
+      Preflight preflight = config.isJoin() ? i.harmonia.joinPreflight() : i.harmonia.preflight();
+      printPlan(i.mnemon(), plan, config.isJoin(), preflight);
+      if (!preflight.ok()) blocked++;
+    }
+    if (blocked > 0) stop(blocked);
+  }
+
+  private int previewOutcome(Config config) {
+    List<String> initPending = pendingInit();
+    List<String> unjoined = unjoined(config.isJoin());
+    if (initPending.isEmpty() && unjoined.isEmpty()) return EXIT_OK;
+    if (!initPending.isEmpty())
+      System.out.printf(
+          "%d server(s) never finished initialization: %s.%n",
+          initPending.size(), String.join(", ", initPending));
+    if (!unjoined.isEmpty())
+      System.out.printf(
+          "%d server(s) have their name taken by an unmanaged domain: %s.%n",
+          unjoined.size(), String.join(", ", unjoined));
+    return EXIT_INCOMPLETE;
+  }
+
+  private int apply(Config config) throws Exception {
+    CloudInitServer.start(config.getHttpPort());
+    confirmWindow();
+
+    Report.heading("Applied");
+    for (Iris i : irides) {
+      if (config.isJoin()) i.harmonia.join(config.getParallel());
+      else i.harmonia().reconcile(config.getParallel());
+    }
+    log.info("All {} mnemones provisioned. Waiting cloud-init is done...", mnemones.size());
+    boolean cloudInitOk =
+        CloudInitServer.waitForCloudInit(Duration.ofMinutes(config.getInitTimeout())).get();
+    if (!cloudInitOk) {
+      log.error("cloud-init did not finish on all servers — see warnings above");
+    }
+
+    // Settling happens whatever cloud-init did - a launch:false VM must not be left running
+    // against the inventory - and its own failures count towards the exit code below.
+    if (irides.stream().anyMatch(i -> i.harmonia().hasPendingStop())) {
+      Report.heading("Settled");
+      for (Iris i : irides) i.harmonia().settle(config.getParallel());
+    }
+    return outcome(cloudInitOk, unjoined(config.isJoin()));
   }
 
   private static void printPlan(Mnemon group, Plan plan, boolean join, Preflight preflight) {
@@ -177,12 +186,7 @@ class Mnemosyne {
 
     StringJoiner why = new StringJoiner(", ");
     if (skipped > 0) why.add(skipped + " entr" + (skipped == 1 ? "y" : "ies") + " skipped");
-    if (!pending.isEmpty())
-      why.add(
-          String.format(
-              "cloud-init did not finish on %d server(s): %s",
-              pending.size(), String.join(", ", pending)));
-    else if (!cloudInitOk) why.add("the wait for cloud-init did not complete");
+    describeCloudInit(why, cloudInitOk, pending);
     if (!initPending.isEmpty())
       why.add(
           String.format(
@@ -196,6 +200,16 @@ class Mnemosyne {
 
     System.out.printf("%nRun finished incomplete: %s.%n", why);
     return EXIT_INCOMPLETE;
+  }
+
+  private static void describeCloudInit(
+      StringJoiner why, boolean cloudInitOk, List<String> pending) {
+    if (!pending.isEmpty())
+      why.add(
+          String.format(
+              "cloud-init did not finish on %d server(s): %s",
+              pending.size(), String.join(", ", pending)));
+    else if (!cloudInitOk) why.add("the wait for cloud-init did not complete");
   }
 
   /**

@@ -23,8 +23,8 @@ final class InventoryCli {
       // A bad value nobody typed is otherwise reported as if it had been an argument.
       String variable = env.source(e.getArgSpec());
       cmd.getErr().println(e.getMessage() + (variable == null ? "" : " (from " + variable + ")"));
-      e.getCommandLine().usage(cmd.getErr()); // print usage
-      System.exit(cmd.getCommandSpec().exitCodeOnInvalidInput()); // = 2
+      e.getCommandLine().usage(cmd.getErr());
+      System.exit(cmd.getCommandSpec().exitCodeOnInvalidInput());
       return null;
     }
 
@@ -34,21 +34,7 @@ final class InventoryCli {
       return null;
     }
 
-    if (config.getParallel() < 1) {
-      invalid(cmd, env, "--parallel", "must be at least 1");
-      return null;
-    }
-
-    if (config.getHttpPort() < 1 || config.getHttpPort() > 65535) {
-      invalid(cmd, env, "--http-port", "must be between 1 and 65535");
-      return null;
-    }
-
-    if (config.getInitTimeout() < 1 || config.getInitTimeout() > 1440) {
-      invalid(cmd, env, "--init-timeout", "must be between 1 and 1440 minutes");
-      return null;
-    }
-
+    if (!valid(config, cmd, env)) return null;
     if (config.isVerbose()) {
       enableDebugLogging();
       logSettings(cmd, env);
@@ -57,15 +43,33 @@ final class InventoryCli {
     return config;
   }
 
+  private static boolean valid(Config config, CommandLine cmd, Config.EnvDefaults env) {
+    if (config.getParallel() < 1) {
+      invalid(cmd, env, "--parallel", "must be at least 1");
+      return false;
+    }
+
+    if (config.getHttpPort() < 1 || config.getHttpPort() > 65535) {
+      invalid(cmd, env, "--http-port", "must be between 1 and 65535");
+      return false;
+    }
+
+    if (config.getInitTimeout() < 1 || config.getInitTimeout() > 1440) {
+      invalid(cmd, env, "--init-timeout", "must be between 1 and 1440 minutes");
+      return false;
+    }
+
+    return true;
+  }
+
   /** Refuses a value out of range, naming the variable it came from when nobody typed it. */
   private static void invalid(CommandLine cmd, Config.EnvDefaults env, String option, String rule) {
     String variable = env.source(cmd.getCommandSpec().findOption(option));
     cmd.getErr()
         .println(option + " " + rule + (variable == null ? "" : " (from " + variable + ")"));
-    System.exit(cmd.getCommandSpec().exitCodeOnInvalidInput()); // = 2
+    System.exit(cmd.getCommandSpec().exitCodeOnInvalidInput());
   }
 
-  /** What each option ended up as and who decided it, so an override can be seen, not guessed. */
   private static void logSettings(CommandLine cmd, Config.EnvDefaults env) {
     for (OptionSpec o : cmd.getCommandSpec().options()) {
       if (o.usageHelp() || o.versionHelp()) continue;
