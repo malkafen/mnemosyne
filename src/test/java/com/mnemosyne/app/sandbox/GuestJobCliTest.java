@@ -337,6 +337,29 @@ class GuestJobCliTest {
     verify(domain).free();
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"stdout", "stderr"})
+  void liveLogsRejectNonBooleanTruncationFlags(String stream) throws Exception {
+    var logs =
+        JSON.createObjectNode()
+            .put("id", ID)
+            .put("job", UNKNOWN)
+            .put("status", "running")
+            .putNull("exitCode")
+            .put("stdout", "")
+            .put("stderr", "")
+            .put("stdoutTruncated", false)
+            .put("stderrTruncated", false)
+            .put(stream + "Truncated", "false");
+    transport = command -> "printf '%s' '" + logs + "'";
+
+    var reply = cli(1, "job-logs", ID, UNKNOWN);
+    assertThat(reply.output()).isNull();
+    assertThat(reply.errors()).hasSize(1);
+    assertThat(reply.errors().get(0).path("message").asText())
+        .isEqualTo("Invalid guest job response");
+  }
+
   @Test
   void transportOutputMustBeBoundedAndCannotBecomeAFalseSuccess() throws Exception {
     transport = command -> "echo fixture >&2; printf '%1100000s' x";
