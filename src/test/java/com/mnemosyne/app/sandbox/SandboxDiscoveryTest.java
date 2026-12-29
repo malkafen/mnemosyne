@@ -80,6 +80,20 @@ class SandboxDiscoveryTest {
   }
 
   @Test
+  void describesStreamingCommandsAndTheirInputAndOutputModes() throws Exception {
+    var commands =
+        new ObjectMapper()
+            .readTree(output("capabilities", "-f", SandboxCliTest.FILE))
+            .path("commands");
+    for (String name : List.of("run", "agent", "task"))
+      assertThat(commands.path(name).path("output").asText()).as(name).isEqualTo("stream");
+    assertThat(commands.at("/agent/stdin").asText()).isEqualTo("prompt");
+    assertThat(commands.at("/task/outputByOption/--dry-run").asText()).isEqualTo("json");
+    assertThat(commands.at("/mcp/output").asText()).isEqualTo("json-rpc");
+    assertThat(commands.at("/job-start/output").asText()).isEqualTo("json");
+  }
+
+  @Test
   void describesSelectorChoicesAndIdMultiplicity() throws Exception {
     var mapper = new ObjectMapper();
     var commands =
