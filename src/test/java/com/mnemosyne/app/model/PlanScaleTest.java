@@ -56,7 +56,11 @@ public class PlanScaleTest {
         disks.add(new DomainState.Disk("vdz", "/img/" + id + "-stranger.qcow2", null));
 
       actual.add(
-          new DomainState(id, 2, 2048, id, "1", "mnemosyne", List.copyOf(disks), true, false));
+          DomainState.builder(id, 2, 2048)
+              .metadata(id, "1", "mnemosyne")
+              .disks(List.copyOf(disks))
+              .runtime(true, false)
+              .build());
     }
     return new Plan(actual, servers, false);
   }

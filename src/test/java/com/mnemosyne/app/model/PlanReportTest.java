@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import static com.mnemosyne.app.testutil.TestData.runningDomain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.mnemosyne.app.model.DomainState.Disk;
@@ -45,16 +46,15 @@ class PlanReportTest {
   }
 
   private static DomainState managed(String id, Disk... disks) {
-    return new DomainState(id, 2, 2048, id, "1", "mnemosyne", List.of(disks), true, false);
+    return runningDomain(id, 2, 2048, disks).metadata(id, "1", "mnemosyne").build();
   }
 
   private static DomainState unmanaged(String name, Disk... disks) {
-    return new DomainState(name, 2, 2048, null, null, null, List.of(disks), true, false);
+    return runningDomain(name, 2, 2048, disks).build();
   }
 
   private static DomainState initializing(String id, InitMarker marker) {
-    return new DomainState(
-        id, 2, 2048, id, "1", "mnemosyne", List.of(), true, false, List.of(), List.of(), marker);
+    return runningDomain(id, 2, 2048).metadata(id, "1", "mnemosyne").init(marker).build();
   }
 
   private static DomainState withNote(String id) {
@@ -65,22 +65,17 @@ class PlanReportTest {
   }
 
   private static DomainState retired() {
-    return new DomainState(
-        "old-01",
-        2,
-        2048,
-        "retired",
-        "1",
-        "mnemosyne",
-        List.of(
-            new Disk("vda", "/img/root.qcow2", null).markOwned(),
-            new Disk("vdb", "/img/manual.raw", null),
-            new Disk("vdc", "/img/shared.raw", null).markOwned(),
-            new Disk("vdd", "/img/data.qcow2", "data")),
-        false,
-        false,
-        List.of("/img/cache.raw"),
-        List.of("/img/data.qcow2", "/img/archive.raw"));
+    return DomainState.builder("old-01", 2, 2048)
+        .metadata("retired", "1", "mnemosyne")
+        .disks(
+            List.of(
+                new Disk("vda", "/img/root.qcow2", null).markOwned(),
+                new Disk("vdb", "/img/manual.raw", null),
+                new Disk("vdc", "/img/shared.raw", null).markOwned(),
+                new Disk("vdd", "/img/data.qcow2", "data")))
+        .detachedOwned(List.of("/img/cache.raw"))
+        .reusedPaths(List.of("/img/data.qcow2", "/img/archive.raw"))
+        .build();
   }
 
   private static List<DomainState> domains() {

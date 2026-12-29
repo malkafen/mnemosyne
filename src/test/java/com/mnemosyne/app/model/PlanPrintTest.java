@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import static com.mnemosyne.app.testutil.TestData.runningDomain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayOutputStream;
@@ -37,7 +38,7 @@ public class PlanPrintTest {
   }
 
   private static DomainState managed(String id, DomainState.Disk... disks) {
-    return new DomainState(id, 2, 2048, id, "1", "mnemosyne", List.of(disks), true, false);
+    return runningDomain(id, 2, 2048, disks).metadata(id, "1", "mnemosyne").build();
   }
 
   private static String print(Plan plan) {
@@ -226,8 +227,7 @@ public class PlanPrintTest {
     // Arrange
     Server s = server("web1");
     s.setName("web1");
-    DomainState foreign =
-        new DomainState("web1", 2, 2048, null, null, null, List.of(), true, false);
+    DomainState foreign = runningDomain("web1", 2, 2048).build();
     Plan plan = new Plan(List.of(foreign), Map.of("web1", s), false);
     // Act
     String out = print(plan);

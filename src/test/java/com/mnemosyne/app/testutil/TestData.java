@@ -1,6 +1,7 @@
 package com.mnemosyne.app.testutil;
 
 import com.mnemosyne.app.model.DomainState;
+import com.mnemosyne.app.model.DomainStateBuilder;
 import com.mnemosyne.app.model.Server;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,34 +48,24 @@ public final class TestData {
     return servers;
   }
 
+  public static DomainStateBuilder runningDomain(
+      String name, int cpu, long ram, DomainState.Disk... disks) {
+    return DomainState.builder(name, cpu, ram).disks(List.of(disks)).runtime(true, false);
+  }
+
   // Every sample server keeps the default launch:true and an unset autostart, so the domains are
   // running and their autostart is left out of the diff.
   public static List<DomainState> sampleDomainStates() {
     return new ArrayList<>(
         List.of(
-            new DomainState(
-                "toUpdate",
-                testCpu + 1,
-                testRam,
-                "toUpdate",
-                "1",
-                "mnemosyne",
-                List.of(),
-                true,
-                false),
-            new DomainState(
-                "toDelete-vm",
-                testCpu,
-                testRam,
-                "toDelete-id",
-                "1",
-                "mnemosyne",
-                DISKS,
-                true,
-                false),
-            new DomainState(
-                "neverToDelete", testCpu, testRam, null, null, null, List.of(), true, false),
-            new DomainState(
-                "toAdopt", testCpu, testRam, null, null, null, List.of(), true, false)));
+            runningDomain("toUpdate", testCpu + 1, testRam)
+                .metadata("toUpdate", "1", "mnemosyne")
+                .build(),
+            runningDomain("toDelete-vm", testCpu, testRam)
+                .metadata("toDelete-id", "1", "mnemosyne")
+                .disks(DISKS)
+                .build(),
+            runningDomain("neverToDelete", testCpu, testRam).build(),
+            runningDomain("toAdopt", testCpu, testRam).build()));
   }
 }

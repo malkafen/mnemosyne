@@ -34,6 +34,7 @@ descriptions:
   sandbox-agent.md: Run Codex, Claude Code or a custom agent inside a guest with a separate workspace and credentials.
   sandbox-mcp.md: Connect an MCP client to the Mnemosyne stdio server to inspect guests, run commands and manage leases.
   configuration.md: Define long-lived VMs, networks, resources and templates in a YAML inventory. Review CLI flags and exit codes.
+  domain-state-migration.md: Migrate Java callers of the four short DomainState constructors and preserve snapshot defaults.
   how-it-works.md: Follow an inventory run through planning, preflight checks, adoption and reconciliation.
   cloud-init.md: Configure NoCloud templates and track VM initialization with the seed server and phone_home.
   disks.md: Configure root and data disks, grow volumes and check how Mnemosyne handles reused storage.

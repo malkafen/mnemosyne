@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import static com.mnemosyne.app.testutil.TestData.runningDomain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.entry;
@@ -34,11 +35,11 @@ class PlanErrorOrderTest {
   }
 
   private static DomainState managed(String id, String name, Disk... disks) {
-    return new DomainState(name, 2, 2048, id, "1", "mnemosyne", List.of(disks), true, false);
+    return runningDomain(name, 2, 2048, disks).metadata(id, "1", "mnemosyne").build();
   }
 
   private static DomainState holder(String name, String managedBy, Disk... disks) {
-    return new DomainState(name, 2, 2048, null, null, managedBy, List.of(disks), true, false);
+    return runningDomain(name, 2, 2048, disks).metadata(null, null, managedBy).build();
   }
 
   private static Map<String, Server> inventoryWithProbe(Server... servers) {

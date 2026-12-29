@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import static com.mnemosyne.app.testutil.TestData.runningDomain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -42,7 +43,7 @@ public class PlanGrowTest {
    * of these tests: a domain that was shut down would be drift on its own.
    */
   private static DomainState domain(String id, String managedBy, DomainState.Disk... disks) {
-    return new DomainState(id, 2, 2048, id, "1", managedBy, List.of(disks), true, false);
+    return runningDomain(id, 2, 2048, disks).metadata(id, "1", managedBy).build();
   }
 
   private static DomainState managed(String id, DomainState.Disk... disks) {

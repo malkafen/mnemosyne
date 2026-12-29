@@ -37,16 +37,11 @@ public class PreflightVolumeTest {
   }
 
   private static DomainState domain(String name, String... paths) {
-    return new DomainState(
-        name,
-        2,
-        2048,
-        name,
-        "1",
-        "mnemosyne",
-        List.of(paths).stream().map(p -> new DomainState.Disk("vda", p, null)).toList(),
-        true,
-        false);
+    return DomainState.builder(name, 2, 2048)
+        .metadata(name, "1", "mnemosyne")
+        .disks(List.of(paths).stream().map(p -> new DomainState.Disk("vda", p, null)).toList())
+        .runtime(true, false)
+        .build();
   }
 
   @Test
