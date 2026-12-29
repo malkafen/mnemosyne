@@ -27,7 +27,7 @@ class GuestJobTest {
     return invoke(job, limit, Instant.now().plusSeconds(60).getEpochSecond());
   }
 
-  private Process start(GuestJob job, Duration limit, long expires) throws Exception {
+  private ProcessBuilder command(GuestJob job, Duration limit, long expires) throws Exception {
     var guest =
         new Guest(
             "hv.example.com", 22, "deploy", "/keys/hv", "/keys/guest", "192.0.2.10", id, home);
@@ -36,15 +36,16 @@ class GuestJobTest {
         new ProcessBuilder("sh", "-c", "umask 0022; cat() { echo " + id + "; }; " + command);
     builder.environment().put("HOME", home.toString());
     builder.directory(home.toFile()).redirectError(ProcessBuilder.Redirect.INHERIT);
-    return builder.start();
+    return builder;
   }
 
   private JsonNode invoke(GuestJob job, Duration limit, long expires) throws Exception {
-    var process = start(job, limit, expires);
+    var reply = Files.createTempFile(home, "reply-", ".json").toFile();
+    var process = command(job, limit, expires).redirectOutput(reply).start();
     try {
-      var result = new ObjectMapper().readTree(process.getInputStream());
       assertThat(process.waitFor(10, TimeUnit.SECONDS)).isTrue();
       assertThat(process.exitValue()).isZero();
+      var result = new ObjectMapper().readTree(reply);
       assertThat(result.path("id").asText()).isEqualTo(id);
       assertThat(result.path("job").asText()).isEqualTo(job.job());
       return result;
@@ -129,7 +130,8 @@ class GuestJobTest {
     invoke(job, budget);
     var query = new GuestJob(id, job.job(), "result", List.of());
     var reader =
-        start(query, Duration.ofMillis(200), Instant.now().plusSeconds(60).getEpochSecond());
+        command(query, Duration.ofMillis(200), Instant.now().plusSeconds(60).getEpochSecond())
+            .start();
     try {
       assertThat(reader.waitFor(3, TimeUnit.SECONDS)).isTrue();
       assertThat(reader.exitValue()).isEqualTo(4);
@@ -190,10 +192,11 @@ class GuestJobTest {
   void separatesUnknownJobsFromInterruptedWorkersAndKeepsPartialLogs() throws Exception {
     var job = GuestJob.start(id, List.of("true"));
     var unknown =
-        start(
-            new GuestJob(id, job.job(), "status", List.of()),
-            budget,
-            Instant.now().plusSeconds(60).getEpochSecond());
+        command(
+                new GuestJob(id, job.job(), "status", List.of()),
+                budget,
+                Instant.now().plusSeconds(60).getEpochSecond())
+            .start();
     assertThat(unknown.waitFor(3, TimeUnit.SECONDS)).isTrue();
     assertThat(unknown.exitValue()).isEqualTo(3);
     var path = Files.createDirectories(state(job));
