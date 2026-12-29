@@ -24,7 +24,8 @@ class MacHostTest(unittest.TestCase):
         self.base.touch(mode=0o400)
         self.mac = dict(directory=str(self.root), architecture="aarch64",
                         acceleration="auto", qemuPrefix=str(self.root))
-        self.binaries = (Path("qemu-system-aarch64"), Path("qemu-img"), self.root, "tcg")
+        self.binaries = mac.QemuTools(Path("qemu-system-aarch64"), Path("qemu-img"),
+                                      self.root, "tcg")
         self.request = dict(mac=self.mac, owner="ci", maxVMs=1)
 
     def invoke(self, action, data):
@@ -98,9 +99,9 @@ class MacHostTest(unittest.TestCase):
             self.assertEqual(mac.tools(self.mac), (self.root / "bin/qemu-system-aarch64",
                                                    self.root / "bin/qemu-img",
                                                    self.root / "share/qemu", "hvf"))
-            self.assertEqual(mac.tools(self.mac)[3], "tcg")
+            self.assertEqual(mac.tools(self.mac).accel, "tcg")
             self.mac.update(architecture="x86_64")
-            self.assertEqual(mac.tools(self.mac)[3], "tcg")
+            self.assertEqual(mac.tools(self.mac).accel, "tcg")
             self.mac.update(acceleration="hvf")
             with self.assertRaisesRegex(ValueError, "HVF unavailable"):
                 mac.tools(self.mac)
@@ -130,7 +131,7 @@ class MacHostTest(unittest.TestCase):
 
     def test_headless_x86_boot_provides_vga_for_grub(self):
         self.vm.mkdir()
-        binaries = (Path("qemu-system-x86_64"), Path("qemu-img"), self.root, "tcg")
+        binaries = self.binaries._replace(binary=Path("qemu-system-x86_64"))
         with patch.object(mac, "entry", return_value={"running": True}), \
                 patch.object(mac, "run") as run:
             mac.launch(self.vm, self.guest, self.base, binaries)
