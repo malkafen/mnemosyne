@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Set;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
-import org.libvirt.DomainRename;
 import org.libvirt.Error;
 import org.libvirt.LibvirtException;
 import org.slf4j.Logger;
@@ -69,56 +68,14 @@ class DomainOps {
     if (expected.uuid() == null || expected.uuid().isBlank())
       throw new IllegalStateException("Missing planned UUID for '" + expected.name() + "'");
     DomainOps pinned = new DomainOps(connect, expected);
-    String name = expected.name();
-    Domain domain = pinned.lifecycle.lookupForUpdate(name);
+    Domain domain = pinned.lifecycle.lookupForUpdate(expected.name());
     try {
       if (isDefined(target))
         throw new IllegalStateException("Domain name '" + target + "' is already in use");
-      if (domain.isPersistent() != 1)
-        throw new IllegalStateException("Cannot rename transient domain '" + name + "'");
-      boolean running = domain.isActive() == 1;
-      if (running && !expected.active())
-        throw new IllegalStateException(
-            "Domain '" + name + "' has started since planning - run --plan again");
-      verifyConfig(domain, expected);
-      DomainRename rename = DomainRename.prepare();
-      if (running) shutdownForRename(domain, name, SHUTDOWN_TIMEOUT_MS);
-      String currentName = name;
-      try {
-        if (running) verifyConfig(domain, expected);
-        rename.apply(domain, target);
-        currentName = target;
-        update.apply(pinned);
-      } catch (LibvirtException | RuntimeException e) {
-        if (running && launch) {
-          try {
-            pinned.startDomain(currentName);
-          } catch (LibvirtException | RuntimeException restartFailure) {
-            e.addSuppressed(restartFailure);
-            log.error("Could not restart VM {}: {}", expected.uuid(), restartFailure.getMessage());
-          }
-        }
-        throw e;
-      }
-      if (launch) pinned.startDomain(target);
+      new DomainRenamer(domain, expected, pinned).rename(target, launch, update);
     } finally {
       freeDomainQuietly(domain);
     }
-  }
-
-  private static void verifyConfig(Domain domain, DomainState planned) throws LibvirtException {
-    DomainState current =
-        XmlUtil.getShortState(domain.getXMLDesc(Domain.XMLFlags.INACTIVE))
-            .withRuntime(planned.active(), domain.getAutostart());
-    // Capacities come from the storage pool and are absent from the persistent domain XML.
-    DomainState xmlSnapshot =
-        planned.withDisks(
-            planned.disks().stream()
-                .map(d -> d.withCapacity(DomainState.CAPACITY_UNKNOWN))
-                .toList());
-    if (!current.equals(xmlSnapshot))
-      throw new IllegalStateException(
-          "Configuration of '" + planned.name() + "' changed - run --plan again");
   }
 
   /** Boots an already defined domain. */
