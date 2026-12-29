@@ -4,7 +4,6 @@ import com.mnemosyne.app.exception.*;
 import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.model.DomainState;
 import com.mnemosyne.app.model.DomainState.Disk;
-import com.mnemosyne.app.model.InitMarker;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -46,29 +45,14 @@ public class XmlUtil {
     return builder.parse(new InputSource(new StringReader(xml)));
   }
 
-  private static Element firstNS(Document doc, String ns, String localName) {
-    NodeList nodes = doc.getElementsByTagNameNS(ns, localName);
-    return nodes.getLength() == 0 ? null : (Element) nodes.item(0);
-  }
-
-  private static Element directChild(Element parent, String name) {
+  static Element directChild(Element parent, String name) {
     for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
       if (node instanceof Element child && name.equals(child.getTagName())) return child;
     }
     return null;
   }
 
-  private static String firstText(Document doc, String tag) {
-    NodeList nodes = doc.getElementsByTagName(tag);
-    return nodes.getLength() == 0 ? null : clean(nodes.item(0).getTextContent());
-  }
-
-  private static String textNS(Element scope, String ns, String localName) {
-    NodeList nodes = scope.getElementsByTagNameNS(ns, localName);
-    return nodes.getLength() == 0 ? null : clean(nodes.item(0).getTextContent());
-  }
-
-  private static String clean(String s) {
+  static String clean(String s) {
     return (s == null || s.isBlank()) ? null : s.trim();
   }
 
@@ -100,94 +84,7 @@ public class XmlUtil {
    * DomainState#withRuntime(boolean, boolean)} fills them in from the domain handle.
    */
   public static DomainState getShortState(String domainXml) {
-
-    try {
-      Document doc = parse(domainXml);
-
-      String name = firstText(doc, "name");
-      int cpu = Integer.parseInt(firstText(doc, "vcpu").trim());
-      Element cpuElement = directChild(doc.getDocumentElement(), "cpu");
-      String cpuMode = cpuElement == null ? null : attr(cpuElement, "mode");
-      long ram = Long.parseLong(firstText(doc, "memory").trim()) / KIB_PER_MIB;
-
-      Element meta = firstNS(doc, MNEM_NS, "mnemosyne");
-      if (meta == null) {
-        return new DomainState(
-            name,
-            cpu,
-            cpuMode,
-            ram,
-            null,
-            null,
-            null,
-            disks(doc),
-            false,
-            false,
-            List.of(),
-            List.of(),
-            null,
-            null);
-      }
-
-      // <mnem:disks> lists the volumes Mnemosyne created; only those go when the domain does.
-      Set<String> owned = paths(meta, "disk");
-      // <mnem:reused-disks> lists the volumes it found in the pool and attached. A path on both
-      // lists is taken as reused: of the two mistakes, keeping a volume is the one that can be
-      // undone.
-      Set<String> reused = paths(meta, "volume");
-      owned.removeAll(reused);
-      List<Disk> disks =
-          disks(doc).stream().map(d -> owned.contains(d.path()) ? d.markOwned() : d).toList();
-      List<String> attached = disks.stream().map(Disk::path).toList();
-      List<String> detached = owned.stream().filter(p -> !attached.contains(p)).toList();
-      Element uuid = directChild(doc.getDocumentElement(), "uuid");
-
-      return new DomainState(
-          name,
-          cpu,
-          cpuMode,
-          ram,
-          textNS(meta, MNEM_NS, "serverId"),
-          // textNS(meta, MNEM_NS, "specHash"),
-          textNS(meta, MNEM_NS, "specVersion"),
-          textNS(meta, MNEM_NS, "managedBy"),
-          disks,
-          false,
-          false,
-          detached,
-          List.copyOf(reused),
-          init(meta),
-          uuid == null ? null : clean(uuid.getTextContent()));
-    } catch (ParserConfigurationException | SAXException | IOException e) {
-      throw new XmlParseException("Failed to parse domain XML", e);
-    }
-  }
-
-  /**
-   * The {@code <mnem:init>} marker as the metadata holds it, or null when there is none. Nothing is
-   * validated here: an unknown state is the plan's to refuse, and it can only name it if it gets
-   * it.
-   */
-  private static InitMarker init(Element meta) {
-    NodeList nodes = meta.getElementsByTagNameNS(MNEM_NS, "init");
-    if (nodes.getLength() == 0) return null;
-    Element e = (Element) nodes.item(0);
-    return new InitMarker(
-        attr(e, "state"), attr(e, "token"), attr(e, "created"), attr(e, "finished"));
-  }
-
-  /** An attribute's value, or null when it is absent — DOM itself answers with an empty string. */
-  private static String attr(Element e, String name) {
-    return e.hasAttribute(name) ? e.getAttribute(name) : null;
-  }
-
-  /** The {@code path} attributes of every {@code <mnem:tag>} under the metadata element. */
-  private static Set<String> paths(Element meta, String tag) {
-    Set<String> paths = new LinkedHashSet<>();
-    NodeList listed = meta.getElementsByTagNameNS(MNEM_NS, tag);
-    for (int i = 0; i < listed.getLength(); i++)
-      paths.add(((Element) listed.item(i)).getAttribute("path"));
-    return paths;
+    return DomainStateXml.read(domainXml);
   }
 
   /**
