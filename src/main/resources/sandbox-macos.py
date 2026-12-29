@@ -194,20 +194,21 @@ def capacity(root, existing, count, ram, disk):
 def provision(root, request, existing):
     action, data = request["action"], request["data"]
     binaries = tools(request["mac"])
+    count = 1 if action == "doctor" else len(data["guests"])
+    require(len(existing) + count <= request["maxVMs"], "Insufficient sandbox slots")
     if action == "doctor":
         for image in data["images"]:
             base_image(root, binaries[1], image, data["disk"])
-        capacity(root, existing, 1, data["ram"], data["disk"])
+        capacity(root, existing, count, data["ram"], data["disk"])
         return "QEMU " + request["mac"]["architecture"] + " (" + binaries[3] + ")"
     guests = data["guests"]
     spec = guests[0]["lease"]
-    require(len(guests) + len(existing) <= request["maxVMs"], "Insufficient sandbox slots")
     for guest in guests:
         lease = guest["lease"]
         require(re.fullmatch(r"sb-[a-f0-9]{32}", lease["id"]) and lease["owner"] == request["owner"],
                 "Invalid sandbox lease")
     base = base_image(root, binaries[1], data["image"], spec["disk"])
-    capacity(root, existing, len(guests), spec["ram"], spec["disk"])
+    capacity(root, existing, count, spec["ram"], spec["disk"])
     if action == "create":
         create(root, guests, base, binaries)
 

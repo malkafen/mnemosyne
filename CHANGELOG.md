@@ -84,6 +84,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ### Fixed
 
+- On macOS, `sandbox doctor` reports when leases in the shared directory fill
+  all slots allowed by `limits.maxVMs` (#223).
 - New sandboxes grant the guest user access through the guest's `kvm` group (#211).
 - Sandbox placement and doctor include features inherited from the host CPU model (#210).
 - Sandbox admission, placement and doctor account for reclaimable Linux host memory (#212).
