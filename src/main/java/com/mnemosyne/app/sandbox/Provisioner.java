@@ -47,7 +47,7 @@ record Provisioner(Connect connection, String pool, String network, CpuMode cpuM
       storage.refresh(0);
       ensureNew(storage, id);
       String backing = basePath(storage, baseImage, disk);
-      provision(storage, seed, seed.iso(), uuid, metadataXml, backing, cpu, ram, disk);
+      provision(storage, new GuestSpec(seed, uuid, metadataXml, specs), backing);
     } finally {
       storage.free();
     }
@@ -152,48 +152,24 @@ record Provisioner(Connect connection, String pool, String network, CpuMode cpuM
     }
   }
 
-  private void provision(
-      StoragePool storage,
-      Seed seed,
-      byte[] iso,
-      String uuid,
-      String metadata,
-      String backing,
-      int cpu,
-      int ram,
-      int disk)
-      throws Exception {
-    String id = seed.id();
+  private record GuestSpec(
+      Seed seed, String uuid, String metadata, SandboxProfile.Specs resources) {}
+
+  private void provision(StoragePool storage, GuestSpec guest, String backing) throws Exception {
+    byte[] iso = guest.seed().iso();
+    String id = guest.seed().id();
     StorageVol root = null;
     StorageVol media = null;
     try {
-      root =
-          storage.storageVolCreateXML(
-              """
-          <volume><name>%s.qcow2</name>
-            <capacity unit='GiB'>%s</capacity><allocation>0</allocation>
-            <target><format type='qcow2'/></target>
-            <backingStore><path>%s</path><format type='qcow2'/></backingStore>
-          </volume>
-          """
-                  .formatted(id, disk, XmlUtil.escapeAttribute(backing)),
-              0);
-      media =
-          storage.storageVolCreateXML(
-              """
-          <volume><name>%s-seed.iso</name><capacity>%s</capacity>
-            <target><format type='raw'/></target>
-          </volume>
-          """
-                  .formatted(id, iso.length),
-              0);
+      root = storage.storageVolCreateXML(rootXml(id, guest.resources().disk(), backing), 0);
+      media = storage.storageVolCreateXML(seedXml(id, iso.length), 0);
       upload(media, iso);
-      String xml = domainXml(seed, uuid, metadata, root.getPath(), media.getPath(), cpu, ram);
-      boot(id, uuid, xml);
+      String xml = domainXml(guest, root.getPath(), media.getPath());
+      boot(id, guest.uuid(), xml);
     } catch (Exception failure) {
       // The remote create/define may have succeeded even if the reply was lost.
       try {
-        requireAvailable(id, uuid, null);
+        requireAvailable(id, guest.uuid(), null);
         if (media != null) media.delete(0);
         if (root != null) root.delete(0);
       } catch (Exception cleanup) {
@@ -204,6 +180,26 @@ record Provisioner(Connect connection, String pool, String network, CpuMode cpuM
       if (media != null) media.free();
       if (root != null) root.free();
     }
+  }
+
+  private static String rootXml(String id, int disk, String backing) {
+    return """
+        <volume><name>%s.qcow2</name>
+          <capacity unit='GiB'>%s</capacity><allocation>0</allocation>
+          <target><format type='qcow2'/></target>
+          <backingStore><path>%s</path><format type='qcow2'/></backingStore>
+        </volume>
+        """
+        .formatted(id, disk, XmlUtil.escapeAttribute(backing));
+  }
+
+  private static String seedXml(String id, int size) {
+    return """
+        <volume><name>%s-seed.iso</name><capacity>%s</capacity>
+          <target><format type='raw'/></target>
+        </volume>
+        """
+        .formatted(id, size);
   }
 
   private void upload(StorageVol volume, byte[] iso) throws Exception {
@@ -252,8 +248,7 @@ record Provisioner(Connect connection, String pool, String network, CpuMode cpuM
     }
   }
 
-  private String domainXml(
-      Seed seed, String uuid, String metadata, String root, String iso, int cpu, int ram) {
+  private String domainXml(GuestSpec guest, String root, String iso) {
     return """
         <domain type='kvm'>
           <name>%s</name><uuid>%s</uuid>
@@ -282,15 +277,15 @@ record Provisioner(Connect connection, String pool, String network, CpuMode cpuM
         </domain>
         """
         .formatted(
-            seed.id(),
-            uuid,
-            metadata,
-            ram,
-            cpu,
+            guest.seed().id(),
+            guest.uuid(),
+            guest.metadata(),
+            guest.resources().ram(),
+            guest.resources().cpu(),
             cpuMode.value(),
             XmlUtil.escapeAttribute(root),
             XmlUtil.escapeAttribute(iso),
-            seed.mac(),
+            guest.seed().mac(),
             XmlUtil.escapeAttribute(network));
   }
 }
