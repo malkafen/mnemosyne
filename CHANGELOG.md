@@ -111,6 +111,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   intact and excludes it from the list of attached disks (#124).
 - Sandbox guest commands return exit code 2 and `invalid_request` for a missing
   ID, matching `inspect` (#172).
+- Local and remote macOS sandboxes return exit code 2 and `invalid_request`
+  for missing IDs and IDs owned by another profile (#222).
 - An interrupted parallel phase waits up to 30 seconds for workers to stop before
   reporting completed operations (#129).
 - Inventory preflight blocks VM creation when an existing root volume differs from

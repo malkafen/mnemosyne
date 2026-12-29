@@ -142,6 +142,22 @@ class MacHostTest(unittest.TestCase):
                 mac.create(self.root, [self.guest, other], self.base, self.binaries)
         self.assertEqual(list(self.root.iterdir()), [self.base])
 
+    def test_find_hides_absent_deleted_and_foreign_leases(self):
+        self.assertIsNone(self.invoke("find", ID))
+        self.stopped()
+        self.request.update(owner="other")
+        with patch.object(mac, "entry") as entry:
+            self.assertIsNone(self.invoke("find", ID))
+            entry.assert_not_called()
+        self.request.update(owner="ci")
+        self.invoke("destroy", self.lease)
+        self.assertIsNone(self.invoke("find", ID))
+
+    def test_find_reports_incomplete_lease_as_a_host_failure(self):
+        self.vm.mkdir()
+        with self.assertRaises(FileNotFoundError):
+            self.invoke("find", ID)
+
     def test_explicit_owner_and_current_lease_required_for_cleanup(self):
         self.stopped()
         self.assertFalse(self.invoke("find", ID)["running"])
