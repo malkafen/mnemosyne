@@ -3,6 +3,7 @@ package com.mnemosyne.app;
 import com.mnemosyne.app.config.Config;
 import com.mnemosyne.app.http.CloudInitServer;
 import com.mnemosyne.app.libvirt.Harmonia;
+import com.mnemosyne.app.libvirt.Hypervisor;
 import com.mnemosyne.app.model.*;
 import com.mnemosyne.app.output.Report;
 import jakarta.validation.*;
@@ -120,11 +121,12 @@ class Mnemosyne {
         Harmonia h =
             new Harmonia(
                 m.getGroup(),
-                m.getUser(),
-                m.getKey(),
-                m.getHost(),
-                m.getPort(),
-                config.isSkipHostKeyCheck());
+                Hypervisor.connect(
+                    m.getUser(),
+                    m.getKey(),
+                    m.getHost(),
+                    m.getPort(),
+                    config.isSkipHostKeyCheck()));
         irides.add(new Iris(m, h));
       }
       Harmonia.refuseSharedHypervisors(irides.stream().map(Iris::harmonia).toList());

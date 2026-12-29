@@ -6,6 +6,11 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ## [Unreleased]
 
+### Changed
+
+- Java API users must [pass an open libvirt connection to Harmonia](docs/harmonia-migration.md)
+  and recompile. The CLI and inventory format are unchanged.
+
 ## [0.6.0] - 2026-12-29
 
 ### Upgrading from 0.5.0
