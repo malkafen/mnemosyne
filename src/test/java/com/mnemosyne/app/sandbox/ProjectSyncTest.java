@@ -116,7 +116,8 @@ class ProjectSyncTest {
   @Test
   void requiresAnExistingPinAndChecksGuestIdentity() throws Exception {
     var real =
-        new Guest("hv.example.com", 22, "deploy", "/keys/hv", "/keys/guest", "192.0.2.1", ID, temp);
+        new Guest(
+            "hv.example.com", 22, "deploy", "/keys/hv", "/keys/guest", "192.0.2.1", ID, temp, null);
     assertThatThrownBy(() -> new ProjectSync(source, target).run(real, TIMEOUT))
         .isInstanceOf(IOException.class)
         .hasMessageContaining("host key");

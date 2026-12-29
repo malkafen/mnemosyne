@@ -21,7 +21,7 @@ class GuestForwardTest {
 
   private Guest guest() {
     return new Guest(
-        "hv.example.com", 2202, "deploy", "/keys/hv", "/keys/guest", "192.0.2.10", id, temp);
+        "hv.example.com", 2202, "deploy", "/keys/hv", "/keys/guest", "192.0.2.10", id, temp, null);
   }
 
   @Test

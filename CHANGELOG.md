@@ -12,6 +12,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   and recompile. The CLI and inventory format are unchanged.
 - Java callers of the removed 9- to 12-argument `DomainState` constructors must
   [switch to `DomainState.builder`](docs/domain-state-migration.md) and recompile.
+- Removed the eight-argument Java `Guest` constructor. [Pass `null` as the ninth argument](docs/guest-migration.md)
+  and recompile callers to keep SSH forwarding over TCP.
 
 ## [0.6.0] - 2026-12-29
 

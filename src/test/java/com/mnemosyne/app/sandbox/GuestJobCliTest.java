@@ -77,7 +77,8 @@ class GuestJobCliTest {
             profile.guestKey(),
             lease.ip(),
             ID,
-            home);
+            home,
+            null);
     Files.writeString(home.resolve(ID + ".known_hosts"), "pin");
   }
 

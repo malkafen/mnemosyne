@@ -30,7 +30,15 @@ class GuestJobTest {
   private ProcessBuilder command(GuestJob job, Duration limit, long expires) throws Exception {
     var guest =
         new Guest(
-            "hv.example.com", 22, "deploy", "/keys/hv", "/keys/guest", "192.0.2.10", id, home);
+            "hv.example.com",
+            22,
+            "deploy",
+            "/keys/hv",
+            "/keys/guest",
+            "192.0.2.10",
+            id,
+            home,
+            null);
     var command = guest.remoteCommand(job.argv(limit, expires));
     var builder =
         new ProcessBuilder("sh", "-c", "umask 0022; cat() { echo " + id + "; }; " + command);

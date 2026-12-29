@@ -27,7 +27,8 @@ class GuestForwardProcessTest {
             "/keys/guest",
             "192.0.2.10",
             ID,
-            Path.of(args[0]));
+            Path.of(args[0]),
+            null);
     new GuestForward(ID, 1, 65535).run(guest, Duration.ofSeconds(30));
   }
 

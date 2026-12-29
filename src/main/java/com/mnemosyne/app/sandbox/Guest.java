@@ -24,47 +24,17 @@ public record Guest(
     Path stateDir,
     String socket) {
 
-  public Guest(
-      String host,
-      int port,
-      String user,
-      String key,
-      String guestKey,
-      String ip,
-      String id,
-      Path stateDir) {
-    this(host, port, user, key, guestKey, ip, id, stateDir, null);
-  }
-
+  /** Set socket to null to forward SSH through the hypervisor to the guest on port 22. */
   public Guest {
-    if (socket != null
-        && (!socket.matches("/[A-Za-z0-9_./-]+")
-            || !socket.endsWith("/" + id + "/ssh.sock")
-            || !socket.equals(Path.of(socket).normalize().toString())))
-      throw new IllegalArgumentException("Invalid guest SSH socket");
+    GuestSsh.validateSocket(socket, id);
     boolean local = socket != null && host == null;
-    if (!local
-        && (!host.matches("[a-zA-Z0-9][a-zA-Z0-9._-]*")
-            || !user.matches("[a-zA-Z0-9_][a-zA-Z0-9_.-]*")
-            || port < 1
-            || port > 65535)) {
-      throw new IllegalArgumentException("Invalid SSH host, user or port");
-    }
-    if (!id.matches("sb-[0-9a-f]{32}")) throw new IllegalArgumentException("Invalid sandbox ID");
-    if (!ip.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")
-        || java.util.Arrays.stream(ip.split("\\."))
-            .anyMatch(o -> Integer.parseInt(o) > 255 || (o.startsWith("0") && o.length() > 1))) {
-      throw new IllegalArgumentException("Invalid guest IPv4 address");
-    }
+    if (!local) GuestSsh.validateHost(host, port, user);
+    GuestSsh.validateIdentity(id, ip);
     stateDir = stateDir.toAbsolutePath().normalize();
-    // OpenSSH expands tokens in configuration options and invokes ProxyCommand via a shell.
-    for (String path : List.of(local ? socket : key, guestKey, stateDir.toString())) {
-      if (!path.matches("/[a-zA-Z0-9_./+-]+"))
-        throw new IllegalArgumentException("Use an absolute SSH path with simple characters");
-    }
+    GuestSsh.validatePaths(local ? socket : key, guestKey, stateDir);
   }
 
-  private Path pin() {
+  Path pin() {
     return stateDir.resolve(id + ".known_hosts");
   }
 
@@ -189,7 +159,7 @@ public record Guest(
     if (source.isBlank() || destination.isBlank())
       throw new IllegalArgumentException("Missing copy source or destination");
     var command = new ArrayList<>(List.of("scp", "-r", "-B"));
-    command.addAll(options(pin()));
+    command.addAll(GuestSsh.options(this, pin()));
     command.add("--");
     command.add(Path.of(source).toAbsolutePath().toString());
     command.add("admin@" + ip + ":" + destination);
@@ -213,43 +183,8 @@ public record Guest(
 
   List<String> ssh(Path file) {
     var command = new ArrayList<>(List.of("ssh", "-T"));
-    command.addAll(options(file));
+    command.addAll(GuestSsh.options(this, file));
     command.add("admin@" + ip);
     return command;
-  }
-
-  private int connectTimeout() {
-    return socket == null ? 5 : 20;
-  }
-
-  private String proxy() {
-    String relay = "/usr/bin/nc -U " + socket;
-    if (host == null) return relay;
-    String login = user + "@" + host;
-    return "ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
-        + " -o ConnectTimeout="
-        + connectTimeout()
-        + " -o LogLevel=ERROR -i "
-        + key
-        + " -p "
-        + port
-        + (socket == null ? " -W " + ip + ":22 " + login : " " + login + " " + relay);
-  }
-
-  private List<String> options(Path file) {
-    return List.of(
-        "-F",
-        "/dev/null",
-        "-i",
-        guestKey,
-        "-oBatchMode=yes",
-        "-oIdentitiesOnly=yes",
-        "-oConnectTimeout=" + connectTimeout(),
-        "-oLogLevel=ERROR",
-        "-oGlobalKnownHostsFile=/dev/null",
-        "-oUserKnownHostsFile=" + file,
-        "-oHostKeyAlias=" + id,
-        "-oStrictHostKeyChecking=" + (file.equals(pin()) ? "yes" : "accept-new"),
-        "-oProxyCommand=" + proxy());
   }
 }
