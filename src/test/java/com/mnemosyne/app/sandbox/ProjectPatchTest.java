@@ -60,21 +60,7 @@ class ProjectPatchTest {
     Files.writeString(script, "local edit\n");
     Path untracked = Files.writeString(source.resolve("local untracked"), "original\n");
     String base = sync();
-    Files.writeString(remote.resolve("script"), "guest edit\n");
-    assertThat(remote.resolve("script").toFile().setExecutable(true)).isTrue();
-    Files.writeString(remote.resolve("tracked.log"), "guest\n");
-    Files.writeString(remote.resolve("local untracked"), "changed\n");
-    Files.delete(remote.resolve("gone"));
-    Files.writeString(remote.resolve("ignored.log"), "ignored\n");
-    Files.writeString(remote.resolve(".env"), "ignored\n");
-    Files.writeString(Files.createDirectory(remote.resolve(".git")).resolve("config"), "ignored\n");
-    Path folder = Files.createDirectory(remote.resolve("src"));
-    Files.writeString(folder.resolve("new file\n"), "added\n");
-    Files.writeString(remote.resolve(":literal"), "added\n");
-    byte[] bytes = new byte[8192];
-    new Random(1).nextBytes(bytes);
-    bytes[0] = 0;
-    Files.write(remote.resolve("image.bin"), bytes);
+    byte[] bytes = editGuestFiles();
 
     assertThat(request(base, 20000).write(guest, TIMEOUT)).isEqualTo(Files.size(patch));
     assertThat(Files.readString(patch))
@@ -104,6 +90,25 @@ class ProjectPatchTest {
     assertThat(source.resolve("gone")).doesNotExist();
     assertThat(source.resolve("ignored.log")).doesNotExist();
     assertThat(source.resolve(".env")).doesNotExist();
+  }
+
+  private byte[] editGuestFiles() throws IOException {
+    Files.writeString(remote.resolve("script"), "guest edit\n");
+    assertThat(remote.resolve("script").toFile().setExecutable(true)).isTrue();
+    Files.writeString(remote.resolve("tracked.log"), "guest\n");
+    Files.writeString(remote.resolve("local untracked"), "changed\n");
+    Files.delete(remote.resolve("gone"));
+    Files.writeString(remote.resolve("ignored.log"), "ignored\n");
+    Files.writeString(remote.resolve(".env"), "ignored\n");
+    Files.writeString(Files.createDirectory(remote.resolve(".git")).resolve("config"), "ignored\n");
+    Path folder = Files.createDirectory(remote.resolve("src"));
+    Files.writeString(folder.resolve("new file\n"), "added\n");
+    Files.writeString(remote.resolve(":literal"), "added\n");
+    byte[] bytes = new byte[8192];
+    new Random(1).nextBytes(bytes);
+    bytes[0] = 0;
+    Files.write(remote.resolve("image.bin"), bytes);
+    return bytes;
   }
 
   @Test
