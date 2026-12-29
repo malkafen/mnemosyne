@@ -1,7 +1,7 @@
 package com.mnemosyne.app.sandbox;
 
-import static com.mnemosyne.app.sandbox.Lease.children;
-import static com.mnemosyne.app.sandbox.Lease.one;
+import static com.mnemosyne.app.sandbox.SandboxXml.children;
+import static com.mnemosyne.app.sandbox.SandboxXml.one;
 
 import com.mnemosyne.app.utils.XmlUtil;
 import java.util.ArrayList;
