@@ -62,9 +62,19 @@ record WarmPool(SandboxProfile profile, String os, SandboxProfile.Specs specs) {
       for (var lease : idle) requireLifetime(lease, Duration.ZERO);
       return List.of();
     }
-    var request = new SandboxService.Request(os, specs, target - idle.size(), null);
+    return fillMissing(service, target - idle.size(), idle, dry);
+  }
+
+  private List<Lease> fillMissing(
+      SandboxService service, int missing, List<Lease> idle, boolean dry) throws Exception {
+    var request = new SandboxService.Request(os, specs, missing, null);
     var created = service.warm(request, dry);
     if (dry) return created;
+    return publishCreated(service, created, idle);
+  }
+
+  private List<Lease> publishCreated(SandboxService service, List<Lease> created, List<Lease> idle)
+      throws Exception {
     var result = new ArrayList<Lease>();
     try {
       for (var l : created) {
