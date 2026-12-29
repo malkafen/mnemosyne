@@ -3,7 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 spec = importlib.util.spec_from_file_location("macos", sys.argv.pop())
 mac = importlib.util.module_from_spec(spec)
@@ -92,7 +92,9 @@ class MacHostTest(unittest.TestCase):
                 patch.object(Path, "is_file", return_value=True), \
                 patch.object(mac.platform, "machine", return_value="arm64"), \
                 patch.object(mac, "run", side_effect=["1", "hvf tcg", "0", "hvf tcg", "tcg"]):
-            self.assertEqual(mac.tools(self.mac)[3], "hvf")
+            self.assertEqual(mac.tools(self.mac), (self.root / "bin/qemu-system-aarch64",
+                                                   self.root / "bin/qemu-img",
+                                                   self.root / "share/qemu", "hvf"))
             self.assertEqual(mac.tools(self.mac)[3], "tcg")
             self.mac.update(architecture="x86_64")
             self.assertEqual(mac.tools(self.mac)[3], "tcg")
@@ -141,6 +143,33 @@ class MacHostTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "failed"):
                 mac.create(self.root, [self.guest, other], self.base, self.binaries)
         self.assertEqual(list(self.root.iterdir()), [self.base])
+
+    def test_list_reads_all_leases_in_order_but_only_queries_owned_guests(self):
+        self.stopped()
+        other = self.root / ("sb-" + "b" * 32)
+        other.mkdir()
+        mac.save(other, dict(self.lease, id=other.name, owner="other"))
+        with patch.object(mac, "read", wraps=mac.read) as read, \
+                patch.object(mac, "entry", return_value={"running": False}) as entry:
+            self.assertEqual(self.invoke("list", {}), [{"running": False}])
+            self.assertEqual(read.call_args_list, [call(self.vm), call(other)])
+            entry.assert_called_once_with(self.vm, self.lease)
+
+    def test_extend_checks_the_current_lease_and_expiry_before_querying_the_guest(self):
+        self.stopped()
+        data = dict(lease=self.lease, expires=self.lease["expires"] + 60)
+        with patch.object(mac, "entry", return_value={"running": True}) as entry, \
+                patch.object(mac.time, "time", return_value=self.lease["expires"]) as now:
+            with self.assertRaisesRegex(ValueError, "Sandbox lease changed or expired"):
+                self.invoke("extend", data)
+            now.return_value -= 1
+            with self.assertRaisesRegex(ValueError, "Sandbox lease changed or expired"):
+                self.invoke("extend", dict(data, lease=dict(self.lease, ram=512)))
+            entry.assert_not_called()
+            self.assertEqual(mac.read(self.vm), self.lease)
+            self.invoke("extend", data)
+            entry.assert_called_once_with(self.vm, self.lease)
+        self.assertEqual(mac.read(self.vm), dict(self.lease, expires=data["expires"]))
 
     def test_find_hides_absent_deleted_and_foreign_leases(self):
         self.assertIsNone(self.invoke("find", ID))
