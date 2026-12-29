@@ -1,5 +1,8 @@
 package com.mnemosyne.app.sandbox;
 
+import static java.lang.ProcessBuilder.Redirect.DISCARD;
+import static java.lang.ProcessBuilder.Redirect.INHERIT;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -56,18 +59,13 @@ enum GuestProcess {
 
   private ProcessBuilder processBuilder(List<String> command) {
     var builder = new ProcessBuilder(command);
-    if (this == STREAM) builder.inheritIO();
-    else if (this == SETUP)
-      builder
-          .redirectError(ProcessBuilder.Redirect.INHERIT)
-          .redirectOutput(ProcessBuilder.Redirect.DISCARD);
-    else if (this == BATCH)
-      builder
-          .redirectOutput(ProcessBuilder.Redirect.INHERIT)
-          .redirectError(ProcessBuilder.Redirect.INHERIT);
-    else builder.redirectError(ProcessBuilder.Redirect.DISCARD);
-    if (this == PROBE) builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-    return builder;
+    return switch (this) {
+      case STREAM -> builder.inheritIO();
+      case SETUP -> builder.redirectError(INHERIT).redirectOutput(DISCARD);
+      case BATCH -> builder.redirectOutput(INHERIT).redirectError(INHERIT);
+      case PROBE -> builder.redirectError(DISCARD).redirectOutput(DISCARD);
+      case RESTORE -> builder.redirectError(DISCARD);
+    };
   }
 
   static void stop(Process process) throws InterruptedException {
