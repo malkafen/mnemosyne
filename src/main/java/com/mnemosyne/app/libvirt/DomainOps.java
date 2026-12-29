@@ -1,13 +1,13 @@
 package com.mnemosyne.app.libvirt;
 
+import static com.mnemosyne.app.libvirt.DomainLifecycle.*;
+
 import com.mnemosyne.app.model.CpuMode;
 import com.mnemosyne.app.model.DomainState;
 import com.mnemosyne.app.utils.XmlUtil;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import org.libvirt.Connect;
 import org.libvirt.Domain;
 import org.libvirt.DomainRename;
@@ -20,11 +20,6 @@ class DomainOps {
 
   private static final Logger log = LoggerFactory.getLogger(DomainOps.class);
 
-  /** How long a guest is given to shut down on its own before it is destroyed. */
-  private static final long SHUTDOWN_TIMEOUT_MS = 60_000L;
-
-  private static final long SHUTDOWN_POLL_MS = 2000L;
-
   private static final long BYTES_PER_GIB = 1024L * 1024 * 1024;
 
   /** {@code VIR_DOMAIN_BLOCK_RESIZE_BYTES}: libvirt-java exposes no constant for it. */
@@ -32,7 +27,7 @@ class DomainOps {
 
   private final Connect connect;
 
-  private final DomainState planned;
+  private final DomainLifecycle lifecycle;
 
   public DomainOps(Connect connect) {
     this(connect, null);
@@ -40,13 +35,13 @@ class DomainOps {
 
   private DomainOps(Connect connect, DomainState planned) {
     this.connect = connect;
-    this.planned = planned;
+    this.lifecycle = new DomainLifecycle(connect, planned);
   }
 
   record DomainSpec(String name, String domainXml, boolean isLaunch, Boolean autostart) {}
 
   void setupDomain(DomainSpec spec) throws LibvirtException {
-    Domain d = defineDomain(spec);
+    Domain d = lifecycle.defineDomain(spec);
     try {
       try {
         if (spec.autostart() != null) setAutostart(d, spec.name(), spec.autostart());
@@ -64,53 +59,9 @@ class DomainOps {
     }
   }
 
-  private Domain defineDomain(DomainSpec spec) throws LibvirtException {
-    try {
-      log.trace("Domain XML for server '{}': {}", spec.name(), spec.domainXml());
-      Domain d = connect.domainDefineXML(spec.domainXml());
-      return d;
-    } catch (LibvirtException e) {
-      log.debug(
-          "Libvirt operation failed when define for server '{}' (code: {})",
-          spec.name(),
-          e.getError() != null ? e.getError().getCode() : "unknown",
-          e);
-      throw e;
-    }
-  }
-
-  private void createDomain(Domain d, String name) throws LibvirtException {
-    try {
-      log.debug("Creating domain '{}'...", name);
-      d.create();
-      log.debug("Domain '{}' has been started successfully.", name);
-    } catch (LibvirtException e) {
-      log.debug("Failed to create domain '{}': {}.", name, e.getMessage(), e);
-      throw e;
-    }
-  }
-
   @FunctionalInterface
   interface OfflineUpdate {
     void apply(DomainOps pinned) throws LibvirtException;
-  }
-
-  private Domain lookupForUpdate(String name) throws LibvirtException {
-    if (planned == null) return connect.domainLookupByName(name);
-    Domain domain = connect.domainLookupByUUIDString(planned.uuid());
-    try {
-      DomainState state = XmlUtil.getShortState(domain.getXMLDesc(Domain.XMLFlags.INACTIVE));
-      if (!name.equals(state.name())
-          || !state.managed()
-          || !planned.serverId().equals(state.serverId())
-          || !Objects.equals(planned.init(), state.init()))
-        throw new IllegalStateException(
-            "Identity or initialization of '" + name + "' changed - run --plan again");
-      return domain;
-    } catch (RuntimeException | LibvirtException e) {
-      freeDomainQuietly(domain);
-      throw e;
-    }
   }
 
   void renameDomain(DomainState expected, String target, boolean launch, OfflineUpdate update)
@@ -119,7 +70,7 @@ class DomainOps {
       throw new IllegalStateException("Missing planned UUID for '" + expected.name() + "'");
     DomainOps pinned = new DomainOps(connect, expected);
     String name = expected.name();
-    Domain domain = pinned.lookupForUpdate(name);
+    Domain domain = pinned.lifecycle.lookupForUpdate(name);
     try {
       if (isDefined(target))
         throw new IllegalStateException("Domain name '" + target + "' is already in use");
@@ -172,7 +123,7 @@ class DomainOps {
 
   /** Boots an already defined domain. */
   void startDomain(String name) throws LibvirtException {
-    Domain d = lookupForUpdate(name);
+    Domain d = lifecycle.lookupForUpdate(name);
     try {
       createDomain(d, name);
     } finally {
@@ -182,7 +133,8 @@ class DomainOps {
 
   /**
    * Asks the guest to shut down and waits for it; a guest that is still running after {@link
-   * #SHUTDOWN_TIMEOUT_MS} is destroyed, so the run always converges on the inventory.
+   * DomainLifecycle#SHUTDOWN_TIMEOUT_MS} is destroyed, so the run always converges on the
+   * inventory.
    */
   void shutdownDomain(String name) throws LibvirtException {
     Domain d = connect.domainLookupByName(name);
@@ -190,34 +142,6 @@ class DomainOps {
       if (!requestShutdown(d, name, SHUTDOWN_TIMEOUT_MS)) d.destroy();
     } finally {
       freeDomainQuietly(d);
-    }
-  }
-
-  static void shutdownForRename(Domain domain, String name, long timeoutMs)
-      throws LibvirtException {
-    if (!requestShutdown(domain, name, timeoutMs))
-      throw new IllegalStateException(
-          "Timed out waiting for '"
-              + name
-              + "' to shut down - rename cancelled. The guest may still shut down later; check its power state before retrying");
-  }
-
-  private static boolean requestShutdown(Domain d, String name, long timeoutMs)
-      throws LibvirtException {
-    try {
-      if (d.isActive() == 0) return true;
-      log.debug("Domain '{}': requesting shutdown...", name);
-      d.shutdown();
-      long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
-      while (d.isActive() == 1) {
-        if (System.nanoTime() >= deadline) return false;
-        Thread.sleep(SHUTDOWN_POLL_MS);
-      }
-      return true;
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new IllegalStateException(
-          "Interrupted while waiting for '" + name + "' to shut down", e);
     }
   }
 
@@ -238,7 +162,7 @@ class DomainOps {
    * the config disappears on the next reboot, after the guest has been told to use it.
    */
   boolean attachDisk(String name, String diskXml, boolean live) throws LibvirtException {
-    Domain d = lookupForUpdate(name);
+    Domain d = lifecycle.lookupForUpdate(name);
     try {
       log.trace("Disk XML attached to domain '{}': {}", name, diskXml);
       d.attachDeviceFlags(diskXml, Domain.DeviceModifyFlags.CONFIG);
@@ -270,7 +194,7 @@ class DomainOps {
    * disk over it.
    */
   Set<String> usedDiskTargets(String name) throws LibvirtException {
-    Domain d = lookupForUpdate(name);
+    Domain d = lifecycle.lookupForUpdate(name);
     try {
       return XmlUtil.usedDiskTargets(d.getXMLDesc(0));
     } finally {
@@ -292,7 +216,7 @@ class DomainOps {
    * touching either, so the flag is not optional.
    */
   void blockResize(String name, String target, long targetGiB) throws LibvirtException {
-    Domain d = lookupForUpdate(name);
+    Domain d = lifecycle.lookupForUpdate(name);
     try {
       long bytes = targetGiB * BYTES_PER_GIB;
       log.debug("Domain '{}': resizing '{}' to {} bytes ({} GiB)", name, target, bytes, targetGiB);
@@ -306,22 +230,11 @@ class DomainOps {
   }
 
   void updateAutostart(String name, boolean autostart) throws LibvirtException {
-    Domain d = lookupForUpdate(name);
+    Domain d = lifecycle.lookupForUpdate(name);
     try {
       setAutostart(d, name, autostart);
     } finally {
       freeDomainQuietly(d);
-    }
-  }
-
-  private static void setAutostart(Domain d, String name, boolean autostart)
-      throws LibvirtException {
-    try {
-      log.debug("Domain '{}': setting autostart to {}", name, autostart);
-      d.setAutostart(autostart);
-    } catch (LibvirtException e) {
-      log.debug("Failed to set autostart for domain '{}'", name, e);
-      throw e;
     }
   }
 
@@ -373,14 +286,6 @@ class DomainOps {
     }
   }
 
-  private static void freeDomainQuietly(Domain d) {
-    try {
-      d.free();
-    } catch (LibvirtException e) {
-      log.debug("Failed to free domain handle (domain cleanup); ignoring", e);
-    }
-  }
-
   public List<DomainState> readActualState() throws LibvirtException {
     Domain[] domains = connect.listAllDomains(0);
     try {
@@ -409,7 +314,7 @@ class DomainOps {
    * Replaces the domain's {@code <mnem:mnemosyne>} element, in the live definition too if running.
    */
   void writeMetadata(String name, String metadata) throws LibvirtException {
-    Domain d = lookupForUpdate(name);
+    Domain d = lifecycle.lookupForUpdate(name);
     try {
       int flags =
           (d.isActive() == 1)
@@ -442,7 +347,7 @@ class DomainOps {
   }
 
   void updateBootConfig(String name, Long ramMiB, CpuMode cpuMode) throws LibvirtException {
-    Domain d = lookupForUpdate(name);
+    Domain d = lifecycle.lookupForUpdate(name);
     try {
       // The live XML may contain an expanded CPU model that would pin the next boot to it.
       String patched =
@@ -455,7 +360,7 @@ class DomainOps {
   }
 
   boolean updateCpu(String name, int cpu) throws LibvirtException {
-    Domain d = lookupForUpdate(name);
+    Domain d = lifecycle.lookupForUpdate(name);
     try {
       log.debug("Domain '{}': setting vcpus to {} (config only)", name, cpu);
       d.setVcpusFlags(cpu, Domain.VcpuFlags.CONFIG | Domain.VcpuFlags.MAXIMUM);
