@@ -48,6 +48,34 @@ class MacHostTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "slots"):
                 self.invoke("create", data)
 
+    def test_doctor_checks_one_default_guest_without_reserving_the_last_slot(self):
+        self.stopped()
+        self.request.update(maxVMs=2)
+        data = dict(images=[self.base.name], ram=512, disk=5)
+        with patch.object(mac, "tools", return_value=self.binaries), \
+                patch.object(mac, "capacity") as capacity, \
+                patch.object(mac, "run", return_value='{"virtual-size": 1024}'):
+            self.assertEqual(self.invoke("doctor", data), "QEMU aarch64 (tcg)")
+            capacity.assert_called_once_with(self.root, [self.lease], 1, 512, 5)
+        self.assertCountEqual(self.root.iterdir(), [self.base, self.vm])
+        self.assertEqual(mac.read(self.vm), self.lease)
+
+    def test_doctor_and_preview_count_full_directory_across_owners(self):
+        self.stopped()
+        doctor = dict(images=[self.base.name], ram=1024, disk=4)
+        with patch.object(mac, "tools", return_value=self.binaries), \
+                patch.object(mac, "capacity"), \
+                patch.object(mac, "run", return_value='{"virtual-size": 1024}'):
+            for owner in ("ci", "other"):
+                self.request.update(owner=owner)
+                lease = dict(self.lease, id="sb-" + "b" * 32, owner=owner)
+                preview = dict(image=self.base.name, guests=[dict(self.guest, lease=lease)])
+                for action, data in (("doctor", doctor), ("preview", preview)):
+                    with self.subTest(owner=owner, action=action), self.assertRaisesRegex(ValueError, "slots"):
+                        self.invoke(action, data)
+        self.assertCountEqual(self.root.iterdir(), [self.base, self.vm])
+        self.assertEqual(mac.read(self.vm), self.lease)
+
     def test_read_only_standalone_base_must_fit(self):
         with patch.object(mac, "run", return_value='{"virtual-size": 4294967296}'):
             with self.assertRaisesRegex(ValueError, "disk"):

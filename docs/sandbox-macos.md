@@ -92,8 +92,12 @@ sandbox destroy "$id"
 If readiness times out, use `sandbox list` and `sandbox wait "$id" --timeout 10m`.
 Schedule [expiry cleanup](sandbox.md#expiry) for interrupted jobs. Keep the same
 `owner` and directory for cleanup. Capacity checks count leases across owners in
-that directory. The Mac serializes operations with a directory lock. Removal
-checks the stored lease and the running VM's UUID through the QEMU monitor.
+that directory. Like `sandbox create --dry-run`, `sandbox doctor` checks for a
+free slot under `limits.maxVMs` and enough RAM and disk for one guest with the
+profile defaults. Neither command reserves a slot.
+
+The Mac serializes operations with a directory lock. Removal checks the stored
+lease and the running VM's UUID through the QEMU monitor.
 If identity cannot be verified, inspect the VM on the Mac before retrying.
 
 Use `sandbox capabilities` for the profile's commands. Multi-VM labs, placement,
