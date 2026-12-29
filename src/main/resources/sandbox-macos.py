@@ -213,13 +213,23 @@ def provision(root, request, existing):
         create(root, guests, base, binaries)
 
 
+def dispatch_inventory(root, request, action):
+    existing = [read(vm) for vm in sorted(root.iterdir()) if re.fullmatch(r"sb-[a-f0-9]{32}", vm.name)]
+    if action == "list":
+        return [entry(root / l["id"], l) for l in existing if l["owner"] == request["owner"]]
+    return provision(root, request, existing)
+
+
+def extend(vm, lease, expected, data):
+    require(lease == expected and lease["expires"] > time.time() and entry(vm, lease)["running"],
+            "Sandbox lease changed or expired")
+    save(vm, dict(lease, expires=data["expires"]))
+
+
 def dispatch(root, request):
     action, data = request["action"], request["data"]
     if action in ("preview", "create", "doctor", "list"):
-        existing = [read(vm) for vm in sorted(root.iterdir()) if re.fullmatch(r"sb-[a-f0-9]{32}", vm.name)]
-        if action == "list":
-            return [entry(root / l["id"], l) for l in existing if l["owner"] == request["owner"]]
-        return provision(root, request, existing)
+        return dispatch_inventory(root, request, action)
     expected = data["lease"] if action == "extend" else data
     name = data if action == "find" else expected["id"]
     require(re.fullmatch(r"sb-[a-f0-9]{32}", name), "Invalid sandbox ID")
@@ -234,9 +244,7 @@ def dispatch(root, request):
     if action == "destroy":
         destroy(vm, expected)
     elif action == "extend":
-        require(lease == expected and lease["expires"] > time.time() and entry(vm, lease)["running"],
-                "Sandbox lease changed or expired")
-        save(vm, dict(lease, expires=data["expires"]))
+        extend(vm, lease, expected, data)
     else:
         raise ValueError("Unknown macOS operation")
 
