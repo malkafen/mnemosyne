@@ -14,8 +14,7 @@ record SandboxTools(SandboxCli cli, SandboxProfile profile) {
   Object run(McpTool tool, JsonNode args) throws Exception {
     if (tool == McpTool.CREATE) return create(args);
     String id = args.path("id").textValue();
-    var extra =
-        tool == McpTool.EXTEND ? SandboxProfile.duration(args.get("ttl").textValue()) : null;
+    if (tool == McpTool.EXTEND) return extend(id, args.get("ttl").textValue());
     try (var service = cli.service(profile)) {
       return switch (tool) {
         case LIST -> service.list().stream().map(SandboxCli::view).toList();
@@ -33,14 +32,9 @@ record SandboxTools(SandboxCli cli, SandboxProfile profile) {
                     String.valueOf(OUTPUT_LIMIT + 1),
                     "--",
                     args.get("path").textValue()));
-        case EXTEND ->
-            service.lock(
-                () ->
-                    SandboxCli.view(
-                        service.store.extend(id, extra, profile.limits().maxTtl()), "running"));
         case DESTROY ->
             service.lock(() -> destroy(service, id, args.path("confirm").booleanValue()));
-        case CREATE -> throw new IllegalStateException();
+        case CREATE, EXTEND -> throw new IllegalStateException();
       };
     }
   }
@@ -59,6 +53,16 @@ record SandboxTools(SandboxCli cli, SandboxProfile profile) {
     try (var service = cli.service(profile)) {
       var lease = service.lock(() -> service.provision(request, dry).get(0));
       return dry ? SandboxCli.view(lease, "planned") : ready(service, lease);
+    }
+  }
+
+  private Object extend(String id, String ttl) throws Exception {
+    var extra = SandboxProfile.duration(ttl);
+    try (var service = cli.service(profile)) {
+      return service.lock(
+          () ->
+              SandboxCli.view(
+                  service.store.extend(id, extra, profile.limits().maxTtl()), "running"));
     }
   }
 
