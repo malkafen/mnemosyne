@@ -71,7 +71,7 @@ final class HarmoniaCreate {
       // for it would hold waitForCloudInit for the full timeout and then report a VM that does
       // not exist. Unregistering a name that was never registered costs nothing.
       if (s.getInit() != null) CloudInitServer.unregister(s.getInit().token());
-      report.skip(s.getId(), "create failed: " + Harmonia.cause(e));
+      report.skip(s.getId(), "create failed: " + HarmoniaPhase.cause(e));
       report.sub(rollback(s.getName(), created));
     }
   }

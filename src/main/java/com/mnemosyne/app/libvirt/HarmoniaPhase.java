@@ -144,4 +144,9 @@ final class HarmoniaPhase {
     t.setDaemon(true);
     return t;
   }
+
+  static String cause(Throwable e) {
+    String msg = e.getMessage();
+    return (msg == null || msg.isBlank()) ? e.getClass().getSimpleName() : msg.trim();
+  }
 }

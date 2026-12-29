@@ -49,7 +49,7 @@ final class HarmoniaUpdate {
       report.sub(diskLines);
     } catch (LibvirtException | RuntimeException e) {
       log.debug("[ {} ] update failed for '{}'", group, s.getId(), e);
-      report.skip(s.getId(), "update failed: " + Harmonia.cause(e));
+      report.skip(s.getId(), "update failed: " + HarmoniaPhase.cause(e));
     }
   }
 
