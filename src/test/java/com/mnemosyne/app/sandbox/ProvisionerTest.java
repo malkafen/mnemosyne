@@ -264,6 +264,7 @@ class ProvisionerTest {
     assertThat(xpath.evaluate("/volume/backingStore/path", volume)).isEqualTo(base.getPath());
     assertThat(xpath.evaluate("/volume/allocation", volume)).isEqualTo("0");
     assertThat(xpath.evaluate("/volume/capacity", volume)).isEqualTo("10");
+    assertThat(xpath.evaluate("/volume/capacity/@unit", volume)).isEqualTo("GiB");
     assertThat(xml.getValue()).contains(ID + "-seed.iso", "<capacity>3</capacity>");
     var boot = ArgumentCaptor.forClass(String.class);
     var order = inOrder(media, stream, conn);
