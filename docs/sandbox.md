@@ -1,6 +1,7 @@
 # Sandbox CLI
 
-Use a dedicated lab for disposable KVM guests. Run the jar with `sandbox` as the first
+For QEMU on a Mac, follow the [local and CI setup](sandbox-macos.md).
+The instructions below use a dedicated lab for disposable KVM guests. Run the jar with `sandbox` as the first
 argument. It never reads the inventory or starts an HTTP server. Inventory operations
 keep their normal scope, including deletion of ordinary managed VMs omitted from the inventory.
 Never use an empty inventory to clean up sandboxes.

@@ -14,7 +14,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class GuestPullTest {
-  @TempDir Path dir;
+  @TempDir(factory = RealTempDir.class)
+  Path dir;
+
   private static final String ID = SandboxCliTest.L.id();
 
   @ParameterizedTest

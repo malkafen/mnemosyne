@@ -6,7 +6,8 @@
 
 ![Mnemosyne — Linux VM management for humans and AI agents](docs/mnemosyne-wide.png)
 
-Mnemosyne is a self-hosted CLI for disposable Linux virtual machines on **libvirt and KVM**.
+Mnemosyne is a self-hosted CLI for disposable Linux virtual machines on **libvirt and KVM**
+or [QEMU on macOS](docs/sandbox-macos.md). Run the CLI on the Mac or from CI over SSH.
 Start a clean VM, run an integration test over SSH, and get the test's exit code.
 Each VM boots from a fresh QCOW2 overlay with a cloud-init seed. You can also manage
 long-lived VMs declaratively from a YAML inventory.
@@ -54,7 +55,8 @@ sandbox --help
 sandbox run --help
 ```
 
-Before provisioning, have an operator configure a [sandbox profile](docs/sandbox-profile.md)
+For a Mac host, use the [macOS sandbox setup](docs/sandbox-macos.md) with a build from source.
+For KVM, have an operator configure a [sandbox profile](docs/sandbox-profile.md)
 for a dedicated lab network, an immutable cloud image and a reserved IP range.
 Start from the example for your build
 ([v0.5.0](https://github.com/malkafen/mnemosyne/blob/v0.5.0/configs/sandbox.example.yml)

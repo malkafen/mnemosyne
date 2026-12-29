@@ -102,7 +102,7 @@ record WarmPool(SandboxProfile profile, String os, SandboxProfile.Specs specs) {
   }
 
   private static void recheck(SandboxService service, Lease lease, boolean dry) throws Exception {
-    service.store.checked(lease, WarmPool::requireIdle);
+    service.libvirt().checked(lease, WarmPool::requireIdle);
     var probe = service.guest(lease).pinnedReadinessProbe();
     if (!dry) GuestProcess.PROBE.waitForProbe(probe, service.remaining(lease));
   }
@@ -121,13 +121,15 @@ record WarmPool(SandboxProfile profile, String os, SandboxProfile.Specs specs) {
   private static Lease transition(
       SandboxService service, Lease previous, String session, Duration minimum) throws Exception {
     var next = previous.withSession(session);
-    service.store.checked(
-        previous,
-        d -> {
-          requireIdle(d);
-          requireLifetime(previous, minimum);
-          SandboxStore.writeLease(d, previous, next);
-        });
+    service
+        .libvirt()
+        .checked(
+            previous,
+            d -> {
+              requireIdle(d);
+              requireLifetime(previous, minimum);
+              SandboxStore.writeLease(d, previous, next);
+            });
     return next;
   }
 }

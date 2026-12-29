@@ -36,7 +36,25 @@ public record SandboxProfile(
     CpuMode cpuMode,
     Map<String, String> images,
     Specs defaults,
-    Limits limits) {
+    Limits limits,
+    Mac macos) {
+
+  /** A private QEMU image and lease directory on a local or remote Mac. */
+  public record Mac(String directory, String architecture, String acceleration, String qemuPrefix) {
+    public Mac {
+      checkPath("macos.directory", directory);
+      require(directory.length() <= 58, "Use a shorter macos.directory for Unix sockets");
+      require(
+          architecture.matches("aarch64|x86_64"), "macos.architecture must be aarch64 or x86_64");
+      require(acceleration.matches("auto|hvf|tcg"), "macos.acceleration must be auto, hvf or tcg");
+      if (qemuPrefix != null) checkPath("macos.qemuPrefix", qemuPrefix);
+    }
+  }
+
+  private static class MacFields {
+    public String directory, qemuPrefix;
+    public String architecture = "aarch64", acceleration = "auto";
+  }
 
   public record Specs(int cpu, int ram, int disk, Duration ttl, CpuMode cpuMode) {
     public Specs(int cpu, int ram, int disk, Duration ttl) {
@@ -52,7 +70,8 @@ public record SandboxProfile(
 
   private static class Fields {
     public String host, user, key, pool, network, gateway, ipRange, guestKey, owner;
-    public String cpuMode = CpuMode.HOST_MODEL.value();
+    public String cpuMode;
+    public MacFields macos;
     public List<String> dns = List.of();
     public Map<String, String> images;
     public int port = 22;
@@ -75,7 +94,20 @@ public record SandboxProfile(
     Fields fields = readYaml(file, Fields.class, "profile");
     Defaults d = fields.defaults;
     Bounds b = fields.limits;
-    var mode = CpuMode.parse(fields.cpuMode);
+    var mac = fields.macos;
+    if (mac != null) {
+      require(
+          fields.pool == null
+              && fields.network == null
+              && fields.ipRange == null
+              && fields.gateway == null
+              && fields.dns.isEmpty()
+              && fields.cpuMode == null,
+          "Omit pool, network, ipRange, gateway, dns and cpuMode for macos");
+      fields.pool = "macos";
+      fields.network = "user";
+    }
+    var mode = fields.cpuMode == null ? CpuMode.HOST_MODEL : CpuMode.parse(fields.cpuMode);
     Specs defaults = new Specs(d.cpu, d.ram, d.disk, parseDuration("defaults.ttl", d.ttl), mode);
     Limits limits =
         new Limits(
@@ -95,7 +127,10 @@ public record SandboxProfile(
         mode,
         fields.images,
         defaults,
-        limits);
+        limits,
+        mac == null
+            ? null
+            : new Mac(mac.directory, mac.architecture, mac.acceleration, mac.qemuPrefix));
   }
 
   static <T> T readYaml(Path file, Class<T> type, String label) throws IOException {
@@ -131,14 +166,12 @@ public record SandboxProfile(
   }
 
   public SandboxProfile {
-    require(hostname(host), "host must be a hostname or IPv4 address");
-    if (host.matches("[0-9.]+")) AddressPool.ipv4("host", host);
-    checkNumber("port", port, 1, 65535);
-    require(
-        user != null && user.matches("[A-Za-z_][A-Za-z0-9_.-]{0,31}"),
-        "user must be an SSH username");
-    checkKey("key", key);
-    checkKey("guestKey", guestKey);
+    if (macos != null && host == null) {
+      require(user == null && key == null && port == 22, "Set host for remote macos access");
+    } else {
+      checkHost(host, port, user, key);
+    }
+    checkPath("guestKey", guestKey);
     checkName("pool", pool);
     checkName("network", network);
     checkName("owner", owner);
@@ -153,7 +186,7 @@ public record SandboxProfile(
               "images must reference base qcow2 filenames in the pool");
         });
     images = Map.copyOf(images);
-    AddressPool.parse(ipRange, gateway);
+    if (macos == null) AddressPool.parse(ipRange, gateway);
     dns = List.copyOf(dns);
     dns.forEach(address -> AddressPool.ipv4("dns", address));
     checkNumber("limits.maxVMs", limits.maxVMs, 1, 4096);
@@ -163,17 +196,30 @@ public record SandboxProfile(
     validate(defaults, limits, "defaults.");
   }
 
+  private static void checkHost(String host, int port, String user, String key) {
+    require(hostname(host), "host must be a hostname or IPv4 address");
+    if (host.matches("[0-9.]+")) AddressPool.ipv4("host", host);
+    checkNumber("port", port, 1, 65535);
+    require(
+        user != null && user.matches("[A-Za-z_][A-Za-z0-9_.-]{0,31}"),
+        "user must be an SSH username");
+    checkPath("key", key);
+  }
+
   static boolean hostname(String name) {
     return name != null && name.length() <= 253 && name.matches(LABEL + "(?:\\." + LABEL + ")*");
   }
 
-  private static void checkKey(String field, String value) {
+  private static void checkPath(String field, String value) {
     require(
         value != null
             && value.matches(KEY_PATH)
             && !value.endsWith("/")
             && Path.of(value).normalize().toString().equals(value),
-        field + " must be an absolute SSH key path without traversal, spaces or shell syntax");
+        field
+            + " must be an absolute "
+            + (field.startsWith("macos.") ? "" : "SSH key ")
+            + "path without traversal, spaces or shell syntax");
   }
 
   static void checkName(String field, String value) {
@@ -229,6 +275,7 @@ public record SandboxProfile(
 
   /** Enumerates the reserved guest CIDRs, lowest first. */
   public List<String> addresses() {
+    if (macos != null) return List.of();
     AddressPool pool = AddressPool.parse(ipRange, gateway);
     return LongStream.rangeClosed(pool.start, pool.end)
         .mapToObj(

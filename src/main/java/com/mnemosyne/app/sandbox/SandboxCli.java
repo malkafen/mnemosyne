@@ -164,6 +164,11 @@ public final class SandboxCli {
   }
 
   SandboxService service(SandboxProfile p) throws Exception {
+    if (p.macos() != null && spec != null) {
+      var parsed = spec.commandLine().getParseResult();
+      if (parsed != null && parsed.hasSubcommand())
+        MacHost.requireSupported(parsed.subcommand().commandSpec().name());
+    }
     var path =
         Path.of(
             System.getenv()
@@ -241,18 +246,26 @@ public final class SandboxCli {
     var p = SandboxProfile.load(file);
     var d = p.defaults();
     var m = p.limits();
+    var catalog = commands();
+    if (p.macos() != null) catalog.keySet().removeAll(MacHost.UNSUPPORTED);
     return print(
         Map.of(
             "apiVersion",
             1,
             "commands",
-            commands(),
+            catalog,
             "images",
             new TreeSet<>(p.images().keySet()),
             "owner",
             p.owner(),
-            "cpuMode",
-            p.cpuMode(),
+            p.macos() == null ? "cpuMode" : "macos",
+            p.macos() == null
+                ? p.cpuMode()
+                : Map.of(
+                    "architecture",
+                    p.macos().architecture(),
+                    "acceleration",
+                    p.macos().acceleration()),
             "defaults",
             Map.of(
                 "cpu",
@@ -301,7 +314,7 @@ public final class SandboxCli {
     }
   }
 
-  @Command(name = "doctor", description = "Check the runner, KVM host and optional guest.")
+  @Command(name = "doctor", description = "Check the runner, hypervisor and optional guest.")
   int doctor(
       @Parameters(index = "0", arity = "0..1", paramLabel = "ID") String id,
       @Option(
@@ -777,7 +790,7 @@ public final class SandboxCli {
           () -> {
             var l = s.usable(id);
             s.checkSnapshotSpace(l);
-            s.store.checked(l, d -> Snapshots.create(d, l, name));
+            s.libvirt().checked(l, d -> Snapshots.create(d, l, name));
             return print(Map.of("id", id, "snapshot", name, "status", "saved"));
           });
     }
@@ -787,7 +800,7 @@ public final class SandboxCli {
   int snapshots(@Parameters(index = "0", paramLabel = "ID") String id) throws Exception {
     try (var s = service()) {
       var l = s.find(id).lease();
-      s.store.checked(l, d -> print(Snapshots.list(d, l)));
+      s.libvirt().checked(l, d -> print(Snapshots.list(d, l)));
       return 0;
     }
   }
@@ -804,7 +817,7 @@ public final class SandboxCli {
           () -> {
             var l = s.usable(id);
             var probe = s.guest(l).restoreProbe();
-            s.store.checked(l, d -> Snapshots.restore(d, l, name));
+            s.libvirt().checked(l, d -> Snapshots.restore(d, l, name));
             GuestProcess.RESTORE.waitForProbe(probe, s.remaining(l));
             return print(view(l, "ready"));
           });

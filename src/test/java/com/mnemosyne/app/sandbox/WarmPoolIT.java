@@ -181,7 +181,7 @@ class WarmPoolIT {
               default -> idle.expires();
             },
             field.equals("name") ? "worker" : null);
-    service.store.checked(idle, d -> SandboxStore.writeLease(d, idle, changed));
+    service.libvirt().checked(idle, d -> SandboxStore.writeLease(d, idle, changed));
     var failure =
         assertThrows(IllegalStateException.class, () -> pool.acquire(service, Duration.ZERO));
     assertTrue(failure.getMessage().contains("No matching"));
@@ -210,7 +210,7 @@ class WarmPoolIT {
   @Test
   void stoppedReservationRemainsUnavailable() throws Exception {
     var idle = pool.fill(service, 1, false).get(0);
-    service.store.checked(idle, d -> d.destroy());
+    service.libvirt().checked(idle, d -> d.destroy());
     assertEquals("stopped", SandboxCli.view(service.find(idle.id())).get("status"));
     assertThrows(IllegalStateException.class, () -> pool.acquire(service, Duration.ZERO));
   }
@@ -218,10 +218,13 @@ class WarmPoolIT {
   @Test
   void snapshotBlocksAClaimBeforeTheSshProbe() throws Exception {
     var idle = pool.fill(service, 1, false).get(0);
-    service.store.checked(
-        idle,
-        d ->
-            d.snapshotCreateXML("<domainsnapshot><name>unexpected</name></domainsnapshot>").free());
+    service
+        .libvirt()
+        .checked(
+            idle,
+            d ->
+                d.snapshotCreateXML("<domainsnapshot><name>unexpected</name></domainsnapshot>")
+                    .free());
     probe = List.of("false");
     var failure =
         assertThrows(IllegalStateException.class, () -> pool.acquire(service, Duration.ZERO));
@@ -277,8 +280,8 @@ class WarmPoolIT {
     var other = secondGuest(pending.created(), pending.created() + 300);
     doAnswer(
             i -> {
-              SandboxExtendIT.defineGuest(service.store.connection(), pending);
-              SandboxExtendIT.defineGuest(service.store.connection(), other);
+              SandboxExtendIT.defineGuest(service.libvirt().connection(), pending);
+              SandboxExtendIT.defineGuest(service.libvirt().connection(), other);
               return List.of(pending, other);
             })
         .when(service)
@@ -342,7 +345,7 @@ class WarmPoolIT {
     var idle = pool.fill(service, 1, false).get(0);
     doAnswer(
             call -> {
-              service.store.checked(idle, domain -> domain.destroy());
+              service.libvirt().checked(idle, domain -> domain.destroy());
               return Duration.ofSeconds(10);
             })
         .when(service)
@@ -422,7 +425,7 @@ class WarmPoolIT {
     var ordinary = SandboxCliTest.L;
     doAnswer(
             call -> {
-              SandboxExtendIT.defineGuest(service.store.connection(), pending);
+              SandboxExtendIT.defineGuest(service.libvirt().connection(), pending);
               return List.of(pending, ordinary);
             })
         .when(service)

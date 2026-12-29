@@ -1,0 +1,23 @@
+macos:
+  directory: /opt/mnemosyne
+  architecture: aarch64
+  acceleration: auto
+# For a remote Mac, set all three SSH fields on the runner.
+# host: mac.example.com
+# user: deploy
+# key: /keys/mac
+owner: ci-lab
+guestKey: /keys/guest
+images:
+  debian-13: debian-13-genericcloud-arm64.qcow2
+defaults:
+  cpu: 2
+  ram: 1024
+  disk: 5
+  ttl: 30m
+limits:
+  maxVMs: 2
+  maxCpu: 4
+  maxRam: 4096
+  maxDisk: 40
+  maxTtl: 2h

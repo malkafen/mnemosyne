@@ -42,6 +42,7 @@ record SandboxPlacement(
       if (pair.getValue().isBlank())
         throw new IllegalArgumentException("Missing profile file for " + alias);
       var p = SandboxProfile.load(file.resolveSibling(pair.getValue()));
+      if (p.macos() != null) throw new IllegalArgumentException("place requires libvirt profiles");
       if (!endpoints.add(p.host().toLowerCase(Locale.ROOT) + ":" + p.port()))
         throw new IllegalArgumentException("Duplicate hypervisor in profiles at " + alias);
       try {
@@ -114,7 +115,7 @@ record SandboxPlacement(
   }
 
   private HostCapacity admit(SandboxService service, Target target) throws Exception {
-    var capacity = HostCapacity.read(service.store, target.profile(), features);
+    var capacity = HostCapacity.read(service.libvirt(), target.profile(), features);
     if (capacity.fit(target.request().specs()) < 1)
       throw new IllegalStateException("Insufficient CPU, RAM or storage");
     return capacity;

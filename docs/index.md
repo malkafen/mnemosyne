@@ -4,7 +4,7 @@ Run a test in a fresh Linux VM on your own hardware. Mnemosyne boots a
 QCOW2 overlay, waits for cloud-init and SSH, streams the test output and
 returns the exit code. The base image stays ready for the next run.
 
-[Build a test command in your browser](try.html) · [Set up a KVM lab](sandbox.md#operator-setup)
+[Build a test command in your browser](try.html) · [Set up a KVM lab](sandbox.md#operator-setup) · [Run VMs on a Mac](sandbox-macos.md)
 
 ![Mnemosyne — Linux VM management for humans and AI agents](mnemosyne-wide.png)
 
