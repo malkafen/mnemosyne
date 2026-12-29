@@ -61,25 +61,7 @@ class HarmoniaPhoneHomeTest extends HarmoniaTestHost {
             })
         .when(d)
         .setMetadata(anyInt(), anyString(), anyString(), anyString(), anyInt());
-    CyclicBarrier ready = new CyclicBarrier(requests);
-    ExecutorService guests = Executors.newFixedThreadPool(requests);
-    try {
-      List<Future<?>> responses = new ArrayList<>();
-      for (int i = 0; i < requests; i++) {
-        HttpExchange exchange = confirmation(web);
-        responses.add(
-            guests.submit(
-                () -> {
-                  ready.await(10, SECONDS);
-                  confirm(exchange);
-                  return null;
-                }));
-      }
-      for (Future<?> response : responses) response.get(10, SECONDS);
-    } finally {
-      guests.shutdownNow();
-      assertThat(guests.awaitTermination(10, SECONDS)).isTrue();
-    }
+    confirmConcurrently(web, requests);
 
     InitMarker finished = web.getInit();
     assertThat(previousMarkers).containsExactly(pending, finished, finished, finished);
@@ -106,6 +88,28 @@ class HarmoniaPhoneHomeTest extends HarmoniaTestHost {
             finished.toXml());
   }
 
+  private static void confirmConcurrently(Server web, int requests) throws Exception {
+    CyclicBarrier ready = new CyclicBarrier(requests);
+    ExecutorService guests = Executors.newFixedThreadPool(requests);
+    try {
+      List<Future<?>> responses = new ArrayList<>();
+      for (int i = 0; i < requests; i++) {
+        HttpExchange exchange = confirmation(web);
+        responses.add(
+            guests.submit(
+                () -> {
+                  ready.await(10, SECONDS);
+                  confirm(exchange);
+                  return null;
+                }));
+      }
+      for (Future<?> response : responses) response.get(10, SECONDS);
+    } finally {
+      guests.shutdownNow();
+      assertThat(guests.awaitTermination(10, SECONDS)).isTrue();
+    }
+  }
+
   @Test
   void firstGuestCanConfirmWhileTheOtherWorkersAreDefiningDomains() throws Exception {
     Server first = server("web-01");
@@ -125,15 +129,7 @@ class HarmoniaPhoneHomeTest extends HarmoniaTestHost {
         .when(web)
         .create();
     var neighbors = Map.of(second.getName(), other, third.getName(), last);
-    for (var entry : neighbors.entrySet()) {
-      when(connect.domainDefineXML(contains("<name>" + entry.getKey() + "</name>")))
-          .thenAnswer(
-              call -> {
-                defining.countDown();
-                assertThat(confirmed.await(10, SECONDS)).isTrue();
-                return entry.getValue();
-              });
-    }
+    holdDefinitionsUntilConfirmed(neighbors, defining, confirmed);
     plan(first, second, third);
 
     ExecutorService caller = Executors.newSingleThreadExecutor();
@@ -151,6 +147,32 @@ class HarmoniaPhoneHomeTest extends HarmoniaTestHost {
       assertThat(caller.awaitTermination(10, SECONDS)).isTrue();
     }
 
+    verifyConfirmationBeforeBoot(first, web, neighbors);
+    assertThat(first.getInit().isFinished()).isTrue();
+    assertThat(second.getInit().isPending()).isTrue();
+    assertThat(third.getInit().isPending()).isTrue();
+    assertThat(CloudInitServer.unfinished()).containsExactly("web-02", "web-03");
+    assertThat(harmonia.hasPendingStop()).isFalse();
+    assertThat(harmonia.failures()).isZero();
+    assertThat(report()).contains("create: 3");
+  }
+
+  private void holdDefinitionsUntilConfirmed(
+      Map<String, Domain> neighbors, CountDownLatch defining, CountDownLatch confirmed)
+      throws Exception {
+    for (var entry : neighbors.entrySet()) {
+      when(connect.domainDefineXML(contains("<name>" + entry.getKey() + "</name>")))
+          .thenAnswer(
+              call -> {
+                defining.countDown();
+                assertThat(confirmed.await(10, SECONDS)).isTrue();
+                return entry.getValue();
+              });
+    }
+  }
+
+  private static void verifyConfirmationBeforeBoot(
+      Server first, Domain web, Map<String, Domain> neighbors) throws Exception {
     for (Domain d : neighbors.values()) {
       InOrder order = inOrder(web, d);
       order.verify(web).create();
@@ -161,13 +183,6 @@ class HarmoniaPhoneHomeTest extends HarmoniaTestHost {
       order.verify(d).create();
       verify(d, never()).setMetadata(anyInt(), anyString(), anyString(), anyString(), anyInt());
     }
-    assertThat(first.getInit().isFinished()).isTrue();
-    assertThat(second.getInit().isPending()).isTrue();
-    assertThat(third.getInit().isPending()).isTrue();
-    assertThat(CloudInitServer.unfinished()).containsExactly("web-02", "web-03");
-    assertThat(harmonia.hasPendingStop()).isFalse();
-    assertThat(harmonia.failures()).isZero();
-    assertThat(report()).contains("create: 3");
   }
 
   @Test
@@ -181,21 +196,7 @@ class HarmoniaPhoneHomeTest extends HarmoniaTestHost {
     Domain failed = newGuest(second.getName());
     Domain pending = newGuest(third.getName());
     Domain running = newGuest("web-04");
-    CountDownLatch thirdBoot = new CountDownLatch(1);
-    doAnswer(
-            call -> {
-              assertThat(thirdBoot.await(10, SECONDS)).isTrue();
-              return null;
-            })
-        .when(ready)
-        .create();
-    doAnswer(
-            call -> {
-              thirdBoot.countDown();
-              return null;
-            })
-        .when(pending)
-        .create();
+    delayFirstBootUntilThird(ready, pending);
     plan(third, second, server("web-04"), first);
     assertThat(harmonia.hasPendingStop()).isFalse();
     harmonia.reconcile(2);
@@ -222,5 +223,23 @@ class HarmoniaPhoneHomeTest extends HarmoniaTestHost {
             "- web-03  (cloud-init did not finish)")
         .doesNotContain("- web-04");
     assertThat(harmonia.failures()).isOne();
+  }
+
+  private static void delayFirstBootUntilThird(Domain ready, Domain pending) throws Exception {
+    CountDownLatch thirdBoot = new CountDownLatch(1);
+    doAnswer(
+            call -> {
+              assertThat(thirdBoot.await(10, SECONDS)).isTrue();
+              return null;
+            })
+        .when(ready)
+        .create();
+    doAnswer(
+            call -> {
+              thirdBoot.countDown();
+              return null;
+            })
+        .when(pending)
+        .create();
   }
 }
