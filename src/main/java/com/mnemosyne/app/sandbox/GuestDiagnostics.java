@@ -37,14 +37,7 @@ final class GuestDiagnostics {
 
   static Map<String, Check> parse(String output, boolean resolve) {
     var lines = output.lines().toList();
-    if (lines.size() != 5
-        || !lines.get(0).matches("ready|pending")
-        || !lines.get(1).matches("dns|missing")
-        || !lines.get(2).matches(resolve ? "resolved|failed" : "skipped")
-        || !lines.get(3).matches("kvm|unavailable")
-        || !lines.get(4).matches("cpu [a-zA-Z0-9_.\t -]*"))
-      throw new IllegalArgumentException("Invalid guest diagnostic response");
-
+    validateResponse(lines, resolve);
     var flags = new TreeSet<>(Arrays.asList(lines.get(4).substring(4).trim().split("[ \t]+")));
     flags.remove("");
     boolean nested = lines.get(3).equals("kvm") && (flags.contains("vmx") || flags.contains("svm"));
@@ -67,6 +60,16 @@ final class GuestDiagnostics {
                 ? new Check("ok", "Virtualization flag and access to /dev/kvm present")
                 : new Check(
                     "warning", "Check nested KVM, vmx or svm exposure and /dev/kvm permissions"));
+  }
+
+  private static void validateResponse(List<String> lines, boolean resolve) {
+    if (lines.size() != 5
+        || !lines.get(0).matches("ready|pending")
+        || !lines.get(1).matches("dns|missing")
+        || !lines.get(2).matches(resolve ? "resolved|failed" : "skipped")
+        || !lines.get(3).matches("kvm|unavailable")
+        || !lines.get(4).matches("cpu [a-zA-Z0-9_.\t -]*"))
+      throw new IllegalArgumentException("Invalid guest diagnostic response");
   }
 
   private static Check resolution(String value) {

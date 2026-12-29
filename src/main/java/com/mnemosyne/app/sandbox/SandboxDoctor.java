@@ -19,13 +19,7 @@ final class SandboxDoctor {
   }
 
   int run(SandboxCli cli, String id, String dnsName) throws Exception {
-    if (id != null) Lease.uuid(id);
-    if (dnsName != null) {
-      String name = dnsName.endsWith(".") ? dnsName.substring(0, dnsName.length() - 1) : dnsName;
-      if (id == null || !SandboxProfile.hostname(name) || name.matches("[0-9.]+"))
-        throw new IllegalArgumentException("--dns-name requires a sandbox ID and a hostname");
-    }
-
+    validateGuest(id, dnsName);
     var profile = SandboxProfile.load(cli.file);
     ok("profile", "Valid sandbox profile");
     if (profile.macos() != null) {
@@ -52,6 +46,15 @@ final class SandboxDoctor {
     boolean healthy = checks.values().stream().noneMatch(c -> c.status().equals("failed"));
     SandboxCli.print(Map.of("ok", healthy, "checks", checks));
     return healthy ? 0 : 1;
+  }
+
+  private static void validateGuest(String id, String dnsName) {
+    if (id != null) Lease.uuid(id);
+    if (dnsName != null) {
+      String name = dnsName.endsWith(".") ? dnsName.substring(0, dnsName.length() - 1) : dnsName;
+      if (id == null || !SandboxProfile.hostname(name) || name.matches("[0-9.]+"))
+        throw new IllegalArgumentException("--dns-name requires a sandbox ID and a hostname");
+    }
   }
 
   private void mac(SandboxCli cli, SandboxProfile profile, String id, String dnsName)
