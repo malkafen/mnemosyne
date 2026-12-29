@@ -16,12 +16,9 @@ import picocli.CommandLine.*;
 public final class SandboxCli {
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  private static final Set<String> STREAM = Set.of("exec", "run");
-  private static final Set<String> WITH_COMMAND = Set.of("run", "exec", "job-start");
-  private static final String TAIL = "-- COMMAND [ARG...]";
   private static final String COMMAND_HELP =
       "Append "
-          + TAIL
+          + SandboxCommandCatalog.TAIL
           + ". Arguments after -- are literal, including @file and --help. Single-guest commands stream guest output and return its exit code.";
 
   @Spec CommandLine.Model.CommandSpec spec;
@@ -90,7 +87,8 @@ public final class SandboxCli {
             throw new ParameterException(cmd, "Specify a sandbox command");
           if (split >= 0
               && (!parsed.hasSubcommand()
-                  || !WITH_COMMAND.contains(parsed.subcommand().commandSpec().name())))
+                  || !SandboxCommandCatalog.WITH_COMMAND.contains(
+                      parsed.subcommand().commandSpec().name())))
             throw new ParameterException(cmd, "Only exec, run and job-start accept -- COMMAND");
           return new RunLast().execute(parsed);
         });
@@ -182,62 +180,6 @@ public final class SandboxCli {
     return service(SandboxProfile.load(file));
   }
 
-  private Map<String, Object> commands() {
-    var result = new TreeMap<String, Object>();
-    spec.subcommands()
-        .forEach(
-            (name, sub) -> {
-              var c = sub.getCommandSpec();
-              var details = new LinkedHashMap<String, Object>();
-              details.put("description", String.join(" ", c.usageMessage().description()));
-              details.put(
-                  "output", STREAM.contains(name) || name.equals("agent") ? "stream" : "json");
-              if (name.equals("agent")) details.put("stdin", "prompt");
-              details.put(
-                  "parameters",
-                  c.positionalParameters().stream()
-                      .map(
-                          a ->
-                              Map.of(
-                                  "label",
-                                  a.paramLabel(),
-                                  "required",
-                                  a.required(),
-                                  "arity",
-                                  a.arity().toString()))
-                      .toList());
-              details.put(
-                  "options",
-                  c.options().stream()
-                      .filter(o -> !o.usageHelp() && !o.versionHelp())
-                      .map(
-                          o ->
-                              Map.of(
-                                  "names",
-                                  o.names(),
-                                  "required",
-                                  o.required(),
-                                  "value",
-                                  o.arity().max() == 0 ? "" : o.paramLabel(),
-                                  "description",
-                                  String.join(" ", o.description())))
-                      .toList());
-              if (WITH_COMMAND.contains(name)) details.put("requiredTail", TAIL);
-              if (name.equals("mcp")) details.put("output", "json-rpc");
-              if (name.equals("task")) {
-                details.put("output", "stream");
-                details.put("outputByOption", Map.of("--dry-run", "json"));
-              }
-              if (name.equals("exec")) {
-                details.put("outputByOption", Map.of("--session", "json"));
-                details.put("exactlyOneOf", List.of("ID", "--name", "--session"));
-              }
-              if (name.equals("destroy")) details.put("exactlyOneOf", List.of("ID", "--session"));
-              result.put(name, details);
-            });
-    return result;
-  }
-
   @Command(
       name = "capabilities",
       description = "Show commands, image aliases and profile limits without connecting.")
@@ -246,7 +188,7 @@ public final class SandboxCli {
     var p = SandboxProfile.load(file);
     var d = p.defaults();
     var m = p.limits();
-    var catalog = commands();
+    var catalog = SandboxCommandCatalog.commands(spec);
     if (p.macos() != null) catalog.keySet().removeAll(MacHost.UNSUPPORTED);
     return print(
         Map.of(
