@@ -45,7 +45,10 @@ final class TaskDefinition {
         || pattern.contains("[")
         || pattern.chars().anyMatch(Character::isISOControl))
       throw new IllegalArgumentException("Use relative artifacts with * or ? in the filename only");
-    var path = Path.of(pattern);
+    validateArtifactPath(Path.of(pattern));
+  }
+
+  private static void validateArtifactPath(Path path) {
     if (!path.equals(path.normalize())
         || path.startsWith("..")
         || (path.getParent() != null && path.getParent().toString().matches(".*[?*].*")))
