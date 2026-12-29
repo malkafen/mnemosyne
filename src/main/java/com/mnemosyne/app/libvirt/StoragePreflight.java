@@ -38,18 +38,13 @@ final class StoragePreflight {
     try {
       pool = connect.storagePoolLookupByName(poolName);
     } catch (LibvirtException e) {
-      log.debug("Preflight: storage pool '{}' not found: {}", poolName, e.getMessage(), e);
-      return PoolCheck.broken(new Problem("pool '" + poolName + "'", "not found on the host"));
+      return PoolCheck.broken(missingPool(poolName, e));
     }
     try {
-      if (pool.isActive() != 1) {
-        return PoolCheck.broken(
-            new Problem("pool '" + poolName + "'", "not running; start it with virsh pool-start"));
-      }
+      if (pool.isActive() != 1) return PoolCheck.broken(inactivePool(poolName));
       return new PoolCheck(Optional.empty(), poolTargetPath(pool, poolName));
     } catch (LibvirtException e) {
-      log.debug("Preflight: checking pool '{}' failed: {}", poolName, e.getMessage(), e);
-      return PoolCheck.broken(new Problem("pool '" + poolName + "'", cause(e)));
+      return PoolCheck.broken(poolCheckFailed(poolName, e));
     } finally {
       freePoolQuietly(pool);
     }
@@ -81,15 +76,12 @@ final class StoragePreflight {
     try {
       pool = connect.storagePoolLookupByName(poolName);
     } catch (LibvirtException e) {
-      log.debug("Preflight: storage pool '{}' not found: {}", poolName, e.getMessage(), e);
-      preflight.add(new Problem("pool '" + poolName + "'", "not found on the host"), ids);
+      preflight.add(missingPool(poolName, e), ids);
       return;
     }
     try {
       if (pool.isActive() != 1) {
-        preflight.add(
-            new Problem("pool '" + poolName + "'", "not running; start it with virsh pool-start"),
-            ids);
+        preflight.add(inactivePool(poolName), ids);
         return;
       }
       if (!hasBaseImage(pool, image)) {
@@ -99,8 +91,7 @@ final class StoragePreflight {
       }
       for (Server server : servers) checkReusableRoot(pool, server, preflight);
     } catch (LibvirtException e) {
-      log.debug("Preflight: checking pool '{}' failed: {}", poolName, e.getMessage(), e);
-      preflight.add(new Problem("pool '" + poolName + "'", cause(e)), ids);
+      preflight.add(poolCheckFailed(poolName, e), ids);
     } finally {
       freePoolQuietly(pool);
     }
@@ -125,6 +116,20 @@ final class StoragePreflight {
       preflight.add(
           new Problem("root disk of '" + server.getId() + "'", e.getMessage()), server.getId());
     }
+  }
+
+  private static Problem missingPool(String name, LibvirtException failure) {
+    log.debug("Preflight: storage pool '{}' not found: {}", name, failure.getMessage(), failure);
+    return new Problem("pool '" + name + "'", "not found on the host");
+  }
+
+  private static Problem inactivePool(String name) {
+    return new Problem("pool '" + name + "'", "not running; start it with virsh pool-start");
+  }
+
+  private static Problem poolCheckFailed(String name, LibvirtException failure) {
+    log.debug("Preflight: checking pool '{}' failed: {}", name, failure.getMessage(), failure);
+    return new Problem("pool '" + name + "'", cause(failure));
   }
 
   private static String cause(LibvirtException e) {
