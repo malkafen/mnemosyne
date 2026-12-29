@@ -3,7 +3,8 @@ package com.mnemosyne.app.sandbox;
 import static com.mnemosyne.app.sandbox.SandboxCli.print;
 import static com.mnemosyne.app.sandbox.SandboxCli.view;
 
-import java.util.*;
+import java.util.Map;
+import java.util.TreeSet;
 import picocli.CommandLine.*;
 
 final class SandboxInfoCommands {
@@ -85,7 +86,7 @@ final class SandboxInfoCommands {
   }
 
   @Command(name = "list", description = "List sandboxes owned by this profile.")
-  static final class List extends SandboxCli.Subcommand {
+  static final class ListGuests extends SandboxCli.Subcommand {
     @Override
     public Integer call() throws Exception {
       try (var s = cli.service()) {

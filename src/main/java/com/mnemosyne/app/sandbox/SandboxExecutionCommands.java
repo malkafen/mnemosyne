@@ -4,7 +4,7 @@ import static com.mnemosyne.app.sandbox.SandboxCli.COMMAND_HELP;
 import static com.mnemosyne.app.sandbox.SandboxCli.event;
 
 import com.mnemosyne.app.sandbox.SandboxCli.Creation;
-import java.util.*;
+import java.util.List;
 import picocli.CommandLine.*;
 
 final class SandboxExecutionCommands {
@@ -34,16 +34,20 @@ final class SandboxExecutionCommands {
     @Override
     public Integer call() throws Exception {
       var command = cli.requireCommand();
-      if ((id == null ? 0 : 1) + (name == null ? 0 : 1) + (session == null ? 0 : 1) != 1)
-        throw new IllegalArgumentException("Pass one ID, --name LABEL or --session SESSION");
-      if (session != null) Lease.checkSession(session);
-      if (name != null) SandboxProfile.checkName("--name", name);
-      if (id != null) Lease.uuid(id);
+      validateTarget();
       try (var s = cli.service()) {
         if (session != null) return new SessionExec(s, command).run(session);
         var l = s.store.runningGuest(name == null ? id : SandboxLab.resolve(s.list(), name));
         return s.guest(l).exec(command, s.remaining(l));
       }
+    }
+
+    private void validateTarget() {
+      if ((id == null ? 0 : 1) + (name == null ? 0 : 1) + (session == null ? 0 : 1) != 1)
+        throw new IllegalArgumentException("Pass one ID, --name LABEL or --session SESSION");
+      if (session != null) Lease.checkSession(session);
+      if (name != null) SandboxProfile.checkName("--name", name);
+      if (id != null) Lease.uuid(id);
     }
   }
 
@@ -62,45 +66,45 @@ final class SandboxExecutionCommands {
     }
   }
 
-  @Command(name = "job-status", description = "Read the background job state and exit code.")
-  static final class JobStatus extends SandboxCli.Subcommand {
+  static final class JobQuery {
     @Parameters(index = "0", paramLabel = "ID")
     String id;
 
     @Parameters(index = "1", paramLabel = "JOB")
     String job;
 
+    int run(SandboxCli cli, String action) throws Exception {
+      return new GuestJob(id, job, action, List.of()).run(cli);
+    }
+  }
+
+  @Command(name = "job-status", description = "Read the background job state and exit code.")
+  static final class JobStatus extends SandboxCli.Subcommand {
+    @Mixin JobQuery query;
+
     @Override
     public Integer call() throws Exception {
-      return new GuestJob(id, job, "status", List.of()).run(cli);
+      return query.run(cli, "status");
     }
   }
 
   @Command(name = "job-logs", description = "Read bounded stdout and stderr for a guest job.")
   static final class JobLogs extends SandboxCli.Subcommand {
-    @Parameters(index = "0", paramLabel = "ID")
-    String id;
-
-    @Parameters(index = "1", paramLabel = "JOB")
-    String job;
+    @Mixin JobQuery query;
 
     @Override
     public Integer call() throws Exception {
-      return new GuestJob(id, job, "logs", List.of()).run(cli);
+      return query.run(cli, "logs");
     }
   }
 
   @Command(name = "job-result", description = "Wait for a job and return its output and exit code.")
   static final class JobResult extends SandboxCli.Subcommand {
-    @Parameters(index = "0", paramLabel = "ID")
-    String id;
-
-    @Parameters(index = "1", paramLabel = "JOB")
-    String job;
+    @Mixin JobQuery query;
 
     @Override
     public Integer call() throws Exception {
-      return new GuestJob(id, job, "result", List.of()).run(cli);
+      return query.run(cli, "result");
     }
   }
 

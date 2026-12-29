@@ -31,7 +31,7 @@ import picocli.CommandLine.*;
       SandboxExecutionCommands.JobResult.class,
       SandboxExecutionCommands.JobStart.class,
       SandboxExecutionCommands.JobStatus.class,
-      SandboxInfoCommands.List.class,
+      SandboxInfoCommands.ListGuests.class,
       SandboxInfoCommands.Mcp.class,
       SandboxTransferCommands.Patch.class,
       SandboxProvisionCommands.Place.class,

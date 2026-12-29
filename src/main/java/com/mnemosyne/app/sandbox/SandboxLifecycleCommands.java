@@ -3,7 +3,8 @@ package com.mnemosyne.app.sandbox;
 import static com.mnemosyne.app.sandbox.SandboxCli.print;
 import static com.mnemosyne.app.sandbox.SandboxCli.view;
 
-import java.util.*;
+import java.util.List;
+import java.util.Map;
 import picocli.CommandLine.*;
 
 final class SandboxLifecycleCommands {
