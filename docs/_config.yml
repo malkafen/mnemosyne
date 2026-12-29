@@ -21,8 +21,9 @@ defaults:
 
 descriptions:
   try.html: Build a Mnemosyne CLI command for a disposable Debian VM. Choose CPU, memory, lease duration and what happens after a failed test.
-  index.md: Run integration tests in disposable Linux VMs on self-hosted KVM with Mnemosyne. Get started with the CLI, an AI agent or a YAML inventory.
+  index.md: Run integration tests in disposable Linux VMs on KVM or QEMU on macOS. Get started with the CLI, an AI agent or a YAML inventory.
   sandbox.md: Set up a libvirt lab, boot a disposable Linux VM, run a test over SSH and schedule cleanup of expired guests.
+  sandbox-macos.md: Set up QEMU on macOS and run disposable Linux VMs locally or from a CI runner over SSH.
   sandbox-profile.md: Configure the sandbox runner, cloud images, IP range, resource limits and lease duration.
   sandbox-guest.md: Check readiness, run commands, forward ports and transfer test files and results over SSH.
   sandbox-task.md: Define a repeatable VM build in YAML with workspace sync, setup steps and artifact collection.

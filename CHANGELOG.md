@@ -113,6 +113,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
   reporting completed operations (#129).
 - Inventory preflight blocks VM creation when an existing root volume differs from
   the requested `disk` size. The volume stays unchanged (#169).
+- Both `llms.txt` indexes include the [macOS guide](docs/sandbox-macos.md),
+  and its page has a description for search and link previews (#224).
 
 ## [0.5.0] - 2026-12-19
 
