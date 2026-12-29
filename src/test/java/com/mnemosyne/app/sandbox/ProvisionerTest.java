@@ -386,6 +386,29 @@ class ProvisionerTest {
   }
 
   @Test
+  void failedDefinitionKeepsAGuestThatBecamePersistent() throws Exception {
+    prepare();
+    var failure = mock(LibvirtException.class);
+    when(conn.domainDefineXML(anyString())).thenThrow(failure);
+    when(live.isPersistent()).thenReturn(0, 1);
+    when(conn.listAllDomains(0)).thenReturn(new Domain[0], new Domain[] {live});
+
+    assertThatThrownBy(this::create).isSameAs(failure);
+    var order = inOrder(conn, live, media, root);
+    order.verify(conn).domainDefineXML(anyString());
+    order.verify(live).isPersistent();
+    order.verify(live).free();
+    order.verify(conn).listAllDomains(0);
+    order.verify(live).free();
+    order.verify(media).free();
+    order.verify(root).free();
+    verify(live).isActive();
+    verify(live, never()).destroy();
+    verify(media, never()).delete(anyInt());
+    verify(root, never()).delete(anyInt());
+  }
+
+  @Test
   void ambiguousBootDoesNotDeleteDisksUnderARunningDomain() throws Exception {
     prepare();
     when(conn.listAllDomains(0)).thenReturn(new Domain[0], new Domain[] {live});
@@ -431,6 +454,34 @@ class ProvisionerTest {
     assertThatThrownBy(this::create).isInstanceOf(LibvirtException.class);
     verify(media, never()).delete(anyInt());
     verify(root, never()).delete(anyInt());
+  }
+
+  @Test
+  void reportsNetworkAndInventoryConflictsBeforeVolumeReferences() throws Exception {
+    prepare();
+    Domain other = mock(Domain.class);
+    when(other.isActive()).thenReturn(1);
+    when(conn.listAllDomains(0)).thenReturn(new Domain[] {other});
+    String xml =
+        """
+        <domain xmlns:m='%s'>
+          <metadata><m:disk path='/pool/base.qcow2'/></metadata>
+          <disk><source file='/pool/%s.qcow2'/></disk>
+          <interface><source network='%s'/></interface>
+        </domain>
+        """;
+    when(other.getXMLDesc(0))
+        .thenReturn(
+            xml.formatted(XmlUtil.MNEM_NS, ID, "lab"), xml.formatted(XmlUtil.MNEM_NS, ID, "other"));
+
+    assertThatIllegalStateException()
+        .isThrownBy(this::create)
+        .withMessage("Sandbox network is shared with an ordinary VM");
+    assertThatIllegalStateException()
+        .isThrownBy(this::create)
+        .withMessage("Sandbox image belongs to an inventory VM");
+    verify(other, times(2)).free();
+    verify(conn, never()).networkLookupByName(anyString());
   }
 
   @Test
