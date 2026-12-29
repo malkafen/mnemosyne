@@ -38,3 +38,4 @@ descriptions:
   cloud-init.md: Configure NoCloud templates and track VM initialization with the seed server and phone_home.
   disks.md: Configure root and data disks, grow volumes and check how Mnemosyne handles reused storage.
   output.md: Read a Mnemosyne inventory plan and interpret the results of applying it.
+  harmonia-migration.md: Update Java callers to open a libvirt connection and pass it to Harmonia.

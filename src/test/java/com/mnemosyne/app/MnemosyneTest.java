@@ -8,6 +8,7 @@ import com.mnemosyne.app.config.Config;
 import com.mnemosyne.app.http.CloudInitServer;
 import com.mnemosyne.app.libvirt.Hypervisor;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -84,6 +85,27 @@ class MnemosyneTest {
           .hasMessageContaining("second YAML document")
           .hasMessageContaining("one list of groups");
       hypervisor.verifyNoInteractions();
+    }
+  }
+
+  @Test
+  void closesEarlierConnectionsWhenTheNextHostCannotBeOpened() throws Exception {
+    Config config = plan("{}");
+    new CommandLine(config)
+        .parseArgs("--plan", "--no-verify", "--key", "/key", "-f", config.getServersPath());
+    Connect first = host("a");
+    var failure = new IOException("second host unavailable");
+    try (MockedStatic<Hypervisor> hypervisor = mockStatic(Hypervisor.class)) {
+      hypervisor
+          .when(() -> Hypervisor.connect("deploy", "/key", "hv01.example.com", 22, true))
+          .thenReturn(first);
+      hypervisor
+          .when(() -> Hypervisor.connect("deploy", "/key", "192.0.2.10", 22, true))
+          .thenThrow(failure);
+
+      assertThatThrownBy(() -> new Mnemosyne().run(config)).isSameAs(failure);
+      verify(first).close();
+      verify(first, never()).listAllDomains(anyInt());
     }
   }
 

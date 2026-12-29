@@ -8,7 +8,6 @@ import com.mnemosyne.app.model.Preflight;
 import com.mnemosyne.app.model.Server;
 import com.mnemosyne.app.output.Report;
 import com.mnemosyne.app.utils.XmlUtil;
-import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -72,14 +71,8 @@ public class Harmonia implements AutoCloseable {
 
   private static final Logger log = LoggerFactory.getLogger(Harmonia.class);
 
-  public Harmonia(
-      String group, String user, String key, String host, int port, boolean skipHostKeyCheck)
-      throws LibvirtException, IOException {
-    this(group, Hypervisor.connect(user, key, host, port, skipHostKeyCheck));
-  }
-
-  /** Everything this class does goes through one connection; opening it is the only other step. */
-  Harmonia(String group, Connect connect) {
+  /** Takes ownership of the group's open libvirt connection and closes it on {@link #close()}. */
+  public Harmonia(String group, Connect connect) {
     this.domainOps = new DomainOps(connect);
     this.storageOps = new StorageOps(connect);
     this.networkOps = new NetworkOps(connect);
