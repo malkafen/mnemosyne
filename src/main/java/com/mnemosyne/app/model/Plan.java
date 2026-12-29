@@ -240,8 +240,8 @@ public final class Plan {
 
     List<DomainState> inInventory =
         managedById.values().stream().filter(d -> servers.containsKey(d.serverId())).toList();
-    this.pendingInit = pendingInit(inInventory);
-    this.unknownInit = unknownInit(inInventory);
+    this.pendingInit = PlanUpdates.pendingInit(inInventory);
+    this.unknownInit = PlanUpdates.unknownInit(inInventory);
 
     // Every managed domain the inventory knows, diffed once. The maps below are derived from this
     // list rather than filled in as it is built: update() stays a pure function, so nothing here
@@ -256,9 +256,9 @@ public final class Plan {
 
     // Notes are kept for every matched domain, including the ones with no work to do, which is
     // why they are collected before `actionable` filters anything out.
-    this.notes = notes(matched);
-    this.shrinks = shrinks(matched);
-    this.toUpdate = toUpdate(matched, reserved);
+    this.notes = PlanUpdates.notes(matched);
+    this.shrinks = PlanUpdates.shrinks(matched);
+    this.toUpdate = PlanUpdates.toUpdate(matched, reserved);
 
     List<DomainState> gone =
         deleteDisable
@@ -312,48 +312,6 @@ public final class Plan {
         .filter(e -> !managedById.containsKey(e.getKey()))
         .filter(e -> !unmanagedByName.containsKey(e.getValue().getName()))
         .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue(), (a, b) -> a, TreeMap::new));
-  }
-
-  private static Map<String, DomainState> pendingInit(List<DomainState> inInventory) {
-    return inInventory.stream()
-        .filter(d -> d.init() != null && d.init().isPending())
-        .collect(Collectors.toMap(DomainState::serverId, d -> d, (a, b) -> a, TreeMap::new));
-  }
-
-  private static Map<String, String> unknownInit(List<DomainState> inInventory) {
-    return inInventory.stream()
-        .filter(d -> d.init() == null || !d.init().isKnown())
-        .collect(
-            Collectors.toMap(
-                DomainState::serverId, Plan::unknownInitReason, (a, b) -> a, TreeMap::new));
-  }
-
-  private static String unknownInitReason(DomainState d) {
-    if (d.init() == null)
-      return "has no <mnem:init>, so whether it was ever initialized cannot be told";
-    return "has an unknown init state '" + d.init().state() + "' in <mnem:init>";
-  }
-
-  private static Map<String, List<String>> notes(List<Update> matched) {
-    return matched.stream()
-        .filter(u -> !u.notes().isEmpty())
-        .collect(
-            Collectors.toMap(u -> u.server().getId(), Update::notes, (a, b) -> a, TreeMap::new));
-  }
-
-  private static Map<String, List<DiskShrink>> shrinks(List<Update> matched) {
-    return matched.stream()
-        .filter(u -> !u.shrinks().isEmpty())
-        .collect(
-            Collectors.toMap(u -> u.server().getId(), Update::shrinks, (a, b) -> a, TreeMap::new));
-  }
-
-  private static Map<String, Update> toUpdate(
-      List<Update> matched, Map<String, Reservation> reserved) {
-    return matched.stream()
-        .filter(u -> !reserved.containsKey(u.server().getId()))
-        .filter(Update::actionable)
-        .collect(Collectors.toMap(u -> u.actual().serverId(), u -> u, (a, b) -> a, TreeMap::new));
   }
 
   private static Map<String, Server> toAdopt(
