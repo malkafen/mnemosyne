@@ -279,7 +279,7 @@ public class Harmonia implements AutoCloseable {
       report.sub(kept);
     } catch (LibvirtException | RuntimeException e) {
       log.debug("[ {} ] delete failed for '{}'", group, name, e);
-      report.skip(name, "delete failed: " + cause(e));
+      report.skip(name, "delete failed: " + HarmoniaPhase.cause(e));
     }
   }
 
@@ -309,7 +309,7 @@ public class Harmonia implements AutoCloseable {
       report.add("stop", "-", s.getId(), initialized ? "initialized" : "cloud-init did not finish");
     } catch (LibvirtException | RuntimeException e) {
       log.debug("[ {} ] shutdown failed for '{}'", group, s.getId(), e);
-      report.skip(s.getId(), "shutdown failed: " + cause(e));
+      report.skip(s.getId(), "shutdown failed: " + HarmoniaPhase.cause(e));
     }
   }
 
@@ -329,10 +329,5 @@ public class Harmonia implements AutoCloseable {
   /** The entries this group reported as skipped, over the whole run. */
   public int failures() {
     return failures;
-  }
-
-  static String cause(Throwable e) {
-    String msg = e.getMessage();
-    return (msg == null || msg.isBlank()) ? e.getClass().getSimpleName() : msg.trim();
   }
 }
