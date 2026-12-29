@@ -156,6 +156,31 @@ class MnemosyneTest {
   }
 
   @Test
+  void previewReportsAnUnmanagedNameWithoutStartingCloudInit() throws Exception {
+    Connect first = host("a");
+    Connect second = host("b");
+    for (Connect connection : List.of(first, second)) {
+      Domain domain = mock(Domain.class);
+      when(domain.getXMLDesc(Domain.XMLFlags.INACTIVE))
+          .thenReturn("<domain><name>web</name><vcpu>1</vcpu><memory>524288</memory></domain>");
+      when(connection.listAllDomains(0)).thenReturn(new Domain[] {domain});
+    }
+    var output = new ByteArrayOutputStream();
+    PrintStream stdout = System.out;
+    try {
+      System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+      assertThat(runPlan(first, second, "{web: {cpu: 1, ram: 512, ip: 192.0.2.20/24}}"))
+          .isEqualTo(1);
+    } finally {
+      System.setOut(stdout);
+    }
+    assertThat(output.toString(StandardCharsets.UTF_8))
+        .contains("2 server(s) have their name taken by an unmanaged domain: web, web.");
+    verify(first).close();
+    verify(second).close();
+  }
+
+  @Test
   void emptyGroupsOnlyWarnWhenThePlanDeletesDomains() throws Exception {
     assertThat(emptyGroupPlan("--no-delete")).contains("no changes").doesNotContain("delet");
     assertThat(emptyGroupPlan("--join")).contains("no unmanaged domains").doesNotContain("delet");
