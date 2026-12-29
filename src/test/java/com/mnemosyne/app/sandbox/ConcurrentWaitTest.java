@@ -22,7 +22,7 @@ class ConcurrentWaitTest {
 
   private Guest guest() {
     return new Guest(
-        "hv.example.com", 22, "deploy", "/keys/host", "/keys/guest", "192.0.2.10", ID, state);
+        "hv.example.com", 22, "deploy", "/keys/host", "/keys/guest", "192.0.2.10", ID, state, null);
   }
 
   @Test

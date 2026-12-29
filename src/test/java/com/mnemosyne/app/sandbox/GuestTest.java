@@ -21,7 +21,15 @@ class GuestTest {
 
   private Guest guest() {
     return new Guest(
-        "hv.example.com", 2202, "deploy", "/keys/host", "/keys/guest", "192.0.2.100", ID, state);
+        "hv.example.com",
+        2202,
+        "deploy",
+        "/keys/host",
+        "/keys/guest",
+        "192.0.2.100",
+        ID,
+        state,
+        null);
   }
 
   @Test
@@ -137,7 +145,15 @@ class GuestTest {
       assertThatThrownBy(
               () ->
                   new Guest(
-                      "hv.example.com", 22, "deploy", key, "/keys/guest", "192.0.2.10", ID, state))
+                      "hv.example.com",
+                      22,
+                      "deploy",
+                      key,
+                      "/keys/guest",
+                      "192.0.2.10",
+                      ID,
+                      state,
+                      null))
           .isInstanceOf(IllegalArgumentException.class);
     }
     assertThatThrownBy(
@@ -150,7 +166,8 @@ class GuestTest {
                     "/keys/guest",
                     "192.0.2.10",
                     "../bad",
-                    state))
+                    state,
+                    null))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () ->
@@ -162,7 +179,8 @@ class GuestTest {
                     "/keys/guest",
                     "192.0.2.256",
                     ID,
-                    state))
+                    state,
+                    null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

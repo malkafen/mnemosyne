@@ -26,7 +26,15 @@ class RestoreClockTest {
   void setup() throws Exception {
     guest =
         new Guest(
-            "hv.example.com", 22, "deploy", "/keys/host", "/keys/guest", "192.0.2.100", ID, state);
+            "hv.example.com",
+            22,
+            "deploy",
+            "/keys/host",
+            "/keys/guest",
+            "192.0.2.100",
+            ID,
+            state,
+            null);
     Files.writeString(state.resolve(ID + ".known_hosts"), "pin");
     stub("cloud-init", "test \"$*\" = 'status --wait'");
     stub("sudo", "test \"$1\" = -n || exit 1; exec /bin/sh -c \"$4\"");

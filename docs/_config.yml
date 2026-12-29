@@ -26,6 +26,7 @@ descriptions:
   sandbox-macos.md: Set up QEMU on macOS and run disposable Linux VMs locally or from a CI runner over SSH.
   sandbox-profile.md: Configure the sandbox runner, cloud images, IP range, resource limits and lease duration.
   sandbox-guest.md: Check readiness, run commands, forward ports and transfer test files and results over SSH.
+  guest-migration.md: Migrate Java callers of the eight-argument Guest constructor and keep SSH forwarding over TCP.
   sandbox-task.md: Define a repeatable VM build in YAML with workspace sync, setup steps and artifact collection.
   sandbox-environments.md: Prepare a development environment inside a sandbox using a bundled recipe or a custom installer.
   sandbox-lab.md: Start a group of KVM guests from YAML with role names, dependencies and health checks.
