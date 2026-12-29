@@ -22,7 +22,7 @@ record SandboxPlacement(
     public Map<String, String> profiles;
   }
 
-  private record Target(String alias, SandboxProfile profile, SandboxService.Request request) {}
+  private record Target(String alias, SandboxProfile profile, SandboxRequest request) {}
 
   private record Candidate(Target target, HostCapacity capacity, Lease preview) {
     long fit() {
@@ -46,8 +46,7 @@ record SandboxPlacement(
       if (!endpoints.add(p.host().toLowerCase(Locale.ROOT) + ":" + p.port()))
         throw new IllegalArgumentException("Duplicate hypervisor in profiles at " + alias);
       try {
-        targets.add(
-            new Target(alias, p, new SandboxService.Request(shape.os, shape.resolve(p), 1, name)));
+        targets.add(new Target(alias, p, new SandboxRequest(shape.os, shape.resolve(p), 1, name)));
       } catch (IllegalArgumentException e) {
         invalid.put(alias, e.getMessage());
       }

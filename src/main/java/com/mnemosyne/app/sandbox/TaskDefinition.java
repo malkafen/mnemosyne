@@ -56,7 +56,7 @@ final class TaskDefinition {
           "Use relative artifacts without . or .. or directory wildcards");
   }
 
-  SandboxService.Request request(SandboxProfile profile) {
+  SandboxRequest request(SandboxProfile profile) {
     if (profile.macos() != null && cpuMode != null)
       throw new IllegalArgumentException("Omit cpuMode for macos");
     var s = profile.resolve(os, cpu, ram, disk, ttl);
@@ -67,7 +67,7 @@ final class TaskDefinition {
             s.disk(),
             s.ttl(),
             cpuMode == null ? s.cpuMode() : CpuMode.parse(cpuMode));
-    return new SandboxService.Request(os, specs, 1, name);
+    return new SandboxRequest(os, specs, 1, name);
   }
 
   ProjectSync sync(Path file) throws Exception {

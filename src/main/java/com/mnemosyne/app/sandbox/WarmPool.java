@@ -67,7 +67,7 @@ record WarmPool(SandboxProfile profile, String os, SandboxProfile.Specs specs) {
 
   private List<Lease> fillMissing(
       SandboxService service, int missing, List<Lease> idle, boolean dry) throws Exception {
-    var request = new SandboxService.Request(os, specs, missing, null);
+    var request = new SandboxRequest(os, specs, missing, null);
     var created = service.warm(request, dry);
     if (dry) return created;
     return publishCreated(service, created, idle);

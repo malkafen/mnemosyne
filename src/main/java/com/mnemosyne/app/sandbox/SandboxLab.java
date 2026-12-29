@@ -76,11 +76,11 @@ final class SandboxLab implements Callable<Integer> {
     spec.addOption(profile.toBuilder().names("--profile").build());
   }
 
-  static List<SandboxService.Request> load(Path file, SandboxProfile profile) throws IOException {
+  static List<SandboxRequest> load(Path file, SandboxProfile profile) throws IOException {
     return plan(file, profile).requests();
   }
 
-  private record Plan(List<SandboxService.Request> requests, List<LabSetup> setup) {}
+  private record Plan(List<SandboxRequest> requests, List<LabSetup> setup) {}
 
   private static Plan plan(Path file, SandboxProfile profile) throws IOException {
     var roles = SandboxProfile.readYaml(file, Definition.class, "lab").sandboxes;
@@ -89,7 +89,7 @@ final class SandboxLab implements Callable<Integer> {
     if (roles.size() > profile.limits().maxVMs())
       throw new IllegalArgumentException("Too many sandboxes for limits.maxVMs");
     var unique = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-    var requests = new ArrayList<SandboxService.Request>();
+    var requests = new ArrayList<SandboxRequest>();
     var setup = new LinkedHashMap<String, LabSetup>();
     for (var entry : roles.entrySet()) {
       String name = entry.getKey();
@@ -100,7 +100,7 @@ final class SandboxLab implements Callable<Integer> {
       var role = entry.getValue();
       try {
         var specs = profile.resolve(role.os, role.cpu, role.ram, role.disk, role.ttl);
-        requests.add(new SandboxService.Request(role.os, specs, 1, name));
+        requests.add(new SandboxRequest(role.os, specs, 1, name));
         setup.put(name, new LabSetup(name, role.dependsOn, role.setup, role.healthcheck));
       } catch (IllegalArgumentException e) {
         throw new IllegalArgumentException(

@@ -48,7 +48,7 @@ record SandboxTools(SandboxCli cli, SandboxProfile profile) {
             integer(args, "ram"),
             integer(args, "disk"),
             args.path("ttl").textValue());
-    var request = new SandboxService.Request(os, specs, 1, args.path("name").textValue());
+    var request = new SandboxRequest(os, specs, 1, args.path("name").textValue());
     boolean dry = args.path("dryRun").booleanValue();
     try (var service = cli.service(profile)) {
       var lease = service.lock(() -> service.provision(request, dry).get(0));

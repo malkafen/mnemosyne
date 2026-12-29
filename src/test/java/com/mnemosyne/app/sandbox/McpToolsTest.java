@@ -77,7 +77,7 @@ class McpToolsTest {
     when(service.lock(any()))
         .thenAnswer(i -> ((SandboxService.Work<?>) i.getArgument(0)).perform());
     var request =
-        new SandboxService.Request(
+        new SandboxRequest(
             "debian-13", new SandboxProfile.Specs(4, 4096, 40, Duration.ofHours(2)), 1, "review");
     when(service.provision(request, preview)).thenReturn(List.of(lease));
     var reply =

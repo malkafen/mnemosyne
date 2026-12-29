@@ -40,9 +40,9 @@ class SandboxCliTest {
   void allocationRespectsOtherOwnersAndPrefixChanges() throws Exception {
     var p = SandboxProfile.load(Path.of(FILE));
     var used = List.of(new SandboxStore.Entry(L, false));
-    assertEquals(List.of("192.0.2.11/24"), SandboxService.allocate(p, used, 1));
-    assertThrows(IllegalArgumentException.class, () -> SandboxService.allocate(p, used, 2));
-    assertThrows(IllegalArgumentException.class, () -> SandboxService.allocate(p, used, 0));
+    assertEquals(List.of("192.0.2.11/24"), SandboxProvisioning.allocate(p, used, 1));
+    assertThrows(IllegalArgumentException.class, () -> SandboxProvisioning.allocate(p, used, 2));
+    assertThrows(IllegalArgumentException.class, () -> SandboxProvisioning.allocate(p, used, 0));
   }
 
   @Test
@@ -58,11 +58,10 @@ class SandboxCliTest {
   @Test
   void boundedByExpiry() {
     assertEquals(
-        Duration.ofSeconds(1),
-        SandboxService.bounded(Duration.ofMinutes(2), L, Instant.ofEpochSecond(69)));
+        Duration.ofSeconds(1), L.bounded(Duration.ofMinutes(2), Instant.ofEpochSecond(69)));
     assertThrows(
         IllegalStateException.class,
-        () -> SandboxService.bounded(Duration.ofMinutes(2), L, Instant.ofEpochSecond(70)));
+        () -> L.bounded(Duration.ofMinutes(2), Instant.ofEpochSecond(70)));
   }
 
   @Test
@@ -191,7 +190,7 @@ class SandboxCliTest {
       throws Exception {
     var profile = profile(dir);
     var request =
-        new SandboxService.Request("debian-13", profile.defaults(), 2, null, List.of("db", "api"));
+        new SandboxRequest("debian-13", profile.defaults(), 2, null, List.of("db", "api"));
     try (var hypervisor = mockStatic(Hypervisor.class);
         var provisioners = mockConstruction(Provisioner.class)) {
       connect(hypervisor);
@@ -232,7 +231,7 @@ class SandboxCliTest {
   @Test
   void nameSurvivesLookupAndReset(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
     var profile = profile(dir);
-    var request = new SandboxService.Request("debian-13", profile.defaults(), 1, "client");
+    var request = new SandboxRequest("debian-13", profile.defaults(), 1, "client");
     try (var hypervisor = mockStatic(Hypervisor.class);
         var provisioners = mockConstruction(Provisioner.class)) {
       var conn = connect(hypervisor);
@@ -308,7 +307,7 @@ class SandboxCliTest {
             IllegalStateException.class,
             () ->
                 service.provision(
-                    new SandboxService.Request("debian-13", profile.defaults(), 2, null), true));
+                    new SandboxRequest("debian-13", profile.defaults(), 2, null), true));
         assertEquals(2, provisioners.constructed().size());
         verify(conn, never()).domainLookupByUUIDString(anyString());
       }
