@@ -223,6 +223,62 @@ class SandboxStoreTest {
   }
 
   @Test
+  void missingSeedReleasesOnlyAcquiredHandles() throws Exception {
+    var failure = new IllegalStateException("Missing seed");
+    when(pool.storageVolLookupByName(lease.seed())).thenThrow(failure);
+    assertSame(failure, assertThrows(IllegalStateException.class, () -> store.destroy(lease)));
+    var order = inOrder(root, pool, d);
+    order.verify(root).free();
+    order.verify(pool).free();
+    order.verify(d).free();
+    verifyNoInteractions(seed);
+    verify(root, never()).delete(anyInt());
+    verify(d, never()).destroy();
+    verify(d, never()).undefine();
+  }
+
+  @Test
+  void failedActionReleasesVolumesWithoutDeletingThem() throws Exception {
+    when(connection.listAllDomains(0)).thenReturn(new Domain[0]);
+    var failure = new IllegalStateException("Failed action");
+    assertSame(
+        failure,
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                store.checked(
+                    lease,
+                    domain -> {
+                      throw failure;
+                    })));
+    verify(d, never()).destroy();
+    verify(d, never()).undefine();
+    verify(root, never()).delete(anyInt());
+    verify(seed, never()).delete(anyInt());
+    verifyHandlesReleased();
+  }
+
+  @Test
+  void failedRootDeletionReleasesVolumesAndLeavesSeedIntact() throws Exception {
+    when(connection.listAllDomains(0)).thenReturn(new Domain[0]);
+    when(d.isActive()).thenReturn(0);
+    var failure = new IllegalStateException("Failed deletion");
+    doThrow(failure).when(root).delete(0);
+    assertSame(failure, assertThrows(IllegalStateException.class, () -> store.destroy(lease)));
+    verify(d).undefine();
+    verify(seed, never()).delete(anyInt());
+    verifyHandlesReleased();
+  }
+
+  private void verifyHandlesReleased() throws Exception {
+    var order = inOrder(seed, root, pool, d);
+    order.verify(seed).free();
+    order.verify(root).free();
+    order.verify(pool).free();
+    order.verify(d).free();
+  }
+
+  @Test
   void destroysInOrderOnlyAfterRechecking() throws Exception {
     when(connection.listAllDomains(0)).thenReturn(new Domain[] {d}).thenReturn(new Domain[0]);
     doAnswer(
