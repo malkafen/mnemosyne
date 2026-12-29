@@ -87,6 +87,10 @@ record GuestJob(String id, String job, String action, List<String> command) {
     var code = response.path("exitCode");
     if (!validState(status, code)) return false;
     if (!action.equals("logs") && !action.equals("result")) return response.size() == 4;
+    return validLogs(response);
+  }
+
+  private static boolean validLogs(JsonNode response) {
     for (var stream : List.of("stdout", "stderr")) {
       var output = response.path(stream);
       if (!output.isTextual()

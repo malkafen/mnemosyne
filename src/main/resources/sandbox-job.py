@@ -25,6 +25,14 @@ def respond(status, exit_code=None):
     print(json.dumps(reply))
 
 
+def read_chunk(watch, key):
+    data = os.read(key.fd, 65536)
+    if not data:
+        watch.unregister(key.fileobj)
+    else:
+        key.data.write(data[:limit + 1 - key.data.tell()])
+
+
 def monitor(proc, deadline, logs):
     with selectors.DefaultSelector() as watch:
         for stream, log in zip((proc.stdout, proc.stderr), logs):
@@ -34,11 +42,7 @@ def monitor(proc, deadline, logs):
             if left <= 0:
                 return 'timed_out', None
             for key, _ in watch.select(min(left, 0.1)):
-                data = os.read(key.fd, 65536)
-                if not data:
-                    watch.unregister(key.fileobj)
-                else:
-                    key.data.write(data[:limit + 1 - key.data.tell()])
+                read_chunk(watch, key)
         return 'finished', proc.returncode if proc.returncode >= 0 else 128 - proc.returncode
 
 
@@ -96,24 +100,28 @@ def inspect():
     except FileNotFoundError:
         sys.exit(3)
     with lock:
-        end = deadline()
-        while True:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if action != 'result':
-                    respond('running')
-                    return
-                left = end - time.monotonic()
-                if left <= 0:
-                    sys.exit(4)
-                time.sleep(min(left, 0.1))
-        result = directory / 'result'
-        if result.is_file():
-            respond(*json.loads(result.read_text()))
-        else:
-            respond('interrupted')
+        poll_worker(lock)
+
+
+def poll_worker(lock):
+    end = deadline()
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if action != 'result':
+                respond('running')
+                return
+            left = end - time.monotonic()
+            if left <= 0:
+                sys.exit(4)
+            time.sleep(min(left, 0.1))
+    result = directory / 'result'
+    if result.is_file():
+        respond(*json.loads(result.read_text()))
+    else:
+        respond('interrupted')
 
 
 if action == 'start':
