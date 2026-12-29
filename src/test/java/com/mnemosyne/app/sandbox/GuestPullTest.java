@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.io.*;
+import java.nio.charset.MalformedInputException;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class GuestPullTest {
@@ -35,6 +37,56 @@ class GuestPullTest {
     var in = new DataInputStream(new ByteArrayInputStream(stream.toByteArray()));
     assertThrows(IOException.class, () -> request.receive(in, request.target()));
     assertFalse(Files.exists(dir.resolve("escape")));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"4097, 0", "1, -2", "1, 5"})
+  void rejectsInvalidHeadersBeforeReadingTheName(int length, long size) throws Exception {
+    var pull = GuestPull.parse(ID + ":/report", dir, 4);
+    var stream = new ByteArrayOutputStream();
+    try (var out = new DataOutputStream(stream)) {
+      out.writeShort(length);
+      out.writeLong(size);
+    }
+    var in = new DataInputStream(new ByteArrayInputStream(stream.toByteArray()));
+    var error = assertThrows(IOException.class, () -> pull.receive(in, pull.target()));
+    assertEquals("Invalid entry or pull limit exceeded", error.getMessage());
+    assertFalse(Files.exists(pull.target()));
+  }
+
+  @Test
+  void rejectsMalformedUtf8BeforeCreatingAnEntry() throws Exception {
+    var pull = GuestPull.parse(ID + ":/report", dir, 4);
+    var stream = new ByteArrayOutputStream();
+    try (var out = new DataOutputStream(stream)) {
+      out.writeShort(1);
+      out.writeLong(-1);
+      out.writeByte(0xff);
+    }
+    var in = new DataInputStream(new ByteArrayInputStream(stream.toByteArray()));
+    assertThrows(MalformedInputException.class, () -> pull.receive(in, pull.target()));
+    assertFalse(Files.exists(pull.target()));
+  }
+
+  @Test
+  void rejectsAnEmptyTransferAndBytesAfterTheEndMarker() throws Exception {
+    var pull = GuestPull.parse(ID + ":/report", dir, 4);
+    var empty = new DataInputStream(new ByteArrayInputStream(new byte[2]));
+    var error = assertThrows(IOException.class, () -> pull.receive(empty, pull.target()));
+    assertEquals("Invalid guest download", error.getMessage());
+    assertFalse(Files.exists(pull.target()));
+
+    var stream = new ByteArrayOutputStream();
+    try (var out = new DataOutputStream(stream)) {
+      out.writeShort(1);
+      out.writeLong(0);
+      out.writeByte('.');
+      out.writeShort(0);
+      out.writeByte(1);
+    }
+    var extra = new DataInputStream(new ByteArrayInputStream(stream.toByteArray()));
+    error = assertThrows(IOException.class, () -> pull.receive(extra, pull.target()));
+    assertEquals("Invalid guest download", error.getMessage());
   }
 
   @Test
