@@ -139,15 +139,7 @@ final class Snapshots {
             && "running".equals(one(xml, "state").getTextContent())
             && "internal".equals(one(xml, "memory").getAttribute("snapshot"))
             && !one(xml, "memory").hasAttribute("file"));
-    var disks = children(one(xml, "disks"), null, "disk");
-    require(disks.size() == 2);
-    for (int i = 0; i < 2; i++) {
-      var disk = disks.get(i);
-      require(
-          (i == 0 ? "vda" : "vdb").equals(disk.getAttribute("name"))
-              && (i == 0 ? "internal" : "no").equals(disk.getAttribute("snapshot"))
-              && children(disk, null, "source").isEmpty());
-    }
+    verifyDiskPolicies(xml);
     var snapshotDomain = one(xml, "domain");
     var savedLease =
         Lease.parse(snapshotDomain)
@@ -162,6 +154,18 @@ final class Snapshots {
       paths.check(inspect(domain, savedLease));
     }
     return savedLease;
+  }
+
+  private static void verifyDiskPolicies(Element xml) {
+    var disks = children(one(xml, "disks"), null, "disk");
+    require(disks.size() == 2);
+    for (int i = 0; i < 2; i++) {
+      var disk = disks.get(i);
+      require(
+          (i == 0 ? "vda" : "vdb").equals(disk.getAttribute("name"))
+              && (i == 0 ? "internal" : "no").equals(disk.getAttribute("snapshot"))
+              && children(disk, null, "source").isEmpty());
+    }
   }
 
   private record DiskPaths(String root, String seed, List<String> backing) {
