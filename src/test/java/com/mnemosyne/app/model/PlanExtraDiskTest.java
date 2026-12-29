@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import static com.mnemosyne.app.model.PlanDiskFixtures.IMAGES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -15,8 +16,6 @@ import org.junit.jupiter.api.Test;
  */
 @DisplayName("Plan, extra disks")
 public class PlanExtraDiskTest {
-
-  private static final String IMAGES = "/var/lib/libvirt/images/";
 
   private static ExtraDisk disk(String name, int size) {
     ExtraDisk d = new ExtraDisk();
@@ -197,136 +196,6 @@ public class PlanExtraDiskTest {
     assertThat(result.getToUpdate()).isEmpty();
     assertThat(result.getNotes().get("web-01"))
         .contains("disk 'data': no free target device name on this domain - not attached");
-  }
-
-  @Test
-  void deletingAVmTakesEveryOneOfItsVolumesWithIt_andThePlanListsThem() {
-    // The agreed contract: a VM that leaves the inventory takes its data disks with it. What
-    // matters is that the plan names every volume first, so nothing disappears unannounced.
-    // Arrange
-    DomainState d =
-        DomainState.builder("old-db", 2, 2048)
-            .metadata("old-db", "1", "mnemosyne")
-            .disks(
-                List.of(
-                    new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
-                    new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data").markOwned()))
-            .build();
-    // Act
-    Plan result = new Plan(List.of(d), Map.of(), false);
-    // Assert
-    assertThat(result.getToDelete().get("old-db"))
-        .containsExactly(IMAGES + "old-db.qcow2", IMAGES + "old-db-data.qcow2");
-  }
-
-  @Test
-  void deletingAVmLeavesVolumesItDidNotCreate_andOnesAnotherDomainUses() {
-    // Arrange
-    DomainState d =
-        DomainState.builder("old-db", 2, 2048)
-            .metadata("old-db", "1", "mnemosyne")
-            .disks(
-                List.of(
-                    new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
-                    new DomainState.Disk("vdb", IMAGES + "handmade.qcow2", null),
-                    new DomainState.Disk("vdc", IMAGES + "shared.raw", null).markOwned()))
-            .build();
-    DomainState other =
-        DomainState.builder("legacy", 1, 1024)
-            .disks(List.of(new DomainState.Disk("vda", IMAGES + "shared.raw", null)))
-            .build();
-    // Act
-    Plan result = new Plan(List.of(d, other), Map.of(), false);
-    // Assert
-    assertThat(result.getToDelete().get("old-db")).containsExactly(IMAGES + "old-db.qcow2");
-    assertThat(result.getKept().get("old-db"))
-        .containsExactly(
-            IMAGES
-                + "handmade.qcow2"
-                + " - not created by mnemosyne, left as is (--purge-disks deletes it)",
-            IMAGES + "shared.raw - also attached to 'legacy', left as is");
-  }
-
-  @Test
-  void aRecordedVolumeDetachedByHand_isListedUnderTheDelete_andKeptEvenWithPurge() {
-    // Arrange
-    DomainState d =
-        DomainState.builder("old-db", 2, 2048)
-            .metadata("old-db", "1", "mnemosyne")
-            .disks(List.of(new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned()))
-            .detachedOwned(List.of(IMAGES + "old-db-cache.qcow2"))
-            .build();
-    // Act
-    Plan result = new Plan(List.of(d), Map.of(), false, true);
-    // Assert
-    assertThat(result.getToDelete().get("old-db")).containsExactly(IMAGES + "old-db.qcow2");
-    assertThat(result.getKept().get("old-db"))
-        .containsExactly(
-            IMAGES
-                + "old-db-cache.qcow2 - created by mnemosyne but no longer attached, left as is");
-  }
-
-  @Test
-  void deletingAVmLeavesTheVolumesItReused_attachedOrNot_andSaysSo() {
-    // Arrange
-    DomainState d =
-        DomainState.builder("old-db", 2, 2048)
-            .metadata("old-db", "1", "mnemosyne")
-            .disks(
-                List.of(
-                    new DomainState.Disk("vda", IMAGES + "old-db.qcow2", null).markOwned(),
-                    new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data")))
-            .reusedPaths(List.of(IMAGES + "old-db-data.qcow2", IMAGES + "old-db-cache.qcow2"))
-            .build();
-    // Act
-    Plan result = new Plan(List.of(d), Map.of(), false);
-    // Assert
-    assertThat(result.getToDelete().get("old-db")).containsExactly(IMAGES + "old-db.qcow2");
-    assertThat(result.getKept().get("old-db"))
-        .containsExactly(
-            IMAGES
-                + "old-db-data.qcow2 - found in the pool and reused by mnemosyne, not created by"
-                + " it, left as is (--purge-disks deletes it)",
-            IMAGES + "old-db-cache.qcow2 - reused by mnemosyne, no longer attached, left as is");
-  }
-
-  @Test
-  void purgeDisks_takesEveryVolume_butStillNotOneAnotherDomainUses() {
-    // Arrange: an adopted VM, nothing recorded as created by Mnemosyne
-    DomainState d =
-        DomainState.builder("legacy-01", 1, 1024)
-            .metadata("legacy-01", "1", "mnemosyne")
-            .disks(
-                List.of(
-                    new DomainState.Disk("vda", IMAGES + "legacy-01-disk0.img", null),
-                    new DomainState.Disk("vdb", IMAGES + "shared.raw", null)))
-            .build();
-    DomainState other =
-        DomainState.builder("legacy-02", 1, 1024)
-            .disks(List.of(new DomainState.Disk("vda", IMAGES + "shared.raw", null)))
-            .build();
-    // Act
-    Plan result = new Plan(List.of(d, other), Map.of(), false, true);
-    // Assert
-    assertThat(result.getToDelete().get("legacy-01"))
-        .containsExactly(IMAGES + "legacy-01-disk0.img");
-    assertThat(result.getKept().get("legacy-01"))
-        .containsExactly(IMAGES + "shared.raw - also attached to 'legacy-02', left as is");
-  }
-
-  @Test
-  void noDeleteFlag_keepsDataDisksToo() {
-    // --no-delete is the escape hatch for exactly this fear.
-    // Arrange
-    DomainState d =
-        DomainState.builder("old-db", 2, 2048)
-            .metadata("old-db", "1", "mnemosyne")
-            .disks(List.of(new DomainState.Disk("vdb", IMAGES + "old-db-data.qcow2", "data")))
-            .build();
-    // Act
-    Plan result = new Plan(List.of(d), Map.of(), true);
-    // Assert
-    assertThat(result.getToDelete()).isEmpty();
   }
 
   @Test

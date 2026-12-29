@@ -1,5 +1,6 @@
 package com.mnemosyne.app.model;
 
+import static com.mnemosyne.app.model.PlanDiskFixtures.*;
 import static com.mnemosyne.app.testutil.TestData.runningDomain;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,9 +17,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("Plan, sandbox VMs")
 public class PlanSandboxTest {
-
-  private static final String IMAGES = "/var/lib/libvirt/images/";
-  private static final String SB = "sb-0123456789abcdef0123456789abcdef";
 
   private static Server server(String id) {
     Server s = new Server();
@@ -38,18 +36,6 @@ public class PlanSandboxTest {
     Map<String, Server> m = new LinkedHashMap<>();
     for (Server s : servers) m.put(s.getId(), s);
     return m;
-  }
-
-  private static DomainState sandbox(String name, DomainState.Disk... disks) {
-    return runningDomain(name, 2, 2048, disks).metadata(null, null, Sandbox.MANAGED_BY).build();
-  }
-
-  private static DomainState managed(String id, String name, int cpu, DomainState.Disk... disks) {
-    return runningDomain(name, cpu, 2048, disks).metadata(id, "1", "mnemosyne").build();
-  }
-
-  private static DomainState.Disk disk(String target, String volName) {
-    return new DomainState.Disk(target, IMAGES + volName, null);
   }
 
   private static Preflight preflightOf(Plan plan) {
@@ -195,38 +181,5 @@ public class PlanSandboxTest {
     assertThat(plan.getToAdopt()).containsOnlyKeys("legacy");
     assertThat(plan.getToCreate()).containsOnlyKeys("web");
     assertThat(plan.getReserved()).isEmpty();
-  }
-
-  @Test
-  void purgeDisks_keepsSandboxVolumes_butDeletesTheRest() {
-    DomainState old =
-        managed(
-            "old",
-            "old",
-            2,
-            disk("vda", "old.qcow2").markOwned(),
-            disk("vdb", SB + ".qcow2"),
-            disk("vdc", SB + "-seed.iso"),
-            disk("vdd", "by-hand.qcow2"));
-    Plan plan = new Plan(List.of(old), Map.of(), false, true);
-    assertThat(plan.getToDelete().get("old"))
-        .containsExactly(IMAGES + "old.qcow2", IMAGES + "by-hand.qcow2");
-    assertThat(plan.getKept().get("old"))
-        .containsExactly(
-            IMAGES + SB + ".qcow2 - sandbox volume, left as is",
-            IMAGES + SB + "-seed.iso - sandbox volume, left as is");
-  }
-
-  @Test
-  void aVolumeASandboxVmUses_isKept_withOrWithoutPurge() {
-    DomainState old = managed("old", "old", 2, disk("vda", "shared.qcow2").markOwned());
-    DomainState lab = sandbox(SB, disk("vda", "shared.qcow2"));
-    for (boolean purge : new boolean[] {false, true}) {
-      Plan plan = new Plan(List.of(old, lab), Map.of(), false, purge);
-      assertThat(plan.getToDelete()).containsOnlyKeys("old");
-      assertThat(plan.getToDelete().get("old")).isEmpty();
-      assertThat(plan.getKept().get("old"))
-          .containsExactly(IMAGES + "shared.qcow2 - also attached to '" + SB + "', left as is");
-    }
   }
 }
