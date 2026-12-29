@@ -13,6 +13,14 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
+from typing import NamedTuple
+
+
+class QemuTools(NamedTuple):
+    binary: Path
+    img: Path
+    share: Path
+    accel: str
 
 
 def require(condition, message):
@@ -46,7 +54,7 @@ def tools(mac):
         accel = "hvf" if hvf else "tcg"
     require(accel != "hvf" or hvf, "HVF unavailable for this guest. Use macos.acceleration: tcg")
     require(accel in run(binary, "-accel", "help").split(), "QEMU lacks " + accel)
-    return binary, img, share, accel
+    return QemuTools(binary, img, share, accel)
 
 
 def base_image(root, img, name, disk):
@@ -198,16 +206,16 @@ def provision(root, request, existing):
     require(len(existing) + count <= request["maxVMs"], "Insufficient sandbox slots")
     if action == "doctor":
         for image in data["images"]:
-            base_image(root, binaries[1], image, data["disk"])
+            base_image(root, binaries.img, image, data["disk"])
         capacity(root, existing, count, data["ram"], data["disk"])
-        return "QEMU " + request["mac"]["architecture"] + " (" + binaries[3] + ")"
+        return "QEMU " + request["mac"]["architecture"] + " (" + binaries.accel + ")"
     guests = data["guests"]
     spec = guests[0]["lease"]
     for guest in guests:
         lease = guest["lease"]
         require(re.fullmatch(r"sb-[a-f0-9]{32}", lease["id"]) and lease["owner"] == request["owner"],
                 "Invalid sandbox lease")
-    base = base_image(root, binaries[1], data["image"], spec["disk"])
+    base = base_image(root, binaries.img, data["image"], spec["disk"])
     capacity(root, existing, count, spec["ram"], spec["disk"])
     if action == "create":
         create(root, guests, base, binaries)
@@ -216,7 +224,8 @@ def provision(root, request, existing):
 def dispatch_inventory(root, request, action):
     existing = [read(vm) for vm in sorted(root.iterdir()) if re.fullmatch(r"sb-[a-f0-9]{32}", vm.name)]
     if action == "list":
-        return [entry(root / l["id"], l) for l in existing if l["owner"] == request["owner"]]
+        return [entry(root / lease["id"], lease) for lease in existing
+                if lease["owner"] == request["owner"]]
     return provision(root, request, existing)
 
 
