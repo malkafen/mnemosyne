@@ -124,6 +124,8 @@ class SnapshotsTest {
     mnem-clean | mnem-stale
     internal | external
     snapshot='no' | snapshot='internal'
+    <disk name='vda' snapshot='internal'/> | <disk name='vda' snapshot='internal'><source/></disk>
+    <disk name='vdb' snapshot='no'/> | <disk name='vdc' snapshot='no'/>
     /pool/ | /other/
     qcow2 | raw
     <readonly/> | <writable/>
