@@ -83,10 +83,7 @@ class HarmoniaPreflightOrderTest extends HarmoniaTestHost {
     verify(pool, never()).storageVolLookupByName(anyString());
   }
 
-  @Test
-  void sharedResourcesAreCheckedOncePerPoolImagePairAndNetworkInFirstUseOrder() throws Exception {
-    StoragePool fast = mock(StoragePool.class);
-    StoragePool offline = mock(StoragePool.class);
+  private void planSharedResources(StoragePool fast, StoragePool offline) throws Exception {
     when(connect.storagePoolLookupByName("fast")).thenReturn(fast);
     when(connect.storagePoolLookupByName("offline")).thenReturn(offline);
     for (StoragePool p : new StoragePool[] {pool, fast}) {
@@ -117,6 +114,13 @@ class HarmoniaPreflightOrderTest extends HarmoniaTestHost {
     Server e = server("web-05");
     e.setVolLookup("alternate.qcow2");
     plan(e, d, c, b, a);
+  }
+
+  @Test
+  void sharedResourcesAreCheckedOncePerPoolImagePairAndNetworkInFirstUseOrder() throws Exception {
+    StoragePool fast = mock(StoragePool.class);
+    StoragePool offline = mock(StoragePool.class);
+    planSharedResources(fast, offline);
 
     Preflight result = harmonia.preflight();
 
@@ -180,9 +184,7 @@ class HarmoniaPreflightOrderTest extends HarmoniaTestHost {
     verify(unreadable).free();
   }
 
-  @Test
-  void problemsRunFromRenameAndLocalChecksThroughHostResourcesToCollisionsAndOwnership()
-      throws Exception {
+  private void planConflictingChanges(String reserved, String absent) throws Exception {
     Server rename = server("web-01", extra("logs"));
     rename.setName("taken");
     rename.setDisk(20);
@@ -195,8 +197,6 @@ class HarmoniaPreflightOrderTest extends HarmoniaTestHost {
     existing("web-02", managedXml("web-02").replace("<mnem:init state='finished'/>", ""), true);
     volume("web-02").getInfo().capacity = 20 * GIB;
 
-    String reserved = "sb-" + "a".repeat(32);
-    String absent = "sb-" + "b".repeat(32);
     unmanaged(reserved);
     Server attach = server("db-01", extra("data"));
     existing("db-01", managedXml("db-01"), true);
@@ -214,6 +214,14 @@ class HarmoniaPreflightOrderTest extends HarmoniaTestHost {
     when(connect.storagePoolLookupByName("missing")).thenThrow(unavailable);
     when(connect.networkLookupByName("default")).thenThrow(unavailable);
     plan(unknown, create, attach, rename, server(absent), server(reserved));
+  }
+
+  @Test
+  void problemsRunFromRenameAndLocalChecksThroughHostResourcesToCollisionsAndOwnership()
+      throws Exception {
+    String reserved = "sb-" + "a".repeat(32);
+    String absent = "sb-" + "b".repeat(32);
+    planConflictingChanges(reserved, absent);
 
     Preflight result = harmonia.preflight();
 
