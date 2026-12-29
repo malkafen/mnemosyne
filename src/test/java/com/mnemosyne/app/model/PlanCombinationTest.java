@@ -89,18 +89,7 @@ class PlanCombinationTest {
             List.of(new DiskGrow("disk 'data'", "vdb", "/img/web-02-data.qcow2", 10, 20)),
             shrinks,
             notes);
-    assertThat(plan.getPendingInit()).containsExactly(entry("web-01", pending));
-    assertThat(plan.getUnknownInit())
-        .containsExactly(entry("web-02", "has an unknown init state 'other' in <mnem:init>"));
-    assertThat(plan.getReserved())
-        .containsExactly(
-            entry(
-                "web-03",
-                new Reservation(
-                    "web-03",
-                    new Problem(
-                        "volume '/img/" + SB + ".qcow2'",
-                        "cannot grow a sandbox disk - check the attachment"))));
+    assertInitializationAndReservation(plan, pending);
     assertThat(plan.getNotes())
         .containsExactly(
             entry("web-02", notes),
@@ -117,6 +106,21 @@ class PlanCombinationTest {
     assertThat(plan.getToDelete()).isEmpty();
     assertThat(plan.getKept()).isEmpty();
     assertThat(plan.getUnmanaged()).isEmpty();
+  }
+
+  private static void assertInitializationAndReservation(Plan plan, DomainState pending) {
+    assertThat(plan.getPendingInit()).containsExactly(entry("web-01", pending));
+    assertThat(plan.getUnknownInit())
+        .containsExactly(entry("web-02", "has an unknown init state 'other' in <mnem:init>"));
+    assertThat(plan.getReserved())
+        .containsExactly(
+            entry(
+                "web-03",
+                new Reservation(
+                    "web-03",
+                    new Problem(
+                        "volume '/img/" + SB + ".qcow2'",
+                        "cannot grow a sandbox disk - check the attachment"))));
   }
 
   @Test
