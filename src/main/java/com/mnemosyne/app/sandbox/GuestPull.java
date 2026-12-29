@@ -114,20 +114,12 @@ record GuestPull(String id, String source, Path target, long limit) {
     byte[] buffer = new byte[65536];
     for (int length; (length = in.readUnsignedShort()) != 0; ) {
       long size = in.readLong();
-      if (workspace && entries == 0 && size != -1)
-        throw new IOException("Choose a guest project directory");
-      if (++entries > 10000 || size < -1 || size > remaining || length > 4096)
-        throw new IOException("Invalid entry or pull limit exceeded");
+      entries++;
+      validateHeader(length, size, entries, remaining, workspace);
       in.readFully(buffer, 0, length);
       String name =
           StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(buffer, 0, length)).toString();
-      var path = root.resolve(name).normalize();
-      if (!path.startsWith(root)
-          || (entries == 1 ? !name.equals(".") : !root.relativize(path).toString().equals(name)))
-        throw new IOException("Invalid guest path");
-      if (workspace
-          && (name.contains("\\") || path.getFileName().toString().equalsIgnoreCase(".git")))
-        throw new IOException("Unsafe patch path");
+      Path path = entryPath(root, name, entries == 1, workspace);
       if (size == -1) {
         Files.createDirectory(
             path,
@@ -141,6 +133,26 @@ record GuestPull(String id, String source, Path target, long limit) {
       }
     }
     if (entries == 0 || in.read() != -1) throw new IOException("Invalid guest download");
+  }
+
+  private static void validateHeader(
+      int length, long size, int entries, long remaining, boolean workspace) throws IOException {
+    if (workspace && entries == 1 && size != -1)
+      throw new IOException("Choose a guest project directory");
+    if (entries > 10000 || size < -1 || size > remaining || length > 4096)
+      throw new IOException("Invalid entry or pull limit exceeded");
+  }
+
+  private static Path entryPath(Path root, String name, boolean first, boolean workspace)
+      throws IOException {
+    var path = root.resolve(name).normalize();
+    if (!path.startsWith(root)
+        || (first ? !name.equals(".") : !root.relativize(path).toString().equals(name)))
+      throw new IOException("Invalid guest path");
+    if (workspace
+        && (name.contains("\\") || path.getFileName().toString().equalsIgnoreCase(".git")))
+      throw new IOException("Unsafe patch path");
+    return path;
   }
 
   private static boolean readExecutable(DataInputStream input) throws IOException {
