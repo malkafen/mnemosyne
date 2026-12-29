@@ -1,5 +1,8 @@
 package com.mnemosyne.app.libvirt;
 
+import static com.mnemosyne.app.libvirt.VolumeOwnershipXml.fixtures;
+import static com.mnemosyne.app.libvirt.VolumeOwnershipXml.managedDomainXml;
+import static com.mnemosyne.app.libvirt.VolumeOwnershipXml.withoutInterface;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -18,10 +21,8 @@ import com.mnemosyne.app.model.Server;
 import com.mnemosyne.app.model.Templates;
 import com.mnemosyne.app.utils.XmlUtil;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -81,30 +82,6 @@ public class HarmoniaVolumeOwnershipTest {
 
   private String report() {
     return out.toString(StandardCharsets.UTF_8);
-  }
-
-  private static Templates fixtures() {
-    Templates t = new Templates();
-    t.setServerTmpl(
-        HarmoniaVolumeOwnershipTest.class.getResource("/server-template.xml").getPath());
-    t.setVolTmpl(HarmoniaVolumeOwnershipTest.class.getResource("/volume.xml").getPath());
-    t.setMetaDataTmpl(HarmoniaVolumeOwnershipTest.class.getResource("/meta-data.yml").getPath());
-    t.setUserDataTmpl(HarmoniaVolumeOwnershipTest.class.getResource("/user-data.yml").getPath());
-    t.setNetworkConfigTmpl(
-        HarmoniaVolumeOwnershipTest.class.getResource("/network-config.yml").getPath());
-    return t;
-  }
-
-  /** Templates whose domain XML cannot be built: the failure comes after the volumes exist. */
-  private Templates withoutInterface() throws IOException {
-    String xml = Files.readString(Path.of(fixtures().getServerTmpl()), StandardCharsets.UTF_8);
-    String stripped =
-        xml.replaceAll("(?s)<!--.*?-->", "").replaceAll("(?s)<interface.*?</interface>", "");
-    Path copy = tmp.resolve("server-no-interface.xml");
-    Files.writeString(copy, stripped, StandardCharsets.UTF_8);
-    Templates t = fixtures();
-    t.setServerTmpl(copy.toString());
-    return t;
   }
 
   private static Server server(Templates templates) {
@@ -247,7 +224,7 @@ public class HarmoniaVolumeOwnershipTest {
     when(connect.domainLookupByName("qa-a")).thenThrow(noDomain);
     when(connect.storageVolLookupByPath(IMAGES + "qa-a.qcow2")).thenReturn(cloned);
     // Act
-    create(server(withoutInterface()));
+    create(server(withoutInterface(tmp)));
     // Assert
     verify(cloned).delete(0);
     verify(connect, never()).domainDefineXML(anyString());
@@ -262,7 +239,7 @@ public class HarmoniaVolumeOwnershipTest {
     emptyHost();
     rootVolumeExists();
     // Act
-    create(server(withoutInterface()));
+    create(server(withoutInterface(tmp)));
     // Assert
     verify(existing, never()).delete(anyInt());
     verify(connect, never()).storageVolLookupByPath(anyString());
@@ -277,7 +254,7 @@ public class HarmoniaVolumeOwnershipTest {
     rootVolumeIsCloned();
     when(connect.domainLookupByName("qa-a")).thenReturn(domain);
     // Act
-    create(server(withoutInterface()));
+    create(server(withoutInterface(tmp)));
     // Assert
     verify(cloned, never()).delete(anyInt());
     assertThat(report())
@@ -298,33 +275,6 @@ public class HarmoniaVolumeOwnershipTest {
     verify(cloned).delete(0);
     verify(connect, never()).domainLookupByName(anyString());
     verify(connect, never()).domainDefineXML(any());
-  }
-
-  /** A shut-down managed VM with only its root disk, and whatever {@code <mnem:disks>} records. */
-  private static String managedDomainXml(String recorded) {
-    return """
-        <domain type='kvm'>
-          <name>qa-a</name>
-          <metadata>
-            <mnem:mnemosyne xmlns:mnem="https://mnemosyne.dev/schema/v1">
-              <mnem:managedBy>mnemosyne</mnem:managedBy>
-              <mnem:serverId>qa-a</mnem:serverId>
-              <mnem:specVersion>1</mnem:specVersion>
-              <mnem:disks>%s</mnem:disks>
-              <mnem:init state='finished' token='t' created='2026-09-25T10:00:00Z'/>
-            </mnem:mnemosyne>
-          </metadata>
-          <memory unit='KiB'>1048576</memory>
-          <vcpu placement='static'>2</vcpu>
-          <devices>
-            <disk type='file' device='disk'>
-              <source file='/var/lib/libvirt/images/qa-a.qcow2'/>
-              <target dev='vda' bus='virtio'/>
-            </disk>
-          </devices>
-        </domain>
-        """
-        .formatted(recorded);
   }
 
   /**
