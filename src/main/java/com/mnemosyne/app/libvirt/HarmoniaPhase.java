@@ -107,8 +107,8 @@ final class HarmoniaPhase {
         // Nothing ordinary arrives here: an entry catches its own failure and reports it as
         // skipped. What does is a bug in this class, and it is raised once the phase is over.
         Throwable c = e.getCause();
-        if (failure == null)
-          failure = (c instanceof RuntimeException r) ? r : new IllegalStateException(c);
+        if (failure != null) continue;
+        failure = (c instanceof RuntimeException r) ? r : new IllegalStateException(c);
       }
     }
     if (failure != null) throw failure;
