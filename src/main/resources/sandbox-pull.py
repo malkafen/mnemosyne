@@ -14,31 +14,32 @@ def send(path, recursive=True):
     name = str(path.relative_to(root)).encode('utf-8')
     if stat.S_ISDIR(mode):
         out.write(struct.pack('>Hq', len(name), -1) + name)
-        if recursive:
-            for child in path.iterdir():
-                if not workspace or child.name.lower() != ".git":
-                    send(child)
+        if not recursive:
+            return
+        for child in path.iterdir():
+            if not workspace or child.name.lower() != ".git":
+                send(child)
     elif stat.S_ISREG(mode):
-        with open(path, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW)) as f:
-            left = os.fstat(f.fileno()).st_size
-            out.write(struct.pack('>Hq', len(name), left) + name)
-            if workspace:
-                out.write(struct.pack("?", bool(mode & stat.S_IXUSR)))
-            while left:
-                block = f.read(min(left, 65536))
-                if not block:
-                    sys.exit('File changed while downloading')
-                out.write(block)
-                left -= len(block)
+        send_file(path, name, mode)
     else:
         sys.exit('Pull only regular files and directories without symlinks')
 
 
-def artifacts(patterns):
-    if root.is_symlink() or not root.is_dir():
-        sys.exit('Invalid task workspace')
-    send(root, recursive=False)
-    sent = {root}
+def send_file(path, name, mode):
+    with open(path, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW)) as f:
+        left = os.fstat(f.fileno()).st_size
+        out.write(struct.pack('>Hq', len(name), left) + name)
+        if workspace:
+            out.write(struct.pack("?", bool(mode & stat.S_IXUSR)))
+        while left:
+            block = f.read(min(left, 65536))
+            if not block:
+                sys.exit('File changed while downloading')
+            out.write(block)
+            left -= len(block)
+
+
+def select_artifacts(patterns):
     selected = set()
     for pattern in patterns:
         relative = Path(pattern)
@@ -51,6 +52,15 @@ def artifacts(patterns):
         if not matches:
             print('No artifact matched ' + pattern, file=sys.stderr)
         selected.update(matches)
+    return selected
+
+
+def artifacts(patterns):
+    if root.is_symlink() or not root.is_dir():
+        sys.exit('Invalid task workspace')
+    send(root, recursive=False)
+    sent = {root}
+    selected = select_artifacts(patterns)
     for path in sorted(selected):
         if any(p in selected for p in path.parents):
             continue
