@@ -1,7 +1,7 @@
 const settings = document.querySelector("#settings");
 const buttons = document.querySelectorAll("[data-copy]");
 const statusText = document.querySelector("#copy-status");
-const launcher = "java -jar mnemosyne-0.5.0.jar sandbox";
+const launcher = "java -jar mnemosyne-0.6.0.jar sandbox";
 let statusTimer;
 
 function updateCommands() {

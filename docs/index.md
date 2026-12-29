@@ -13,17 +13,17 @@ returns the exit code. The base image stays ready for the next run.
 Explore the command line without credentials or a hypervisor.
 
 ```sh
-docker run --rm ghcr.io/malkafen/mnemosyne:0.5.0 sandbox run --help
+docker run --rm ghcr.io/malkafen/mnemosyne:0.6.0 sandbox run --help
 ```
 
 For a real test, [prepare a dedicated KVM lab](sandbox.md#operator-setup)
-and configure the runner. Use the [profile example for v0.5.0](https://github.com/malkafen/mnemosyne/blob/v0.5.0/configs/sandbox.example.yml)
-with the [release JAR](https://github.com/malkafen/mnemosyne/releases/tag/v0.5.0).
+and configure the runner. Use the [profile example for v0.6.0](https://github.com/malkafen/mnemosyne/blob/v0.6.0/configs/sandbox.example.yml)
+with the [release JAR](https://github.com/malkafen/mnemosyne/releases/tag/v0.6.0).
 On the configured runner, choose an image from `capabilities` and supply
 a self-contained test script.
 
 ```sh
-sandbox() { java -jar mnemosyne-0.5.0.jar sandbox "$@"; }
+sandbox() { java -jar mnemosyne-0.6.0.jar sandbox "$@"; }
 sandbox capabilities
 sandbox create --os debian-13 --ttl 30m --dry-run
 sandbox run --os debian-13 --ttl 30m -- bash -s < test.sh

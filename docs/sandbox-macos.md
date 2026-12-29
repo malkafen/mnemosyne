@@ -32,9 +32,10 @@ hyphens. Keep other files and out-of-band VMs out of this directory.
 ## Choose where to run the CLI
 
 The machine running Mnemosyne needs Java 17+, OpenSSH and a guest SSH key pair.
-Use the JAR built from this checkout with `mvn clean package`. Start with the
-[macOS example](../configs/sandbox.macos.example.yml). Set `guestKey` to the
-absolute private key path on the runner and put the public key at `<guestKey>.pub`.
+Download the [0.6.0 JAR](https://github.com/malkafen/mnemosyne/releases/download/v0.6.0/mnemosyne-0.6.0.jar)
+and use the [matching macOS profile](https://github.com/malkafen/mnemosyne/blob/v0.6.0/configs/sandbox.macos.example.yml).
+Set `guestKey` to the absolute private key path on the runner and put the public
+key at `<guestKey>.pub`.
 Only the public key goes into cloud-init.
 
 For **local use**, run the JAR on the Mac and omit `host`, `user`, `port` and `key`.
@@ -77,7 +78,7 @@ Set `MNEM_SANDBOX_FILE` to your configured profile. Keep the same private
 `MNEM_SANDBOX_STATE` directory for all commands that use a given guest's SSH pin.
 
 ```sh
-sandbox() { java -jar target/mnemosyne-*.jar sandbox "$@"; }
+sandbox() { java -jar mnemosyne-0.6.0.jar sandbox "$@"; }
 sandbox doctor
 sandbox create --os debian-13 --dry-run
 sandbox run --os debian-13 --timeout 10m -- uname -m

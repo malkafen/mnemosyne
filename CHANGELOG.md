@@ -6,6 +6,18 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
+### Upgrading from 0.5.0
+
+- Run `--plan` before applying an inventory. Keep all groups in one YAML document,
+  use integer resource sizes and ports, and set `launch: false` explicitly for
+  guests that must stay off. Check the server fields listed under Changed below.
+- Compare each existing root volume with the requested `disk` size. Resolve
+  mismatches before creating a VM with a reused root volume.
+- Check each result from `sandbox destroy`, including previews. A missing target
+  produces a per-guest cleanup failure on stdout and exit code 1.
+
 ### Changed
 
 - The [documentation](docs/index.md) now groups guides by workflow and includes
@@ -33,7 +45,6 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 ### Added
 
 - Run disposable Linux VMs with [QEMU on macOS](docs/sandbox-macos.md), locally or from CI over SSH.
-
 - [Build a sandbox command](https://malkafen.github.io/mnemosyne/try.html) in the browser
   with the example profile and copy it to a configured runner.
 - Install the [Mnemosyne sandbox skill](skills/mnemosyne-sandbox/SKILL.md) to preview
@@ -418,7 +429,8 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 Initial tracked release.
 
-[Unreleased]: https://github.com/malkafen/mnemosyne/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/malkafen/mnemosyne/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/malkafen/mnemosyne/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/malkafen/mnemosyne/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/malkafen/mnemosyne/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/malkafen/mnemosyne/compare/v0.2.0...v0.3.0
