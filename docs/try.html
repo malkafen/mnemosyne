@@ -3,7 +3,7 @@ title: Build a KVM test command
 layout: default
 ---
 <div class="builder">
-  <p class="version">Mnemosyne 0.5.0 &nbsp; / &nbsp; Debian 13</p>
+  <p class="version">Mnemosyne 0.6.0 &nbsp; / &nbsp; Debian 13</p>
   <h1>Build a KVM test command</h1>
   <p>Choose what to run in a fresh Linux VM. This preview stays in your browser.
     It never connects to a host or creates a guest.</p>
@@ -44,22 +44,22 @@ layout: default
 
   <noscript>Enable JavaScript to change the examples and copy commands.</noscript>
   <p>On a <a href="sandbox.html#operator-setup">configured runner</a>, use the
-    <a href="https://github.com/malkafen/mnemosyne/releases/tag/v0.5.0">release JAR</a>
+    <a href="https://github.com/malkafen/mnemosyne/releases/tag/v0.6.0">release JAR</a>
     and set <code>MNEM_SANDBOX_FILE</code> to your operator profile. These choices use
-    the <a href="https://github.com/malkafen/mnemosyne/blob/v0.5.0/configs/sandbox.example.yml">example limits</a>.</p>
+    the <a href="https://github.com/malkafen/mnemosyne/blob/v0.6.0/configs/sandbox.example.yml">example limits</a>.</p>
 
   <div class="action">
     <h2>1. Check capacity</h2>
     <button hidden type="button" data-copy="preview">Copy check</button>
   </div>
-  <pre><code id="preview">java -jar mnemosyne-0.5.0.jar sandbox create --os debian-13 --cpu 1 --ram 1024 --ttl 30m --dry-run</code></pre>
+  <pre><code id="preview">java -jar mnemosyne-0.6.0.jar sandbox create --os debian-13 --cpu 1 --ram 1024 --ttl 30m --dry-run</code></pre>
   <p>This command contacts the hypervisor and checks the requested resources without reserving them.</p>
 
   <div class="action">
     <h2>2. Run in a fresh VM</h2>
     <button hidden type="button" data-copy="run">Copy run</button>
   </div>
-  <pre><code id="run">java -jar mnemosyne-0.5.0.jar sandbox run --os debian-13 --cpu 1 --ram 1024 --ttl 30m -- uname -r</code></pre>
+  <pre><code id="run">java -jar mnemosyne-0.6.0.jar sandbox run --os debian-13 --cpu 1 --ram 1024 --ttl 30m -- uname -r</code></pre>
   <p id="script-note" hidden>Review the local <code>test.sh</code> before running it.
     Only its contents travel over stdin. The script runs as the guest administrator.</p>
   <p id="cleanup">The runner returns the guest exit code and removes the VM even on failure.</p>

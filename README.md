@@ -15,9 +15,9 @@ long-lived VMs declaratively from a YAML inventory.
 [Build a sandbox command in your browser](https://malkafen.github.io/mnemosyne/try.html)
 using the example profile. No installation or KVM host required for the preview.
 
-[JAR](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0.jar) ·
+[JAR](https://github.com/malkafen/mnemosyne/releases/download/v0.6.0/mnemosyne-0.6.0.jar) ·
 [Docker image](https://github.com/malkafen/mnemosyne/pkgs/container/mnemosyne) ·
-[Offline archive (Linux amd64)](https://github.com/malkafen/mnemosyne/releases/download/v0.5.0/mnemosyne-0.5.0-linux-amd64.tar.gz) ·
+[Offline archive (Linux amd64)](https://github.com/malkafen/mnemosyne/releases/download/v0.6.0/mnemosyne-0.6.0-linux-amd64.tar.gz) ·
 [Agent commands (JSON)](https://github.com/malkafen/mnemosyne/releases/latest/download/sandbox-capabilities.json) ·
 [Sandbox setup](docs/sandbox.md) · [Agent skill](#for-ai-agents) ·
 [Inventory quick start](#quick-start) ·
@@ -50,16 +50,16 @@ The image aliases and limits come from the example profile. Query the runner for
 With Java 17+ and the release JAR, explore the CLI without a hypervisor or credentials.
 
 ```bash
-sandbox() { java -jar mnemosyne-0.5.0.jar sandbox "$@"; }
+sandbox() { java -jar mnemosyne-0.6.0.jar sandbox "$@"; }
 sandbox --help
 sandbox run --help
 ```
 
-For a Mac host, use the [macOS sandbox setup](docs/sandbox-macos.md) with a build from source.
+For a Mac host, follow the [macOS sandbox setup](docs/sandbox-macos.md) with the release JAR.
 For KVM, have an operator configure a [sandbox profile](docs/sandbox-profile.md)
 for a dedicated lab network, an immutable cloud image and a reserved IP range.
 Start from the example for your build
-([v0.5.0](https://github.com/malkafen/mnemosyne/blob/v0.5.0/configs/sandbox.example.yml)
+([v0.6.0](https://github.com/malkafen/mnemosyne/blob/v0.6.0/configs/sandbox.example.yml)
 or [main](configs/sandbox.example.yml)). Then point the runner at the configured file.
 
 ```bash
@@ -122,7 +122,7 @@ The inventory and [sandbox leases](docs/sandbox-leases.md) have separate ownersh
 Run the CLI on Linux amd64 or arm64 without a GitHub login or a hypervisor connection.
 
 ```bash
-docker run --rm ghcr.io/malkafen/mnemosyne:0.5.0 sandbox run --help
+docker run --rm ghcr.io/malkafen/mnemosyne:0.6.0 sandbox run --help
 ```
 
 For offline use, download the JAR or the Linux amd64 Docker archive and its checksum from
@@ -130,9 +130,9 @@ For offline use, download the JAR or the Linux amd64 Docker archive and its chec
 image for sandbox commands, verify and load it first.
 
 ```bash
-sha256sum -c mnemosyne-0.5.0-linux-amd64.tar.gz.sha256
-docker load -i mnemosyne-0.5.0-linux-amd64.tar.gz
-docker run --rm mnemosyne:0.5.0 sandbox run --help
+sha256sum -c mnemosyne-0.6.0-linux-amd64.tar.gz.sha256
+docker load -i mnemosyne-0.6.0-linux-amd64.tar.gz
+docker run --rm mnemosyne:0.6.0 sandbox run --help
 ```
 
 ### Build from source and manage an inventory
