@@ -275,6 +275,8 @@ class ProvisionerTest {
     var domain = XmlUtil.parse(boot.getValue());
     assertThat(xpath.evaluate("/domain/cpu/@mode", domain)).isEqualTo(mode.value());
     assertThat(xpath.evaluate("/domain/vcpu", domain)).isEqualTo("1");
+    assertThat(xpath.evaluate("/domain/memory", domain)).isEqualTo("768");
+    assertThat(xpath.evaluate("/domain/memory/@unit", domain)).isEqualTo("MiB");
     assertThat(xpath.evaluate("/domain/uuid", domain)).isEqualTo(UUID);
     assertThat(xpath.evaluate("/domain/devices/disk[1]/source/@file", domain))
         .isEqualTo(root.getPath());
@@ -329,6 +331,20 @@ class ProvisionerTest {
   }
 
   @Test
+  void preservesFirstVolumeFailureWhenRecheckingOwnershipFails() throws Exception {
+    prepare();
+    var failure = new IllegalStateException("volume creation failed");
+    var cleanup = new IllegalStateException("domain lookup failed");
+    when(pool.storageVolCreateXML(anyString(), eq(0))).thenThrow(failure);
+    when(conn.listAllDomains(0)).thenReturn(new Domain[0]).thenThrow(cleanup);
+
+    assertThatThrownBy(this::create).isSameAs(failure).hasSuppressedException(cleanup);
+    verifyNoInteractions(root, media);
+    verify(base, never()).delete(anyInt());
+    verify(pool, times(2)).free();
+  }
+
+  @Test
   void rollsBackOnlySuccessfullyCreatedVolumes() throws Exception {
     prepare();
     when(pool.storageVolCreateXML(anyString(), eq(0)))
@@ -345,10 +361,16 @@ class ProvisionerTest {
     prepare();
     doThrow(new IOException("interrupted")).when(stream).write(any());
     assertThatIOException().isThrownBy(this::create);
-    verify(stream).abort();
+    var order = inOrder(stream, conn, media, root, pool);
+    order.verify(stream).abort();
+    order.verify(stream).free();
+    order.verify(conn).listAllDomains(0);
+    order.verify(media).delete(0);
+    order.verify(root).delete(0);
+    order.verify(media).free();
+    order.verify(root).free();
+    order.verify(pool).free();
     verify(conn, never()).domainCreateXML(anyString(), anyInt());
-    verify(media).delete(0);
-    verify(root).delete(0);
     verify(base, never()).delete(anyInt());
   }
 
