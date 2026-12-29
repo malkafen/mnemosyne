@@ -69,7 +69,15 @@ class SandboxDiscoveryTest {
     assertThat(commands.at("/destroy/parameters/0/required").asBoolean()).isFalse();
     assertThat(commands.at("/destroy/options").toString()).contains("--session", "--dry-run");
     var options = commands.at("/create/options");
-    assertThat(options.toString()).contains("--profile", "--dry-run", "--timeout", "--name");
+    assertThat(options.toString())
+        .contains("--profile", "--timeout", "--name")
+        .doesNotContain("\"--help\"", "\"--version\"");
+    assertThat(options)
+        .anySatisfy(
+            o -> {
+              assertThat(o.at("/names/0").asText()).isEqualTo("--dry-run");
+              assertThat(o.path("value").textValue()).isEmpty();
+            });
     assertThat(options)
         .anySatisfy(
             o -> {
