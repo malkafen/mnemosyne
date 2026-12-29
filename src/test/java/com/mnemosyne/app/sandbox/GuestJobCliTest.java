@@ -191,15 +191,7 @@ class GuestJobCliTest {
       assertThat(status.path("exitCode").isNull()).isTrue();
       assertThat(status.has("stdout")).isFalse();
       String expected = "--help\n@file\n--\n\n" + literal + "\n";
-      long end = System.nanoTime() + 5_000_000_000L;
-      JsonNode logs;
-      do {
-        logs = read(0, "job-logs", job);
-      } while (logs.path("stdout").asText().length() < expected.length()
-          && System.nanoTime() < end);
-      assertThat(logs.path("status").asText()).isEqualTo("running");
-      assertThat(logs.path("stdout").asText()).isEqualTo(expected);
-      assertThat(logs.path("stderr").asText()).isEmpty();
+      assertLiveLogs(job, expected);
     } finally {
       Files.createFile(home.resolve("release"));
     }
@@ -210,6 +202,17 @@ class GuestJobCliTest {
     assertThat(read(0, "job-logs", job)).isEqualTo(result);
     assertThat(read(17, "job-result", job)).isEqualTo(result);
     assertThat(read(0, "job-status", job).path("exitCode").asInt()).isEqualTo(17);
+  }
+
+  private void assertLiveLogs(String job, String expected) throws Exception {
+    long end = System.nanoTime() + 5_000_000_000L;
+    JsonNode logs;
+    do {
+      logs = read(0, "job-logs", job);
+    } while (logs.path("stdout").asText().length() < expected.length() && System.nanoTime() < end);
+    assertThat(logs.path("status").asText()).isEqualTo("running");
+    assertThat(logs.path("stdout").asText()).isEqualTo(expected);
+    assertThat(logs.path("stderr").asText()).isEmpty();
   }
 
   @Test
