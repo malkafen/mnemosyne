@@ -7,8 +7,6 @@ import com.mnemosyne.app.model.DomainState.Disk;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import javax.xml.XMLConstants;
@@ -52,6 +50,11 @@ public class XmlUtil {
     return null;
   }
 
+  static String firstText(Document doc, String tag) {
+    NodeList nodes = doc.getElementsByTagName(tag);
+    return nodes.getLength() == 0 ? null : clean(nodes.item(0).getTextContent());
+  }
+
   static String clean(String s) {
     return (s == null || s.isBlank()) ? null : s.trim();
   }
@@ -84,7 +87,11 @@ public class XmlUtil {
    * DomainState#withRuntime(boolean, boolean)} fills them in from the domain handle.
    */
   public static DomainState getShortState(String domainXml) {
-    return DomainStateXml.read(domainXml);
+    try {
+      return DomainStateXml.read(parse(domainXml));
+    } catch (ParserConfigurationException | SAXException | IOException e) {
+      throw new XmlParseException("Failed to parse domain XML", e);
+    }
   }
 
   /**
@@ -209,7 +216,7 @@ public class XmlUtil {
   public static List<String> diskPaths(String domainXml) {
     try {
       Document doc = parse(domainXml);
-      return diskPaths(doc);
+      return disks(doc).stream().map(Disk::path).toList();
     } catch (ParserConfigurationException | SAXException | IOException e) {
       throw new XmlParseException("Failed to parse domain XML", e);
     }
@@ -223,24 +230,7 @@ public class XmlUtil {
    * it is still reported as a target in use, which is what keeps a hand-built domain safe.
    */
   public static List<Disk> disks(Document doc) {
-    List<Disk> found = new ArrayList<>();
-    NodeList disks = doc.getElementsByTagName("disk");
-    for (int i = 0; i < disks.getLength(); i++) {
-      Element disk = (Element) disks.item(i);
-      if (!"disk".equals(disk.getAttribute("device"))) {
-        continue;
-      }
-      Element source = diskSource(disk);
-      if (source == null) {
-        continue;
-      }
-      String file = source.getAttribute("file");
-      if (file.isBlank()) {
-        continue;
-      }
-      found.add(new Disk(targetDev(disk), file, childText(disk, "serial")));
-    }
-    return found;
+    return DomainStateXml.disks(doc);
   }
 
   /** The disk's own source, or null. A nested backing store has a separate source. */
@@ -266,32 +256,15 @@ public class XmlUtil {
 
   /** As {@link #usedDiskTargets(String)}, for a document already in hand. */
   public static Set<String> usedDiskTargets(Document doc) {
-    Set<String> used = new LinkedHashSet<>();
-    NodeList disks = doc.getElementsByTagName("disk");
-    for (int i = 0; i < disks.getLength(); i++) {
-      String dev = targetDev((Element) disks.item(i));
-      if (dev != null) used.add(dev);
-    }
-    return used;
-  }
-
-  /** {@code <target dev='...'/>} of one disk element, or null when the template leaves it out. */
-  private static String targetDev(Element disk) {
-    Element target = (Element) disk.getElementsByTagName("target").item(0);
-    if (target == null) return null;
-    return clean(target.getAttribute("dev"));
+    return DomainStateXml.usedDiskTargets(doc);
   }
 
   /**
    * Text of a child element, scoped to {@code parent}. Scoping matters for {@code <serial>}: a
    * document-wide lookup would find the {@code <serial type='pty'>} console device instead.
    */
-  private static String childText(Element parent, String tag) {
+  static String childText(Element parent, String tag) {
     NodeList nodes = parent.getElementsByTagName(tag);
     return nodes.getLength() == 0 ? null : clean(nodes.item(0).getTextContent());
-  }
-
-  private static List<String> diskPaths(Document doc) {
-    return disks(doc).stream().map(Disk::path).toList();
   }
 }
