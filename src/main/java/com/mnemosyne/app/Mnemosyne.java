@@ -20,9 +20,6 @@ import java.util.StringJoiner;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import picocli.CommandLine;
-import picocli.CommandLine.Model.OptionSpec;
-import picocli.CommandLine.ParameterException;
 
 class Mnemosyne {
 
@@ -59,46 +56,8 @@ class Mnemosyne {
               java.util.Arrays.copyOfRange(args, 1, args.length)));
       return;
     }
-    Config config = new Config();
-    Config.EnvDefaults env = new Config.EnvDefaults(System::getenv);
-    CommandLine cmd = new CommandLine(config).setDefaultValueProvider(env);
-
-    try {
-      cmd.parseArgs(args);
-    } catch (ParameterException e) {
-      // A bad value nobody typed is otherwise reported as if it had been an argument.
-      String variable = env.source(e.getArgSpec());
-      cmd.getErr().println(e.getMessage() + (variable == null ? "" : " (from " + variable + ")"));
-      e.getCommandLine().usage(cmd.getErr()); // print usage
-      System.exit(cmd.getCommandSpec().exitCodeOnInvalidInput()); // = 2
-      return;
-    }
-
-    if (cmd.isUsageHelpRequested() || cmd.isVersionHelpRequested()) {
-      if (cmd.isUsageHelpRequested()) cmd.usage(cmd.getOut());
-      else cmd.printVersionHelp(cmd.getOut());
-      return;
-    }
-
-    if (config.getParallel() < 1) {
-      invalid(cmd, env, "--parallel", "must be at least 1");
-      return;
-    }
-
-    if (config.getHttpPort() < 1 || config.getHttpPort() > 65535) {
-      invalid(cmd, env, "--http-port", "must be between 1 and 65535");
-      return;
-    }
-
-    if (config.getInitTimeout() < 1 || config.getInitTimeout() > 1440) {
-      invalid(cmd, env, "--init-timeout", "must be between 1 and 1440 minutes");
-      return;
-    }
-
-    if (config.isVerbose()) {
-      enableDebugLogging();
-      logSettings(cmd, env);
-    }
+    Config config = InventoryCli.parse(args);
+    if (config == null) return;
 
     try {
       int exitCode = new Mnemosyne().run(config);
@@ -271,34 +230,6 @@ class Mnemosyne {
         "Nothing was applied: %d of %d group(s) cannot be applied as planned.%n",
         blockedGroups, irides.size());
     throw new IllegalStateException("preflight failed");
-  }
-
-  /** Refuses a value out of range, naming the variable it came from when nobody typed it. */
-  private static void invalid(CommandLine cmd, Config.EnvDefaults env, String option, String rule) {
-    String variable = env.source(cmd.getCommandSpec().findOption(option));
-    cmd.getErr()
-        .println(option + " " + rule + (variable == null ? "" : " (from " + variable + ")"));
-    System.exit(cmd.getCommandSpec().exitCodeOnInvalidInput()); // = 2
-  }
-
-  /** What each option ended up as and who decided it, so an override can be seen, not guessed. */
-  private static void logSettings(CommandLine cmd, Config.EnvDefaults env) {
-    for (OptionSpec o : cmd.getCommandSpec().options()) {
-      if (o.usageHelp() || o.versionHelp()) continue;
-      String variable = env.source(o);
-      String source =
-          cmd.getParseResult().hasMatchedOption(o)
-              ? "command line"
-              : variable != null ? variable : "default";
-      log.debug("Setting {} = {} ({})", o.longestName(), o.getValue(), source);
-    }
-  }
-
-  private static void enableDebugLogging() {
-    org.slf4j.Logger root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
-    if (root instanceof ch.qos.logback.classic.Logger logbackRoot) {
-      logbackRoot.setLevel(ch.qos.logback.classic.Level.DEBUG);
-    }
   }
 
   private void initValidator() {
