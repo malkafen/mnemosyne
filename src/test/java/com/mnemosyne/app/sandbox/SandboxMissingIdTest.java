@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mnemosyne.app.libvirt.Hypervisor;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +25,10 @@ class SandboxMissingIdTest {
   @TempDir Path dir;
 
   private JsonNode error(int expected, String command) throws Exception {
+    return error(expected, command, SandboxCliTest.FILE);
+  }
+
+  private JsonNode error(int expected, String command, String profile) throws Exception {
     var stdout = System.out;
     var stderr = System.err;
     var output = new ByteArrayOutputStream();
@@ -34,7 +39,7 @@ class SandboxMissingIdTest {
       System.setOut(out);
       System.setErr(err);
       System.setProperty("user.home", dir.toString());
-      String args = "-f " + SandboxCliTest.FILE + " " + command.formatted(LEASE.id());
+      String args = "-f " + profile + " " + command.formatted(LEASE.id());
       assertEquals(expected, SandboxCli.execute(args.split(" ")));
       assertEquals(0, output.size());
       assertEquals(1, errors.toString(StandardCharsets.UTF_8).lines().count());
@@ -74,6 +79,34 @@ class SandboxMissingIdTest {
       assertEquals("invalid_request", response.path("error").asText());
       assertEquals("Sandbox not found in this profile", response.path("message").asText());
     }
+  }
+
+  private JsonNode macError(int expected, String command, String reply) throws Exception {
+    var process = mock(Process.class);
+    when(process.getOutputStream()).thenReturn(new ByteArrayOutputStream());
+    when(process.getInputStream())
+        .thenReturn(new ByteArrayInputStream(reply.getBytes(StandardCharsets.UTF_8)));
+    try (var transport =
+        mockConstruction(
+            GuestTransport.class,
+            (client, context) -> when(client.start(any())).thenReturn(process))) {
+      return error(expected, command, "configs/sandbox.macos.example.yml");
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"inspect %s", "exec %s -- true", "wait %s", "extend %s --ttl 1m"})
+  void missingMacLeaseIsAnInvalidRequest(String command) throws Exception {
+    var response = macError(2, command, "{\"result\":null}");
+    assertEquals("invalid_request", response.path("error").asText());
+    assertEquals("Sandbox not found in this profile", response.path("message").asText());
+  }
+
+  @Test
+  void macHelperFailureIsOperational() throws Exception {
+    var response = macError(1, "inspect %s", "{\"error\":\"Cannot verify QEMU process\"}");
+    assertEquals("failed", response.path("error").asText());
+    assertEquals("Cannot verify QEMU process", response.path("message").asText());
   }
 
   @Test

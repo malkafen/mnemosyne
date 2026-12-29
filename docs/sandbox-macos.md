@@ -68,6 +68,11 @@ Use a dedicated Mac account and trusted workloads.
 
 ## Run a guest
 
+Guest commands such as `inspect` and `exec` return exit code 2 with
+`invalid_request` if the ID is missing, has been deleted or belongs to another
+owner. Use `sandbox list` to find a current ID. A host connection failure
+returns exit code 1 with `failed`.
+
 Set `MNEM_SANDBOX_FILE` to your configured profile. Keep the same private
 `MNEM_SANDBOX_STATE` directory for all commands that use a given guest's SSH pin.
 

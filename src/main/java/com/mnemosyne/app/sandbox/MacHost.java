@@ -94,7 +94,7 @@ final class MacHost implements LeaseStore {
   public SandboxStore.Entry find(String id) throws Exception {
     Lease.uuid(id);
     var entry = host.read("find", id, SandboxStore.Entry.class);
-    if (!id.equals(entry.lease().id()) || !owns(entry.lease()))
+    if (entry == null || !id.equals(entry.lease().id()) || !owns(entry.lease()))
       throw new IllegalArgumentException("Sandbox not found in this profile");
     return entry;
   }

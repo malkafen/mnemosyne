@@ -223,10 +223,13 @@ def dispatch(root, request):
     name = data if action == "find" else expected["id"]
     require(re.fullmatch(r"sb-[a-f0-9]{32}", name), "Invalid sandbox ID")
     vm = root / name
+    if action == "find" and not os.path.lexists(vm):
+        return None
     lease = read(vm)
-    require(lease["owner"] == request["owner"], "Sandbox not found in this profile")
+    owned = lease["owner"] == request["owner"]
     if action == "find":
-        return entry(vm, lease)
+        return entry(vm, lease) if owned else None
+    require(owned, "Sandbox not found in this profile")
     if action == "destroy":
         destroy(vm, expected)
     elif action == "extend":
