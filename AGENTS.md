@@ -26,7 +26,8 @@
 - **Check the diff for private data.** Keep real hostnames, addresses, usernames, home paths,
   email addresses and credentials out of inventories, test fixtures and docs. Use examples
   such as `192.0.2.10`, `hv.example.com` and `deploy`.
-- **Before a PR**, run `mvn spotless:check` and `mvn clean verify` with Java 17 and the libvirt
+- **Before a PR**, run `scripts/metrics/check` and fix every error. Run
+  `mvn spotless:check` and `mvn clean verify` with JDK 17 and the libvirt
   client library installed. Check that the integration tests ran against the in-memory test driver.
   See [Development](README.md#development) for setup.
 - **Group changes into releases.** At release time, move the unreleased entries into a dated
@@ -35,26 +36,42 @@
 
 ## Code size and complexity
 
-Keep new and modified code focused on one responsibility. Use these targets when
-deciding where to split files and methods.
+Run `scripts/metrics/check` from the repository root with JDK 17 and Git. Fetch
+`origin/main` first or set `METRICS_BASE` to a locally available base commit.
+The [Development guide](README.md#development) covers setup, CI and diagnostics.
 
-| Metric | Target | Refactor above |
+| Metric | Warning above | Error above |
 | --- | ---: | ---: |
-| Lines per file | 100-300 | 500 |
-| Methods per file | 5-15 | 20 |
-| Lines per method | 5-30 | 50 |
-| Parameters | 1-3 | 5 |
-| Return values | 1-2 | 3 |
-| Nesting depth | 1-2 | 3 |
-| Cyclomatic complexity | 1-7 | 10 |
+| Lines per file | 300 | 500 |
+| Methods per file | 15 | 20 |
+| Lines per method | 30 | 50 |
+| Parameters | 3 | 5 |
+| Nesting depth | 2 | 3 |
+| Cyclomatic complexity | 7 | 10 |
 
-Prioritize stability, correctness, maintainability and readability, in that order,
-ahead of metrics. Avoid splitting code or adding abstractions solely to hit a number.
-Flat `switch` statements, public signatures and code that is risky to change may exceed
-the thresholds. Explain exceptions in the PR or report. Tests may be longer. Exclude
-generated and third-party code.
-
-Only refactor for metrics alone when explicitly requested. Work on one module at a time
-in small PRs. Cover the behavior with tests first, then move declarations unchanged
-and rewrite them in a separate step. Preserve behavior, error messages and the order
-of side effects.
+- Limits are inclusive. Fix all errors before opening a PR, including those in unchanged
+  application and checker code. Warnings are advisory. Prefer simple changes that preserve
+  behavior, error messages and the order of side effects.
+- Check every Java file under `src/main/java` and `scripts/metrics/src`. Test sources in
+  `src/test/java` (including `*IT`) and `scripts/metrics/tests` have warning-only length limits.
+  The other four limits fail on new or increased test violations. Compare by relative path,
+  nested type, method signature including argument types, and metric. File metrics use only
+  path and metric. A moved line keeps its history. A different method gets no allowance.
+- Count physical lines, including comments and blanks. Count explicit methods and constructors
+  across nested types. Measure from the declaration after leading annotations and Javadoc
+  through the closing brace or semicolon. Count varargs once. Omit receivers and implicit
+  record parameters. Java methods have at most one result, so Go's multiple-result metric
+  has no Java equivalent. The number of `return` statements is unrestricted.
+- Measure lambdas separately, outside the method count. Match them by enclosing symbol, call
+  and argument position or assignment target, then source order for repeated matches.
+  Nested classes and lambdas have independent control flow.
+- Nesting counts `if`, loops, switch statements and expressions, ternaries, `try` and
+  `synchronized`. An `else if` chain shares a level, as do `try`, its catches and `finally`.
+  Complexity starts at one. Add one per `if` (including `else if`), loop, catch, ternary,
+  non-default switch branch (grouped labels count once), `&&` and `||`.
+- Keep generated and third-party code outside the source roots or in directories named
+  `generated`, `generated-sources`, `generated-test-sources`, `vendor` or `third_party`.
+  No annotation, comment or local exception list waives a limit.
+- Keep refactoring focused on the issue. For a requested metrics-only refactoring, work on
+  one module at a time in small PRs. Cover behavior with tests first, move declarations
+  unchanged, then rewrite in a separate step.

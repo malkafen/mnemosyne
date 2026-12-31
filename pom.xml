@@ -117,6 +117,10 @@
                 <version>${spotless.version}</version>
                 <configuration>
                     <java>
+                        <includes>
+                            <include>src/**/*.java</include>
+                            <include>scripts/metrics/**/*.java</include>
+                        </includes>
                         <googleJavaFormat>
                             <version>${google-java-format.version}</version>
                         </googleJavaFormat>

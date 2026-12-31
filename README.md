@@ -227,10 +227,19 @@ Browse the [guide index](docs/index.md) for sandbox workflows, AI agents and inv
 
 ## Development
 
+Use JDK 17. Before opening a PR, fix all errors from the three CI checks.
+
 ```bash
-mvn spotless:apply    # google-java-format; CI runs spotless:check and rejects unformatted code
+scripts/metrics/check # Code metrics
+mvn spotless:check    # google-java-format
+mvn clean verify      # Build & test, including integration tests
+```
+
+For local iteration, these commands are also available.
+
+```bash
+mvn spotless:apply    # format application and checker sources
 mvn test              # unit tests, libvirt mocked
-mvn verify            # + *IT: the reconciler against libvirt's in-memory test driver
 ```
 
 The sandbox download integration tests run the guest script locally with Python 3.
@@ -240,6 +249,52 @@ so no daemon, KVM or hypervisor is involved. The test driver cannot resize a vol
 device and cannot attach a disk to the persistent config, so growing and adding disks stay covered
 by the unit tests only. On macOS, `brew install libvirt` is enough: a Maven profile points JNA at
 Homebrew's `lib`. Without the library the integration tests are skipped locally and fail in CI.
+
+### Code metrics
+
+`scripts/metrics/check` needs only Git, a POSIX shell and JDK 17 on `PATH`. It parses
+Java source with the JDK compiler tree API, without building the application or running
+annotation processors. No Maven, Docker or libvirt is needed. To run the checker's own
+tests, use `scripts/metrics/check --test` with Python 3.9+ as well.
+
+On first use and before a PR, fetch the target branch. The default base is `origin/main`.
+To reproduce a specific CI run, use the base commit printed in its log.
+
+```bash
+git fetch origin main
+scripts/metrics/check
+METRICS_BASE=origin/main scripts/metrics/check  # or use the CI base SHA
+```
+
+CI checks the PR merge commit against the PR base SHA. On a push to `main` it compares
+against the commit **before the entire push**, including a multi-commit push. Git reads
+the base directly from the object database. A missing or unreadable commit, an empty
+application or test source root, or invalid Java fails the check. For a new repository
+with no prior commit, first establish a reviewed commit containing both source trees.
+Use its SHA explicitly for the initial local comparison. A branch creation event with an
+all-zero previous SHA cannot establish a baseline. The checker never accepts the current
+tree automatically or writes an exception list.
+
+- All Java files in `src/main/java` and `scripts/metrics/src` must meet every hard limit,
+  including unchanged files and local files before `git add`.
+- In `src/test/java` (including `*IT`) and `scripts/metrics/tests`, file and method length
+  only warn. Method count, explicit parameters, nesting and complexity fail when a hard
+  limit is exceeded for the first time or an existing excess grows. Moving a declaration
+  within a file preserves its history. Overloads, nested types and lambdas are measured
+  separately.
+- See [limits and counting rules](AGENTS.md#code-size-and-complexity). Only directories
+  named `generated`, `generated-sources`, `generated-test-sources`, `vendor` or `third_party`
+  are excluded under these roots. Comments and `@SuppressWarnings` have no effect.
+
+The log and GitHub annotations show every error and each new or increased warning.
+Use the file, line, symbol, measured value, limit, previous value (when available) and
+suggested fix to address each error, then rerun the command. The job summary lists
+counts and maxima. The full report in `target/metrics.json` includes unchanged
+warnings and is uploaded as the `code-metrics` artifact even on metric failures.
+Run the check again after `mvn clean` to regenerate the local report.
+
+A failed job blocks merging when the ruleset for `main` requires the status check
+`Code metrics`. Adding the workflow alone does not configure this rule.
 
 See the [contributor guidelines](AGENTS.md). Thanks to all [contributors](CONTRIBUTORS.md).
 

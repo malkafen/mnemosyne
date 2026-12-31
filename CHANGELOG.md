@@ -6,6 +6,11 @@ This changelog lists user-visible changes in Mnemosyne. It follows
 
 ## [Unreleased]
 
+### Added
+
+- Run [`scripts/metrics/check`](README.md#code-metrics) locally to reproduce the
+  `Code metrics` CI check and see suggested fixes for Java size and complexity errors.
+
 ### Changed
 
 - Java API users must [pass an open libvirt connection to Harmonia](docs/harmonia-migration.md)
