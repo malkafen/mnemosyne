@@ -27,10 +27,45 @@ jobs:
           distribution: temurin
           cache: maven
 
-      # Fails if any file under src/ differs from google-java-format output.
+      # Fails if any Java source differs from google-java-format output.
       # Fix locally with: mvn spotless:apply
       - name: Check formatting
         run: mvn -B --no-transfer-progress spotless:check
+
+  metrics:
+    name: Code metrics
+    runs-on: ubuntu-latest
+    env:
+      METRICS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Check Java metrics
+        run: |
+          if ! git cat-file -e "$METRICS_BASE^{commit}"; then
+            git fetch --no-tags origin "$METRICS_BASE"
+          fi
+          scripts/metrics/check
+
+      - name: Upload metrics report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-metrics
+          path: target/metrics.json
+          if-no-files-found: error
+
+      - name: Test the metrics checker
+        if: ${{ !cancelled() }}
+        run: scripts/metrics/check --test
 
   build:
     name: Build & test

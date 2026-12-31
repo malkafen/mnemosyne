@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+classes=$(mktemp -d)
+trap 'rm -r "$classes"' EXIT
+
+compile() {
+  javac --release 17 -encoding UTF-8 -proc:none -cp "$classes" -d "$classes" "$@" || {
+    echo 'Code metrics FAILED: compile the checker with JDK 17 and retry scripts/metrics/check' >&2
+    exit 1
+  }
+}
+
+case "${1-}" in
+  '')
+    compile scripts/metrics/src/*.java
+    java -Dfile.encoding=UTF-8 -cp "$classes" Main
+    ;;
+  --test)
+    compile scripts/metrics/src/*.java scripts/metrics/tests/*.java
+    java -Dfile.encoding=UTF-8 -cp "$classes" MetricsTest
+    python3 scripts/metrics/test_cli.py "$classes"
+    ;;
+  *)
+    echo 'Usage: scripts/metrics/check [--test]' >&2
+    exit 2
+    ;;
+esac
